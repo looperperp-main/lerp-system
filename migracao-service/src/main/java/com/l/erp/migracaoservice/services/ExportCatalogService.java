@@ -2,6 +2,7 @@ package com.l.erp.migracaoservice.services;
 
 import com.l.erp.common.util.Constants;
 import com.l.erp.migracaoservice.domain.CatalogTable;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -37,35 +38,40 @@ public class ExportCatalogService {
              WHERE c.table_schema IN (:schemas)
              ORDER BY c.table_schema, c.table_name, c.ordinal_position""";
 
-    // Só FKs de uma coluna: com FK composta o pareamento coluna a coluna do information_schema não é confiável.
+    // pg_constraint (e não information_schema): constraint_name repetido entre tabelas do mesmo schema misturava FKs no
+    // join por nome. Aqui o join é por oid da tabela. Só FK de uma coluna: com FK composta não há filtro por tenant simples.
     private static final String SQL_FKS = """
-            SELECT kcu.table_schema, kcu.table_name, kcu.column_name,
-                   ccu.table_schema AS ref_schema, ccu.table_name AS ref_table, ccu.column_name AS ref_column
-              FROM information_schema.table_constraints tc
-              JOIN information_schema.key_column_usage kcu
-                ON kcu.constraint_name = tc.constraint_name AND kcu.table_schema = tc.table_schema
-              JOIN information_schema.constraint_column_usage ccu
-                ON ccu.constraint_name = tc.constraint_name AND ccu.constraint_schema = tc.table_schema
-             WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema IN (:schemas)
-               AND (SELECT count(*) FROM information_schema.key_column_usage k2
-                     WHERE k2.constraint_name = tc.constraint_name AND k2.table_schema = tc.table_schema) = 1""";
+            SELECT n.nspname AS table_schema, c.relname AS table_name, a.attname AS column_name,
+                   fn.nspname AS ref_schema, fc.relname AS ref_table, fa.attname AS ref_column
+              FROM pg_constraint k
+              JOIN pg_class c ON c.oid = k.conrelid
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              JOIN pg_class fc ON fc.oid = k.confrelid
+              JOIN pg_namespace fn ON fn.oid = fc.relnamespace
+              JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+              JOIN pg_attribute fa ON fa.attrelid = k.confrelid AND fa.attnum = k.confkey[1]
+             WHERE k.contype = 'f' AND n.nspname IN (:schemas) AND cardinality(k.conkey) = 1""";
 
     private final JdbcClient jdbc;
+    private final MeterRegistry metricas;
 
     public List<CatalogTable> descobrir() {
         Map<String, Set<String>> colunas = lerColunas();
         Map<String, String[]> fks = lerFks();
 
+        Map<String, String> filtros = resolverFiltros(colunas, fks);
         List<CatalogTable> catalogo = new ArrayList<>();
         for (Map.Entry<String, Set<String>> e : colunas.entrySet()) {
             String chave = e.getKey();
             if (Constants.EXPORT_TABELAS_EXCLUIDAS.contains(chave)) continue;
             String[] partes = chave.split("\\.", 2);
-            String filtro = montarFiltroTenant(partes[0], partes[1], e.getValue(), colunas, fks);
+            String filtro = filtros.get(chave);
             if (filtro == null) {
-                log.debug("Tabela {} fora do catálogo de export: sem tenant_id e sem FK resolvível", chave);
+                // WARN: tabela nova que não dá para isolar por tenant some do export; alguém precisa ver (ou excluí-la de propósito).
+                log.warn("Tabela {} fora do catálogo de export: sem tenant_id e sem FK de coluna única até uma tabela com tenant_id", chave);
                 continue;
             }
+            alertarColunasSensiveis(chave, e.getValue());
             String dateColumn = Constants.EXPORT_COLUNAS_DATA.stream().filter(e.getValue()::contains).findFirst().orElse(null);
             catalogo.add(new CatalogTable(partes[0], partes[1], rotuloGrupo(partes[0]), humanizar(partes[1]), filtro, dateColumn));
         }
@@ -73,27 +79,46 @@ public class ExportCatalogService {
         return catalogo;
     }
 
-    /** Fragmento SQL com um {@code ?} (o tenant), ou null se não dá para isolar por tenant. */
-    private String montarFiltroTenant(String schema, String tabela, Set<String> cols,
-                                      Map<String, Set<String>> todas, Map<String, String[]> fks) {
-        if (cols.contains(Constants.EXPORT_COLUNA_TENANT)) {
-            return aspas(Constants.EXPORT_COLUNA_TENANT) + " = ?";
-        }
-        String prefixo = schema + "." + tabela + ".";
-        for (Map.Entry<String, String[]> fk : fks.entrySet()) {
-            // chave = "schema.tabela.coluna"; valor = {refSchema, refTabela, refColuna}
-            if (!fk.getKey().startsWith(prefixo)) continue;
-            String coluna = fk.getKey().substring(prefixo.length());
-            String[] ref = fk.getValue();
-            Set<String> refCols = todas.get(ref[0] + "." + ref[1]);
-            boolean paiIsolavel = refCols != null && refCols.contains(Constants.EXPORT_COLUNA_TENANT)
-                    && !Constants.EXPORT_TABELAS_EXCLUIDAS.contains(ref[0] + "." + ref[1]);
-            if (paiIsolavel) {
-                return aspas(coluna) + " IN (SELECT " + aspas(ref[2]) + " FROM " + aspas(ref[0]) + "." + aspas(ref[1])
-                        + " WHERE " + aspas(Constants.EXPORT_COLUNA_TENANT) + " = ?)";
+    /** Não remove a coluna (mudaria o conteúdo do export): só avisa, para a tabela ser revisada e, se for segredo, entrar em EXPORT_TABELAS_EXCLUIDAS. */
+    private void alertarColunasSensiveis(String tabela, Set<String> colunas) {
+        for (String coluna : colunas) {
+            String minuscula = coluna.toLowerCase(java.util.Locale.ROOT);
+            if (Constants.EXPORT_COLUNAS_SENSIVEIS.stream().anyMatch(minuscula::contains)) {
+                log.warn("Tabela {} exporta a coluna {}, que parece segredo: revise ou inclua a tabela em EXPORT_TABELAS_EXCLUIDAS", tabela, coluna);
+                metricas.counter(Constants.EXPORT_METRICA_COLUNA_SENSIVEL, "tabela", tabela).increment();
             }
         }
-        return null;
+    }
+
+    /**
+     * Filtro de tenant por tabela (fragmento SQL com um {@code ?}). Tabela com tenant_id filtra direto; as demais herdam
+     * do pai por FK de coluna única, em qualquer profundidade (neta, bisneta...): repete até nenhuma tabela nova resolver.
+     * Pai excluído (segredo) nunca serve de âncora. Tabela sem filtro fica fora do mapa.
+     */
+    private Map<String, String> resolverFiltros(Map<String, Set<String>> todas, Map<String, String[]> fks) {
+        Map<String, String> filtros = new LinkedHashMap<>();
+        todas.forEach((chave, cols) -> {
+            if (cols.contains(Constants.EXPORT_COLUNA_TENANT)) filtros.put(chave, aspas(Constants.EXPORT_COLUNA_TENANT) + " = ?");
+        });
+        boolean mudou = true;
+        while (mudou) {                                  // termina: cada volta resolve ao menos uma tabela nova ou para
+            mudou = false;
+            for (Map.Entry<String, String[]> fk : fks.entrySet()) {
+                // chave = "schema.tabela.coluna"; valor = {refSchema, refTabela, refColuna}
+                int ponto = fk.getKey().lastIndexOf('.');
+                String tabela = fk.getKey().substring(0, ponto);
+                String[] ref = fk.getValue();
+                String pai = ref[0] + "." + ref[1];
+                if (filtros.containsKey(tabela) || Constants.EXPORT_TABELAS_EXCLUIDAS.contains(tabela)
+                        || Constants.EXPORT_TABELAS_EXCLUIDAS.contains(pai) || !filtros.containsKey(pai) || !todas.containsKey(tabela)) {
+                    continue;
+                }
+                filtros.put(tabela, aspas(fk.getKey().substring(ponto + 1)) + " IN (SELECT " + aspas(ref[2]) + " FROM "
+                        + aspas(ref[0]) + "." + aspas(ref[1]) + " WHERE " + filtros.get(pai) + ")");
+                mudou = true;
+            }
+        }
+        return filtros;
     }
 
     private Map<String, Set<String>> lerColunas() {

@@ -16,6 +16,8 @@ import com.l.erp.migracaoservice.domain.ExportScope;
 import com.l.erp.migracaoservice.repository.ExportBatchRepository;
 import com.l.erp.migracaoservice.util.ExportScopeHasher;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +37,7 @@ import java.util.stream.Collectors;
 /** Casos de uso do export. Sem etapa manual: o pedido já dispara a extração (LGPD — spec export §2). */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ExportService {
 
     private static final int TAMANHO_MAXIMO_PAGINA = 100;
@@ -60,17 +63,29 @@ public class ExportService {
         }
 
         ExportScope escopo = new ExportScope(tabelas, req.dataInicial(), req.dataFinal());
-        String hash = ExportScopeHasher.hash(escopo, formato);
+        String hash = ExportScopeHasher.hash(escopo, formato, motivo);
         Optional<ExportBatch> existente = repo.buscarProntoPorEscopo(tenantId, hash);
         if (existente.isPresent()) {
             return converter(existente.get(), true, null);
         }
 
+        // Cota depois do dedupe: reaproveitar um export pronto não gasta cota nem CPU. ponytail: contagem não é atômica, 2 pedidos simultâneos podem passar 1 acima.
+        if (repo.contarAtivos(tenantId) >= Constants.EXPORT_MAX_ATIVOS) {
+            throw new BusinessException(Constants.EXPORT_LIMITE_ATIVOS, HttpStatus.TOO_MANY_REQUESTS);
+        }
+        if (repo.contarUltimas24h(tenantId) >= Constants.EXPORT_MAX_POR_DIA) {
+            throw new BusinessException(Constants.EXPORT_LIMITE_DIARIO, HttpStatus.TOO_MANY_REQUESTS);
+        }
+
         UUID id = UUID.randomUUID();
         repo.inserir(id, tenantId, userId, mapper.writeValueAsString(escopo), hash, formato, motivo);
         repo.registrarAuditoria(id, tenantId, Constants.EXPORT_AUDIT_REQUESTED, userId);
+        if (Constants.EXPORT_MOTIVO_CANCELAMENTO.equals(motivo)) {
+            // Gatilho para o CS (spec §10): só avisa, nunca atrasa nem complica o export. ponytail: sem canal de CS ainda, o aviso é o log (Loki).
+            log.warn(Constants.EXPORT_ALERTA_CANCELAMENTO, tenantId, id);
+        }
         // Só depois do commit: o @Async roda noutra thread e precisa enxergar a linha REQUESTED.
-        aposCommit(() -> extracao.executar(id, tenantId));
+        aposCommit(() -> iniciar(id, tenantId));
         return converter(repo.buscar(id, tenantId).orElseThrow(), false, null);
     }
 
@@ -175,6 +190,15 @@ public class ExportService {
     private void validarPeriodo(LocalDate de, LocalDate ate) {
         if (de != null && ate != null && ate.isBefore(de)) {
             throw new BusinessException(Constants.EXPORT_PERIODO_INVALIDO, HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    /** Fila do executor cheia: o pedido já está REQUESTED no banco e o job recuperar() o reexecuta; o cliente não toma 500. */
+    private void iniciar(UUID id, Long tenantId) {
+        try {
+            extracao.executar(id, tenantId);
+        } catch (TaskRejectedException e) {
+            log.warn("[export {}] fila cheia; ficará REQUESTED até o job de recuperação", id);
         }
     }
 

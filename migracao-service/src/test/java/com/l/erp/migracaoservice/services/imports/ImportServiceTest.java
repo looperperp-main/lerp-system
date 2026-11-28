@@ -70,7 +70,7 @@ class ImportServiceTest {
     @BeforeEach
     void setUp() {
         service = new ImportService(batches, rows, schema, validacao, promocao, new ImportProperties(dir, 30),
-                JsonMapper.builder().build(), tx);
+                JsonMapper.builder().build(), tx, org.mockito.Mockito.mock(com.l.erp.migracaoservice.services.MigracaoAuditService.class));
         lenient().when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null));
     }
 
@@ -182,6 +182,38 @@ class ImportServiceTest {
     }
 
     @Test
+    void cotaDeImportsAbertosDevolve429SemGravarArquivoNemBatch() {
+        when(schema.ativos("CUSTOMER", "1.0")).thenReturn(CamposFixture.cliente());
+        when(batches.contarAbertos(TENANT)).thenReturn((long) Constants.IMPORT_MAX_ABERTOS);
+
+        assertThatThrownBy(() -> service.enviar(TENANT, USER, "CUSTOMER", arquivo("a.csv", CSV_OK)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                    assertThat(e.getMessage()).isEqualTo(Constants.IMPORT_LIMITE_ABERTOS);
+                });
+        verify(batches, never()).inserir(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        assertThat(dir).isEmptyDirectory();
+    }
+
+    @Test
+    void falhaNoInsertDoBatchApagaOArquivoJaGravadoEPropagaOErro() {
+        when(schema.ativos("CUSTOMER", "1.0")).thenReturn(CamposFixture.cliente());
+        doThrow(new IllegalStateException("banco fora")).when(batches)
+                .inserir(any(), any(), any(), any(), any(), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> service.enviar(TENANT, USER, "CUSTOMER", arquivo("a.csv", CSV_OK)))
+                .isInstanceOf(IllegalStateException.class);
+
+        // sem linha no banco ninguém purgaria o arquivo: o diretório do lote não pode ficar órfão em disco
+        try (var arvore = Files.walk(dir)) {
+            assertThat(arvore.filter(Files::isRegularFile)).isEmpty();
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        verify(rows, never()).inserirLote(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void entidadeSemSchemaE400() {
         when(schema.ativos("CUSTOMER", "1.0")).thenReturn(List.of());
 
@@ -218,6 +250,20 @@ class ImportServiceTest {
                 });
 
         verifyNoInteractions(promocao);
+    }
+
+    @Test
+    void descartarLoteAbertoDevolveODetalheEForaDosEstadosPermitidosE409() {
+        UUID id = UUID.randomUUID();
+        when(batches.buscar(id, TENANT)).thenReturn(Optional.of(batch(id, "FAILED", 5, null)));
+        when(batches.descartar(id, TENANT, Constants.IMPORT_FALHA_DESCARTADO)).thenReturn(true, false);
+
+        assertThat(service.descartar(TENANT, id).status()).isEqualTo("FAILED");
+        assertThatThrownBy(() -> service.descartar(TENANT, id))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getMessage()).isEqualTo(Constants.IMPORT_DESCARTE_INDISPONIVEL);
+                });
     }
 
     @Test

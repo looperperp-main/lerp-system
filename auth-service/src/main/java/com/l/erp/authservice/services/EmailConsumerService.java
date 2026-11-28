@@ -33,6 +33,9 @@ public class EmailConsumerService {
     @Value("${app.client-portal-url}")
     private String clientPortalUrl;
 
+    @Value("${app.migracao-public-base-url}")
+    private String migracaoPublicBaseUrl;
+
     public EmailConsumerService(JavaMailSender mailSender, ObjectMapper objectMapper, UserAccountRepository userAccountRepository) {
         this.mailSender = mailSender;
         this.objectMapper = objectMapper;
@@ -46,10 +49,12 @@ public class EmailConsumerService {
      */
     @KafkaListener(topics = Constants.EXPORT_TOPIC_EMAIL, groupId = "auth-service-group")
     public void consumeMigracaoEmailEvent(String payload) {
-        logger.debug("Recebido {}: {}", Constants.EXPORT_TOPIC_EMAIL, payload);
+        // Nunca logar o payload: o downloadUrl carrega o token de posse (credencial de download sem login).
         try {
             Map<String, Object> data = objectMapper.readValue(payload, new TypeReference<>() {});
             String type = (String) data.get("type");
+            logger.debug("Recebido {}: type={} batchId={} userId={}", Constants.EXPORT_TOPIC_EMAIL, type,
+                    data.get("batchId"), data.get("userId"));
             UUID userId = UUID.fromString((String) data.get("userId"));
             Long tenantId = ((Number) data.get("tenantId")).longValue();
             UserAccount user = userAccountRepository.findByIdAndTenantId(userId, tenantId).orElse(null);
@@ -59,17 +64,23 @@ public class EmailConsumerService {
             }
             String downloadUrl = (String) data.get("downloadUrl");
             String expiresAt = (String) data.get("expiresAt");
+            // O evento vem de um tópico Kafka: o link de download só segue se apontar para o nosso gateway (anti-phishing).
+            String baseEsperada = migracaoPublicBaseUrl.replaceAll("/+$", "") + Constants.EXPORT_POSSE_PREFIXO;
+            if (downloadUrl != null && !downloadUrl.startsWith(baseEsperada)) {
+                logger.warn("E-mail do export {} descartado: downloadUrl fora da base pública configurada (batch {})", type, data.get("batchId"));
+                return;
+            }
             if (Constants.EXPORT_EMAIL_PRONTO.equals(type)) {
-                sendExportEmail(user, "Sua exportação de dados está pronta",
-                        "Sua exportação de dados está pronta para download.", downloadUrl, expiresAt);
+                sendExportEmail(user, Constants.EXPORT_EMAIL_ASSUNTO_PRONTO,
+                        Constants.EXPORT_EMAIL_TITULO_PRONTO, downloadUrl, expiresAt);
             } else if (Constants.EXPORT_EMAIL_EXPIRA_EM_BREVE.equals(type)) {
-                sendExportEmail(user, "Sua exportação de dados expira em breve",
-                        "Sua exportação de dados expira em menos de 24 horas e ainda não foi baixada.", downloadUrl, expiresAt);
+                sendExportEmail(user, Constants.EXPORT_EMAIL_ASSUNTO_EXPIRA,
+                        Constants.EXPORT_EMAIL_TITULO_EXPIRA, downloadUrl, expiresAt);
             } else {
                 logger.warn("Tipo de e-mail do export desconhecido: {}", type);
             }
         } catch (Exception e) {
-            logger.error("Falha ao processar {}. Payload: {}", Constants.EXPORT_TOPIC_EMAIL, payload, e);
+            logger.error("Falha ao processar {} (payload omitido: contém token)", Constants.EXPORT_TOPIC_EMAIL, e);
         }
     }
 
@@ -78,8 +89,8 @@ public class EmailConsumerService {
             String validade = expiresAt == null ? "" : java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm")
                     .format(java.time.Instant.parse(expiresAt).atZone(java.time.ZoneId.of("America/Sao_Paulo")));
             // Com downloadUrl (export de cancelamento) o link baixa direto, sem login; sem ele o cliente abre a tela já logado.
-            String link = downloadUrl != null ? downloadUrl : clientPortalUrl + "/dados/exportar";
-            String botao = downloadUrl != null ? "Baixar meus dados" : "Abrir Exportar Dados";
+            String link = downloadUrl != null ? downloadUrl : clientPortalUrl + Constants.EXPORT_TELA_CAMINHO;
+            String botao = downloadUrl != null ? Constants.EXPORT_EMAIL_BOTAO_POSSE : Constants.EXPORT_EMAIL_BOTAO_TELA;
             String nome = HtmlUtils.htmlEscape(user.getDisplayName() != null ? user.getDisplayName() : user.getEmail().split("@")[0]);
 
             MimeMessage msg = mailSender.createMimeMessage();

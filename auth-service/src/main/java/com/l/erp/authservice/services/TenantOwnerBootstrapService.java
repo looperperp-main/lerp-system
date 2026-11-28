@@ -23,7 +23,7 @@ import java.util.List;
 
 /**
  * Cria automaticamente a role do owner ({@link Constants#OWNER_ROLE_NAME}) no nascimento do tenant,
- * com as permissões dos domínios de segurança (PERMISSION/USER/ROLE), e a vincula ao usuário owner.
+ * com as permissões dos domínios de segurança (PERMISSION/USER/ROLE) e de migração de dados (MIGRACAO), e a vincula ao usuário owner.
  *
  * <p>Resolve o deadlock de bootstrap: sem isso, um tenant recém-criado teria o owner sem nenhuma
  * role → nenhuma permissão → 403 em todas as telas (inclusive as de segurança que ele usaria para
@@ -35,7 +35,8 @@ public class TenantOwnerBootstrapService {
     private static final Logger logger = LoggerFactory.getLogger(TenantOwnerBootstrapService.class);
 
     // Domínios cujas permissões a role do owner recebe no bootstrap.
-    private static final List<String> OWNER_DOMAINS = List.of(Constants.PERMISSION, Constants.USER, Constants.ROLE);
+    private static final List<String> OWNER_DOMAINS = List.of(Constants.PERMISSION, Constants.USER, Constants.ROLE,
+            Constants.MIGRACAO_DOMINIO_PERMISSAO);
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;

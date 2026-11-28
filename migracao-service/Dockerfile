@@ -10,9 +10,9 @@ COPY --from=builder --chown=spring:spring /app/extracted/dependencies/ ./
 COPY --from=builder --chown=spring:spring /app/extracted/spring-boot-loader/ ./
 COPY --from=builder --chown=spring:spring /app/extracted/snapshot-dependencies/ ./
 COPY --from=builder --chown=spring:spring /app/extracted/application/ ./
-# Diretório de exports criado ANTES do USER: um volume nomeado herda dono/permissão daqui no
-# primeiro mount; sem o chown o processo (spring) não consegue gravar (AccessDeniedException).
-RUN mkdir -p /var/syax/exports && chown spring:spring /var/syax/exports
+# Diretórios de exports e imports criados ANTES do USER: um volume nomeado herda dono/permissão
+# daqui no primeiro mount; sem o chown o processo (spring) não consegue gravar (AccessDeniedException).
+RUN mkdir -p /var/syax/exports /var/syax/imports && chown spring:spring /var/syax/exports /var/syax/imports
 USER spring:spring
 EXPOSE 8094
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

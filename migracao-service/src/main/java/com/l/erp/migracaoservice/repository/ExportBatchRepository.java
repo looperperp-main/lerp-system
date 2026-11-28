@@ -84,6 +84,19 @@ public class ExportBatchRepository {
                 .update();
     }
 
+    /** Exports ainda sendo gerados pelo tenant (cota de concorrência). */
+    public long contarAtivos(Long tenantId) {
+        return jdbc.sql("SELECT count(*) FROM migracao.export_batch WHERE tenant_id = :tenant AND status IN (:a, :b)")
+                .param("tenant", tenantId).param("a", Constants.EXPORT_STATUS_REQUESTED).param("b", Constants.EXPORT_STATUS_PROCESSING)
+                .query(Long.class).single();
+    }
+
+    /** Pedidos do tenant nas últimas 24 h, qualquer status (cota diária). */
+    public long contarUltimas24h(Long tenantId) {
+        return jdbc.sql("SELECT count(*) FROM migracao.export_batch WHERE tenant_id = :tenant AND created_at > now() - interval '24 hours'")
+                .param("tenant", tenantId).query(Long.class).single();
+    }
+
     /** Suporte (admin): sem filtro de tenant de propósito; só o AdminExportController, restrito a APP_OWNER, chama. */
     public Optional<ExportBatch> buscarDeQualquerTenant(UUID id) {
         return jdbc.sql("SELECT " + COLUNAS + " FROM migracao.export_batch WHERE id = :id")
@@ -150,34 +163,44 @@ public class ExportBatchRepository {
                 .update() == 1;
     }
 
-    /** Pode lançar DuplicateKeyException se o token colidir (o chamador gera outro e repete). */
-    public void marcarPronto(UUID id, String filePathsJson, String tableCountsJson, String token, OffsetDateTime expiraEm) {
-        jdbc.sql("""
+    /**
+     * Só vale para a execução dona do batch (PROCESSING e a mesma tentativa): uma execução atrasada, já substituída pela
+     * manutenção, devolve false e não rebaixa nem sobrescreve nada. Pode lançar DuplicateKeyException se o token colidir.
+     */
+    public boolean marcarPronto(UUID id, String filePathsJson, String tableCountsJson, String token, OffsetDateTime expiraEm, int tentativa) {
+        return jdbc.sql("""
                         UPDATE migracao.export_batch
                            SET status = :status, file_paths = CAST(:paths AS jsonb), table_counts = CAST(:counts AS jsonb),
                                download_token = :token, ready_at = now(), expires_at = :expira
-                         WHERE id = :id""")
+                         WHERE id = :id AND status = :processing AND attempt_count = :tentativa""")
                 .param("id", id).param("status", Constants.EXPORT_STATUS_READY)
                 .param("paths", filePathsJson).param("counts", tableCountsJson)
                 .param("token", token).param("expira", expiraEm)
-                .update();
+                .param("processing", Constants.EXPORT_STATUS_PROCESSING).param("tentativa", tentativa)
+                .update() == 1;
     }
 
-    public void marcarFalhou(UUID id, String motivo) {
-        jdbc.sql("UPDATE migracao.export_batch SET status = :status, failure_reason = :motivo WHERE id = :id")
-                .param("id", id).param("status", Constants.EXPORT_STATUS_FAILED).param("motivo", motivo).update();
+    /** Mesma guarda de {@link #marcarPronto}: false = a execução perdeu o batch e não deve mexer em nada. */
+    public boolean marcarFalhou(UUID id, String motivo, int tentativa) {
+        // failure_reason é VARCHAR(300): motivo maior estouraria o UPDATE dentro do catch da extração e deixaria o batch em PROCESSING.
+        String m = motivo != null && motivo.length() > Constants.MIGRACAO_FALHA_MOTIVO_MAX
+                ? motivo.substring(0, Constants.MIGRACAO_FALHA_MOTIVO_MAX) : motivo;
+        return jdbc.sql("UPDATE migracao.export_batch SET status = :status, failure_reason = :motivo WHERE id = :id AND status = :processing AND attempt_count = :tentativa")
+                .param("id", id).param("status", Constants.EXPORT_STATUS_FAILED).param("motivo", m)
+                .param("processing", Constants.EXPORT_STATUS_PROCESSING).param("tentativa", tentativa).update() == 1;
     }
 
     /**
      * Falha inesperada: volta a REQUESTED se ainda há tentativa (started_at vira a marca de espera do retry),
-     * senão FAILED. Só age em PROCESSING, então não pisa num batch que a manutenção já resolveu.
+     * senão FAILED. Só age em PROCESSING da mesma tentativa, então não pisa num batch que a manutenção já resolveu.
      */
-    public boolean reenfileirarOuFalhar(UUID id, int maxTentativas, String motivo) {
+    public boolean reenfileirarOuFalhar(UUID id, int maxTentativas, String motivo, int tentativa) {
         return jdbc.sql("""
                         UPDATE migracao.export_batch
                            SET status = CASE WHEN attempt_count < :max THEN :requested ELSE :failed END,
                                started_at = now(), failure_reason = :motivo
-                         WHERE id = :id AND status = :processing""")
+                         WHERE id = :id AND status = :processing AND attempt_count = :tentativa""")
+                .param("tentativa", tentativa)
                 .param("id", id).param("max", maxTentativas).param("motivo", motivo)
                 .param("requested", Constants.EXPORT_STATUS_REQUESTED).param("failed", Constants.EXPORT_STATUS_FAILED)
                 .param("processing", Constants.EXPORT_STATUS_PROCESSING)
@@ -230,6 +253,22 @@ public class ExportBatchRepository {
         jdbc.sql("INSERT INTO migracao.export_audit_log (export_batch_id, tenant_id, action, actor_id, ip_address) VALUES (:batch, :tenant, :acao, :ator, :ip)")
                 .param("batch", batchId).param("tenant", tenantId).param("acao", acao).param("ator", ator).param("ip", ip)
                 .update();
+    }
+
+    /** Downloads de posse já feitos: DOWNLOADED sem ator (a sessão não existe nesse caminho). Limita o uso do link. */
+    public long contarDownloadsPosse(UUID batchId) {
+        return jdbc.sql("SELECT count(*) FROM migracao.export_audit_log WHERE export_batch_id = :batch AND action = :acao AND actor_id IS NULL")
+                .param("batch", batchId).param("acao", Constants.EXPORT_AUDIT_DOWNLOADED).query(Long.class).single();
+    }
+
+    /**
+     * O link de posse existe para quem não consegue mais logar: o login (AuthService) só aceita tenant ATIVO ou TRIAL,
+     * então fora desses dois o dono do dado só chega pelo token. Tenant inexistente conta como "não pode logar".
+     */
+    public boolean tenantPodeLogar(Long tenantId) {
+        return jdbc.sql("SELECT count(*) FROM auth.tenant WHERE id = :id AND status IN (:ativo, :trial)")
+                .param("id", tenantId).param("ativo", Constants.ATIVO).param("trial", Constants.TRIAL)
+                .query(Long.class).single() > 0;
     }
 
     public List<AuditoriaLinha> listarAuditoria(UUID batchId, Long tenantId) {

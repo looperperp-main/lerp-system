@@ -51,7 +51,7 @@ public final class ImportDtos {
 
     /** Onboarding de um tenant derivado por agregação sobre import_batch (spec §13); concluidoEm nulo = ainda aberto. */
     public record OnboardingSla(Long tenantId, OffsetDateTime iniciadoEm, OffsetDateTime concluidoEm, long horasDecorridas,
-                                List<String> entidadesConcluidas, boolean atrasado) {}
+                                List<String> entidadesConcluidas, boolean atrasado, Integer prazoDias) {}
 
     /** Painel de SLA do suporte: fila do concierge e onboardings abertos além de 7 dias. */
     public record PainelSla(long filaConcierge, long prazosVencidos, long escalados, List<AdminImportResponse> fila,

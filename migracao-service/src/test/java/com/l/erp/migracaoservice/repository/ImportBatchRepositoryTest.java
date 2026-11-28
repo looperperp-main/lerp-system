@@ -297,6 +297,57 @@ class ImportBatchRepositoryTest {
     }
 
     @Test
+    void iniciarPreviaAceitaTambemPreviaAnteriorEmReadyOuAwaitingFixENaoContaRecusa() {
+        when(spec.update()).thenReturn(1);
+
+        assertThat(repo.iniciarPrevia(ID, 7L)).isTrue();
+
+        assertThat(sqlExecutado()).doesNotContain("concierge_rejections");   // reenviar não é recusa: só o cliente recusando incrementa
+        verify(spec).param("de", "AWAITING_CONCIERGE");
+        verify(spec).param("ready", "READY");
+        verify(spec).param("fix", "AWAITING_FIX");
+    }
+
+    @Test
+    void descartarSoPegaLoteAbertoForaDaTrilhaConciergeEAntecipaAPurga() {
+        when(spec.update()).thenReturn(1, 0);
+
+        assertThat(repo.descartar(ID, 7L, "Descartado")).isTrue();
+        assertThat(repo.descartar(ID, 7L, "Descartado")).isFalse();      // já fechado: segundo clique devolve false (409 no serviço)
+
+        verify(jdbc, times(2)).sql(ArgumentMatchers.contains("purge_after = now()"));
+        verify(jdbc, times(2)).sql(ArgumentMatchers.contains("WHERE id = :id AND tenant_id = :tenant"));
+        verify(jdbc, times(2)).sql(ArgumentMatchers.contains("source_track IS DISTINCT FROM :concierge"));
+        verify(spec, times(2)).param("falhou", "FAILED");
+        verify(spec, times(2)).param("ready", "READY");
+        verify(spec, times(2)).param("fix", "AWAITING_FIX");
+        verify(spec, times(2)).param("mapping", "AWAITING_MAPPING");
+        verify(spec, times(2)).param("concierge", "CONCIERGE");
+    }
+
+    @Test
+    void reabrirTravadosConciergeSoMexeNaTrilha3VoltaParaAFilaELimpaAContagem() {
+        when(spec.update()).thenReturn(2);
+
+        assertThat(repo.reabrirTravadosConcierge("VALIDATING", 15)).isEqualTo(2);
+
+        assertThat(sqlExecutado()).contains("source_track = :trilha").contains("status = :status")
+                .contains("updated_at < now()").contains("row_count = NULL");
+        verify(spec).param("para", "AWAITING_CONCIERGE");
+        verify(spec).param("trilha", "CONCIERGE");
+        verify(spec).param("status", "VALIDATING");
+        verify(spec).param("minutos", 15);
+    }
+
+    @Test
+    void expirarTravadosDeixaATrilhaConciergeDeFora() {
+        repo.expirarTravados("VALIDATING", 15, "Timeout");
+
+        assertThat(sqlExecutado()).contains("source_track IS DISTINCT FROM :concierge");   // o concierge volta à fila em vez de FAILED
+        verify(spec).param("concierge", "CONCIERGE");
+    }
+
+    @Test
     void reabrirFilaSoDesfazOQueEstaEmUploadedOuFailedDaTrilha3() {
         repo.reabrirFila(ID, 7L);
 
@@ -359,11 +410,12 @@ class ImportBatchRepositoryTest {
         when(spec.query(ArgumentMatchers.<RowMapper<ImportBatchRepository.OnboardingLinha>>any())).thenReturn(mapped);
         when(mapped.list()).thenReturn(List.of());
 
-        assertThat(repo.onboardings(List.of("CUSTOMER", "PRODUCT"), 200)).isEmpty();
+        assertThat(repo.onboardings(List.of("CUSTOMER", "PRODUCT"))).isEmpty();
 
-        assertThat(sqlExecutado()).contains("GROUP BY tenant_id").contains("entity_type IN (:entidades)");
+        // sem LIMIT: a posição na lista define a fase do SLA, cortar derrubaria os tenants mais novos
+        assertThat(sqlExecutado()).contains("GROUP BY tenant_id").contains("entity_type IN (:entidades)")
+                .contains("ORDER BY min(created_at), tenant_id").doesNotContain("LIMIT");
         verify(spec).param("entidades", List.of("CUSTOMER", "PRODUCT"));
-        verify(spec).param("limite", 200);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<RowMapper<ImportBatchRepository.OnboardingLinha>> mapper = ArgumentCaptor.forClass(RowMapper.class);

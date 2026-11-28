@@ -12,12 +12,16 @@ public final class ExportScopeHasher {
 
     private ExportScopeHasher() {}
 
-    /** Tabelas já vêm ordenadas e sem repetição; o formato entra porque XLSX e CSV são arquivos diferentes. */
-    public static String hash(ExportScope escopo, String formato) {
+    /**
+     * Tabelas já vêm ordenadas e sem repetição; o formato entra porque XLSX e CSV são arquivos diferentes, e o motivo
+     * porque só o export de cancelamento tem link de posse: reaproveitar lote de outro motivo (ou o inverso) erra isso.
+     */
+    public static String hash(ExportScope escopo, String formato, String motivo) {
         String canonico = String.join(",", escopo.tabelas())
                 + "|" + escopo.dataInicial()
                 + "|" + escopo.dataFinal()
-                + "|" + formato;
+                + "|" + formato
+                + "|" + motivo;
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonico.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);

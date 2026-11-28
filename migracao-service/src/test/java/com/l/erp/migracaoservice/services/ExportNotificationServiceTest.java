@@ -43,6 +43,14 @@ class ExportNotificationServiceTest {
         service = new ExportNotificationService(kafka, repo, JsonMapper.builder().build(), metricas, "https://api.syax.com.br/");
     }
 
+    @Test
+    void urlPublicaSemHttpsEhRecusadaNaSubida_menosOGatewayLocal() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                new ExportNotificationService(kafka, repo, JsonMapper.builder().build(), metricas, "http://api.syax.com.br"))
+                .isInstanceOf(IllegalStateException.class);
+        new ExportNotificationService(kafka, repo, JsonMapper.builder().build(), metricas, "http://localhost:8090");
+    }
+
     private static ExportBatch batch(String reason) {
         return new ExportBatch(ID, TENANT, USER, "{}", "XLSX", "READY", "{}", "{}", 1, reason, null,
                 OffsetDateTime.now(), OffsetDateTime.now(), EXPIRA, null);

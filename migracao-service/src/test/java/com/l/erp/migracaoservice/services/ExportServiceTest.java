@@ -1,6 +1,7 @@
 package com.l.erp.migracaoservice.services;
 
 import com.l.erp.common.exception.custom.BusinessException;
+import com.l.erp.common.util.Constants;
 import com.l.erp.migracaoservice.api.dto.ExportDtos.ExportBatchResponse;
 import com.l.erp.migracaoservice.api.dto.ExportDtos.ExportRequest;
 import com.l.erp.migracaoservice.domain.CatalogTable;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -25,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -85,6 +88,35 @@ class ExportServiceTest {
         assertThat(r.id()).isEqualTo(existente);
         verify(repo, never()).inserir(any(), any(), any(), any(), any(), any(), any());
         verify(extracao, never()).executar(any(), any());
+    }
+
+    @Test
+    void cotaDeExportsAtivosOuDiariaDevolve429SemCriarNada() {
+        when(catalogo.descobrir()).thenReturn(List.of(CLIENTE));
+        when(repo.buscarProntoPorEscopo(eq(TENANT), anyString())).thenReturn(Optional.empty());
+        when(repo.contarAtivos(TENANT)).thenReturn((long) Constants.EXPORT_MAX_ATIVOS, 0L);
+        when(repo.contarUltimas24h(TENANT)).thenReturn((long) Constants.EXPORT_MAX_POR_DIA);
+
+        assertThatThrownBy(() -> service.solicitar(TENANT, USER, pedido(null, null, null, null, "cadastros.cliente")))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                    assertThat(e.getMessage()).isEqualTo(Constants.EXPORT_LIMITE_ATIVOS);
+                });
+        assertThatThrownBy(() -> service.solicitar(TENANT, USER, pedido(null, null, null, null, "cadastros.cliente")))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getMessage()).isEqualTo(Constants.EXPORT_LIMITE_DIARIO));
+        verify(repo, never()).inserir(any(), any(), any(), any(), any(), any(), any());
+        verify(extracao, never()).executar(any(), any());
+    }
+
+    @Test
+    void filaDoExecutorCheiaNaoDa500ENemPerdeOPedido() {
+        when(catalogo.descobrir()).thenReturn(List.of(CLIENTE));
+        when(repo.buscarProntoPorEscopo(eq(TENANT), anyString())).thenReturn(Optional.empty());
+        when(repo.buscar(any(), eq(TENANT))).thenAnswer(i -> Optional.of(batch(i.getArgument(0), "REQUESTED")));
+        doThrow(new TaskRejectedException("fila cheia")).when(extracao).executar(any(), eq(TENANT));
+
+        assertThat(service.solicitar(TENANT, USER, pedido(null, null, null, null, "cadastros.cliente")).status()).isEqualTo("REQUESTED");
+        verify(repo).inserir(any(), eq(TENANT), eq(USER), anyString(), anyString(), eq("XLSX"), any());
     }
 
     @Test

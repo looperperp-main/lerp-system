@@ -18,6 +18,7 @@ ERP-VSD is a multi-tenant ERP system built as a Spring Boot microservices monore
 | `billing-service` | 8088 | Subscriptions, Asaas webhooks, commission payouts |
 | `operacoes-service` | 8089 (planejado) | O2C + P2P + estoque num serviço só (schemas `vendas`/`compras`/`estoque`): orçamento→pedido→expedição→faturamento (`spec/modulos/o2c-vendas/o2c-vendas.md`) e requisição→cotação→pedido→recebimento→faturamento de NF de entrada (`spec/p2p-compras.md`) — ainda não criado |
 | `fiscal-service` | 8093 | Motor fiscal IBS/CBS/IS de **saída** (`POST /fiscal/calcular`), determinístico e sem persistência; split payment atrás de feature flag (`fiscal.split-payment`, default off). Emissão NF-e/NFC-e, crédito de entrada e apuração ainda não existem |
+| `migracao-service` | 8094 | Export (LGPD, self-service) e import (3 trilhas: template, self-service, concierge) de dados do tenant para onboarding e offboarding. Sem JPA: acessa o banco só por `JdbcClient`; arquivos em disco (`SYAX_EXPORT_DIR`/`SYAX_IMPORT_DIR`); os e-mails saem pelo `auth-service` via Kafka (`migracao.email.notification`). Specs: `spec/onboarding-pagamento/exportacao-dados-syax.md` e `migracao-dados-syax.md` |
 | `liquibase-service` | — | Standalone app that runs all Liquibase migrations on startup |
 | `common` | — | Shared library: `GlobalExceptionHandler`, `BusinessException`, `AuditEventDTO`, `Constants` |
 | `Angular/erp-front-end-web` | 4200 | Angular 21 SPA |
@@ -110,7 +111,7 @@ infra/
 util/            Static utility classes
 ```
 
-`auth-service` uses `dominio`/`repositorios` (Portuguese spelling); `cadastro-service` uses `domain`/`repository`.
+`auth-service` uses `dominio`/`repositorios` (Portuguese spelling); `cadastro-service` uses `domain`/`repository`. `migracao-service` also uses `domain`/`repository`, but without JPA: `domain/` are plain records and `repository/` classes talk to the database through `JdbcClient` (there is no `@Entity` and no `spring.jpa` block).
 
 ### Database Migrations
 
@@ -149,6 +150,11 @@ Both `auth-service` and `cadastro-service` run with `spring.jpa.hibernate.ddl-au
 - `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` — **obrigatório** (DistributedLock dos jobs); Redis fora do ar ⇒ health do billing DOWN
 - `ASAAS_API_KEY`, `ASAAS_BASE_URL`, `ASAAS_WEBHOOK_TOKEN`
 
+`migracao-service`:
+- `DB_USER`, `DB_PASS`, `DB_HOST`, `DB_PORT`
+- `KAFKA_BROKERS`
+- `SYAX_EXPORT_DIR`, `SYAX_IMPORT_DIR`, `SYAX_PUBLIC_BASE_URL` — **obrigatórios no profile `prod`** (sem default; a URL pública precisa ser `https://`). O usuário do banco precisa de `SELECT` em `auth.tenant` (link de posse do export de cancelamento).
+
 ### Test Strategy
 
 Tests in `auth-service` use `@WebMvcTest` + `MockMvc` with Mockito for mocking service/repository layers. H2 is on the test classpath for repository-level tests. JaCoCo enforces ≥40% instruction coverage at `verify` phase, excluding DTOs, mappers, domain entities, and `@Configuration` classes. The test `WebSecurityConfig` replaces the production `SecurityConfig` with an in-memory user.
@@ -157,7 +163,7 @@ Tests in `auth-service` use `@WebMvcTest` + `MockMvc` with Mockito for mocking s
 
 CI/CD runs on **Jenkins + SonarQube** (TeamCity and Qodana were removed). The pipeline is defined in `Jenkinsfile` (declarative). Jenkins and SonarQube run via `compose.yaml`; the Jenkins controller image is built from `jenkins.Dockerfile`. Docker builds use a DinD daemon (`DOCKER_HOST=tcp://dind:2375`), and Testcontainers integration tests rely on `TESTCONTAINERS_HOST_OVERRIDE=dind`.
 
-Pipeline stages: **Checkout → Build & Test (`mvnw clean verify` on all seven services with `-am`) → SonarQube Analysis → Quality Gate (aborts on failure, `main` only) → Docker Build & Push** (images `vitorff1234/<service>:<BUILD_NUMBER>` + `:latest` to Docker Hub). Tested + analyzed: all seven modules — `auth-service`, `cadastro-service`, `partner-service`, `billing-service`, `fiscal-service`, `gateway`, `registry` — now inherit from the root `erp-vsd` pom (not `spring-boot-starter-parent` directly) and run through `verify`/Sonar in the same reactor build, each with its own `jacoco-maven-plugin` `check` execution (`coverage.minimum` — 0.20 starting floor for `gateway`/`registry`). SonarQube Community Edition doesn't support Branch/PR Analysis, so the SonarQube Analysis and Quality Gate stages only run `when { branch 'main' }` — feature branches/PRs get Build & Test only. The Docker stage builds images straight from the jars `verify` already produced (no separate packaging step). Each of the seven modules has its own `Dockerfile` (`registry` is also a `<module>` in the root POM so `-pl registry` resolves). `liquibase-service` is still not imaged (runs migrations).
+Pipeline stages: **Checkout → Build & Test (`mvnw clean verify` on all eight services with `-am`) → SonarQube Analysis → Quality Gate (aborts on failure, `main` only) → Docker Build & Push** (images `vitorff1234/<service>:<BUILD_NUMBER>` + `:latest` to Docker Hub). Tested + analyzed: all eight modules — `auth-service`, `cadastro-service`, `partner-service`, `billing-service`, `fiscal-service`, `migracao-service`, `gateway`, `registry` — now inherit from the root `erp-vsd` pom (not `spring-boot-starter-parent` directly) and run through `verify`/Sonar in the same reactor build, each with its own `jacoco-maven-plugin` `check` execution (`coverage.minimum` — 0.20 starting floor for `gateway`/`registry`). SonarQube Community Edition doesn't support Branch/PR Analysis, so the SonarQube Analysis and Quality Gate stages only run `when { branch 'main' }` — feature branches/PRs get Build & Test only. The Docker stage builds images straight from the jars `verify` already produced (no separate packaging step). Each of the eight modules has its own `Dockerfile` (`registry` is also a `<module>` in the root POM so `-pl registry` resolves). `liquibase-service` is still not imaged (runs migrations).
 
 A local pre-push hook lives in `.githooks/pre-push` — enable once with `git config core.hooksPath .githooks`. It runs `./mvnw verify` only on the Java services touched by the push (changes under `common/` trigger a full verify; frontend/infra-only changes skip Java verify).
 

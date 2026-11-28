@@ -1,6 +1,8 @@
 package com.l.erp.migracaoservice.services.imports;
 
+import com.l.erp.common.util.Constants;
 import com.l.erp.migracaoservice.services.export.XlsxRowSink;
+import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.openxml4j.exceptions.OpenXML4JException;
 import org.apache.poi.openxml4j.exceptions.OpenXML4JRuntimeException;
@@ -34,6 +36,12 @@ import java.util.List;
  * do export do próprio SYAX — spec migracao §6). Data vira AAAA-MM-DD e número sai sem notação científica.
  */
 public class XlsxLeitor implements LeitorTabular {
+
+    static {
+        // Zip bomb: estoura IOException no meio do parse (vira 422 "ilegível"). Global do POI, por isso fixado uma vez só.
+        ZipSecureFile.setMinInflateRatio(Constants.IMPORT_XLSX_RAZAO_MIN_INFLATE);
+        ZipSecureFile.setMaxEntrySize(Constants.IMPORT_XLSX_ENTRADA_MAX_BYTES);
+    }
 
     @Override
     public void ler(Path arquivo, ConsumidorLinha consumidor) throws IOException {

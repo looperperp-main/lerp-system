@@ -58,7 +58,9 @@ export class Importar implements OnInit, OnDestroy {
   private timerLista: ReturnType<typeof setTimeout> | null = null;
   private timerLote: ReturnType<typeof setTimeout> | null = null;
 
-  rotuloEntidade = computed(() => ENTIDADES_IMPORT.find((e) => e.value === this.entidade())?.label ?? '');
+  rotuloEntidade = computed(
+    () => ENTIDADES_IMPORT.find((e) => e.value === this.entidade())?.label ?? '',
+  );
 
   /** Campos obrigatórios ainda sem coluna: ficam em vermelho e escondem o "Continuar". */
   faltando = computed(() => {
@@ -116,17 +118,27 @@ export class Importar implements OnInit, OnDestroy {
   /** Ação principal por estado (spec §4.1). Estados em andamento não têm ação. */
   acaoPrincipal(l: ImportLote): string | null {
     switch (l.status) {
-      case 'AWAITING_MAPPING': return 'Mapear colunas';
-      case 'AWAITING_FIX': return 'Corrigir';
-      case 'READY': return 'Revisar e importar';
-      case 'DONE': return 'Ver resumo';
-      case 'FAILED': return l.trilha === 'CONCIERGE' ? null : 'Enviar novo arquivo';
-      default: return null;
+      case 'AWAITING_MAPPING':
+        return 'Mapear colunas';
+      case 'AWAITING_FIX':
+        return 'Corrigir';
+      case 'READY':
+        return 'Revisar e importar';
+      case 'DONE':
+        return 'Ver resumo';
+      case 'FAILED':
+        return l.trilha === 'CONCIERGE' ? null : 'Enviar novo arquivo';
+      default:
+        return null;
     }
   }
 
   prazoVencido(l: ImportLote): boolean {
-    return l.status === 'AWAITING_CONCIERGE' && !!l.prazoConciergeEm && new Date(l.prazoConciergeEm).getTime() < Date.now();
+    return (
+      l.status === 'AWAITING_CONCIERGE' &&
+      !!l.prazoConciergeEm &&
+      new Date(l.prazoConciergeEm).getTime() < Date.now()
+    );
   }
 
   // ───────────────────────── assistente ─────────────────────────
@@ -142,10 +154,17 @@ export class Importar implements OnInit, OnDestroy {
     this.lote.set(l);
     this.aberto = true;
     switch (l.status) {
-      case 'AWAITING_MAPPING': this.irParaMapeamento(l); break;
-      case 'FAILED': this.etapa.set(2); break;
-      case 'DONE': this.etapa.set(5); break;
-      default: this.irParaRevisao(l);
+      case 'AWAITING_MAPPING':
+        this.irParaMapeamento(l);
+        break;
+      case 'FAILED':
+        this.etapa.set(2);
+        break;
+      case 'DONE':
+        this.etapa.set(5);
+        break;
+      default:
+        this.irParaRevisao(l);
     }
   }
 
@@ -206,7 +225,9 @@ export class Importar implements OnInit, OnDestroy {
     }
     if (f.size > TAMANHO_MAX) {
       this.arquivo.set(null);
-      this.erroArquivo.set('O arquivo excede o limite de 50 MB. Divida-o em arquivos menores e envie um de cada vez.');
+      this.erroArquivo.set(
+        'O arquivo excede o limite de 50 MB. Divida-o em arquivos menores e envie um de cada vez.',
+      );
       return;
     }
     this.arquivo.set(f);
@@ -226,7 +247,9 @@ export class Importar implements OnInit, OnDestroy {
       },
       error: (err: HttpErrorResponse) => {
         this.ocupado.set(false);
-        this.erroArquivo.set(this.mensagemDe(err, 'Não foi possível enviar o arquivo. Tente novamente.'));
+        this.erroArquivo.set(
+          this.mensagemDe(err, 'Não foi possível enviar o arquivo. Tente novamente.'),
+        );
       },
     });
   }
@@ -248,13 +271,18 @@ export class Importar implements OnInit, OnDestroy {
       next: () => {
         this.ocupado.set(false);
         this.aberto = false;
-        this.toast('success', 'Recebemos seu pedido. Retornamos em até 48 horas com uma prévia para você conferir.');
+        this.toast(
+          'success',
+          'Recebemos seu pedido. Retornamos em até 48 horas com uma prévia para você conferir.',
+        );
         this.carregarLista(true);
       },
       error: (err: HttpErrorResponse) => {
         this.ocupado.set(false);
         this.pedindoAjuda.set(false);
-        this.erroArquivo.set(this.mensagemDe(err, 'Não foi possível registrar o pedido. Tente novamente.'));
+        this.erroArquivo.set(
+          this.mensagemDe(err, 'Não foi possível registrar o pedido. Tente novamente.'),
+        );
       },
     });
   }
@@ -271,7 +299,10 @@ export class Importar implements OnInit, OnDestroy {
       },
       error: (err: HttpErrorResponse) => {
         this.ocupado.set(false);
-        this.toast('error', this.mensagemDe(err, 'Não foi possível carregar as colunas do arquivo.'));
+        this.toast(
+          'error',
+          this.mensagemDe(err, 'Não foi possível carregar as colunas do arquivo.'),
+        );
         this.etapa.set(2);
       },
     });
@@ -308,7 +339,10 @@ export class Importar implements OnInit, OnDestroy {
       },
       error: (err: HttpErrorResponse) => {
         this.ocupado.set(false);
-        this.toast('error', this.mensagemDe(err, 'Não foi possível aplicar o mapeamento. Tente novamente.'));
+        this.toast(
+          'error',
+          this.mensagemDe(err, 'Não foi possível aplicar o mapeamento. Tente novamente.'),
+        );
       },
     });
   }
@@ -346,9 +380,21 @@ export class Importar implements OnInit, OnDestroy {
   baixarRelatorio(): void {
     const r = this.erros();
     if (!r) return;
-    const linhas = ['linha;campo;mensagem;valor informado', ...r.erros.map((e) =>
-      [e.linha, e.campo, e.mensagem, e.valorInformado ?? ''].map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';'))];
-    const blob = new Blob([String.fromCharCode(0xFEFF) + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const linhas = [
+      'linha;campo;mensagem;valor informado',
+      ...r.erros.map((e) =>
+        [e.linha, e.campo, e.mensagem, e.valorInformado ?? '']
+          .map((c) => {
+            const t = String(c);
+            // Texto que o Excel leria como fórmula (valor informado pelo usuário no arquivo dele) ganha apóstrofo.
+            return `"${(/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`;
+          })
+          .join(';'),
+      ),
+    ];
+    const blob = new Blob([String.fromCharCode(0xfeff) + linhas.join('\r\n')], {
+      type: 'text/csv;charset=utf-8',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -387,6 +433,29 @@ export class Importar implements OnInit, OnDestroy {
     });
   }
 
+  /** Só lote aberto e fora da trilha concierge (o concierge tem o próprio fluxo de recusa): a regra do servidor, espelhada para esconder o botão. */
+  podeDescartar(l: ImportLote | null): boolean {
+    return !!l && !this.doConcierge(l) && ['READY', 'AWAITING_FIX', 'AWAITING_MAPPING'].includes(l.status);
+  }
+
+  descartar(): void {
+    const l = this.lote();
+    if (!l || this.ocupado()) return;
+    this.ocupado.set(true);
+    this.dados.descartar(l.id).subscribe({
+      next: () => {
+        this.ocupado.set(false);
+        this.aberto = false;
+        this.toast('info', 'Importação descartada. Você pode enviar um novo arquivo quando quiser.');
+        this.carregarLista(true);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.ocupado.set(false);
+        this.toast('error', this.mensagemDe(err, 'Não foi possível descartar a importação agora.'));
+      },
+    });
+  }
+
   // ── etapa 5: confirmar ──
   importar(): void {
     const l = this.lote();
@@ -401,7 +470,7 @@ export class Importar implements OnInit, OnDestroy {
       error: (err: HttpErrorResponse) => {
         this.ocupado.set(false);
         this.toast('error', this.mensagemDe(err, 'Não foi possível confirmar a importação.'));
-        this.irParaRevisao(l);       // pré-requisito perdido: volta à revisão com o estado atual
+        this.irParaRevisao(l); // pré-requisito perdido: volta à revisão com o estado atual
       },
     });
   }
@@ -436,6 +505,11 @@ export class Importar implements OnInit, OnDestroy {
   }
 
   private toast(severity: 'success' | 'info' | 'error', detail: string): void {
-    this.msg.add({ severity, summary: severity === 'error' ? 'Erro' : 'Importar dados', detail, life: 5000 });
+    this.msg.add({
+      severity,
+      summary: severity === 'error' ? 'Erro' : 'Importar dados',
+      detail,
+      life: 5000,
+    });
   }
 }

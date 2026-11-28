@@ -19,7 +19,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ImportBatchRepository {
 
-    private static final int FALHA_MAX = 300;
+    private static final int FALHA_MAX = Constants.MIGRACAO_FALHA_MOTIVO_MAX;
     private static final String COLUNAS = """
             id, tenant_id, requested_by, entity_type, schema_version, status, source_track, original_file_name,
             raw_file_path, row_count, failure_reason, created_at, updated_at, concierge_deadline_at, concierge_rejections""";
@@ -55,6 +55,13 @@ public class ImportBatchRepository {
     public long contar(Long tenantId) {
         return jdbc.sql("SELECT count(*) FROM migracao.import_batch WHERE tenant_id = :tenant")
                 .param("tenant", tenantId).query(Long.class).single();
+    }
+
+    /** Importações ainda não concluídas (nem DONE nem FAILED): cota de lotes abertos por tenant. */
+    public long contarAbertos(Long tenantId) {
+        return jdbc.sql("SELECT count(*) FROM migracao.import_batch WHERE tenant_id = :tenant AND purged_at IS NULL AND status NOT IN (:done, :falhou)")
+                .param("tenant", tenantId).param("done", Constants.IMPORT_STATUS_DONE).param("falhou", Constants.IMPORT_STATUS_FAILED)
+                .query(Long.class).single();
     }
 
     public void definirTotal(UUID id, Long tenantId, int linhas) {
@@ -136,9 +143,26 @@ public class ImportBatchRepository {
     public int expirarTravados(String status, int minutos, String motivo) {
         return jdbc.sql("""
                         UPDATE migracao.import_batch SET status = :falhou, failure_reason = :motivo, updated_at = now()
-                         WHERE status = :status AND updated_at < now() - (:minutos * interval '1 minute')""")
-                .param("falhou", Constants.IMPORT_STATUS_FAILED).param("motivo", motivo)
+                         WHERE status = :status AND updated_at < now() - (:minutos * interval '1 minute')
+                           AND source_track IS DISTINCT FROM :concierge""")
+                .param("falhou", Constants.IMPORT_STATUS_FAILED).param("motivo", motivo).param("concierge", Constants.IMPORT_TRILHA_CONCIERGE)
                 .param("status", status).param("minutos", minutos).update();
+    }
+
+    /**
+     * Cliente abandona o lote (spec §5: FAILED → fim): sai da cota de abertos e o staging vai na próxima purga.
+     * Trilha concierge fica de fora (tem o próprio fluxo de recusa).
+     */
+    public boolean descartar(UUID id, Long tenantId, String motivo) {
+        return jdbc.sql("""
+                        UPDATE migracao.import_batch
+                           SET status = :falhou, failure_reason = :motivo, purge_after = now(), updated_at = now()
+                         WHERE id = :id AND tenant_id = :tenant AND purged_at IS NULL
+                           AND status IN (:ready, :fix, :mapping) AND source_track IS DISTINCT FROM :concierge""")
+                .param("id", id).param("tenant", tenantId).param("falhou", Constants.IMPORT_STATUS_FAILED).param("motivo", motivo)
+                .param("ready", Constants.IMPORT_STATUS_READY).param("fix", Constants.IMPORT_STATUS_AWAITING_FIX)
+                .param("mapping", Constants.IMPORT_STATUS_AWAITING_MAPPING).param("concierge", Constants.IMPORT_TRILHA_CONCIERGE)
+                .update() == 1;
     }
 
     public record Purgavel(UUID id, Long tenantId) {}
@@ -205,14 +229,27 @@ public class ImportBatchRepository {
                 .param("caminho", caminhoRelativo).param("purgar", purgarApos).param("horas", prazoHoras).update();
     }
 
-    /** Fila → UPLOADED para o concierge carregar a prévia, uma vez só (duas cargas simultâneas: a segunda leva false). */
+    /**
+     * Fila (ou prévia anterior em READY/AWAITING_FIX: o suporte corrige e reenvia) → UPLOADED, uma vez só (duas cargas
+     * simultâneas: a segunda leva false). Reenviar não conta como recusa: só o cliente recusando incrementa.
+     */
     public boolean iniciarPrevia(UUID id, Long tenantId) {
         return jdbc.sql("""
                         UPDATE migracao.import_batch SET status = :para, updated_at = now(), failure_reason = NULL
-                         WHERE id = :id AND tenant_id = :tenant AND source_track = :trilha AND status = :de""")
+                         WHERE id = :id AND tenant_id = :tenant AND source_track = :trilha AND status IN (:de, :ready, :fix)""")
                 .param("id", id).param("tenant", tenantId).param("para", Constants.IMPORT_STATUS_UPLOADED)
                 .param("trilha", Constants.IMPORT_TRILHA_CONCIERGE).param("de", Constants.IMPORT_STATUS_AWAITING_CONCIERGE)
+                .param("ready", Constants.IMPORT_STATUS_READY).param("fix", Constants.IMPORT_STATUS_AWAITING_FIX)
                 .update() == 1;
+    }
+
+    /** Prévia do concierge parada (JVM caiu, validação travou): volta à fila com o prazo intacto, nunca vira FAILED do cliente. */
+    public int reabrirTravadosConcierge(String status, int minutos) {
+        return jdbc.sql("""
+                        UPDATE migracao.import_batch SET status = :para, updated_at = now(), row_count = NULL
+                         WHERE source_track = :trilha AND status = :status AND updated_at < now() - (:minutos * interval '1 minute')""")
+                .param("para", Constants.IMPORT_STATUS_AWAITING_CONCIERGE).param("trilha", Constants.IMPORT_TRILHA_CONCIERGE)
+                .param("status", status).param("minutos", minutos).update();
     }
 
     /** A carga da prévia falhou (arquivo do concierge fora do modelo): o pedido volta à fila, nunca vira FAILED do cliente. */
@@ -280,14 +317,18 @@ public class ImportBatchRepository {
     /** Um onboarding derivado de import_batch: entidades obrigatórias já em DONE e quando começou (spec §13, sem tabela própria). */
     public record OnboardingLinha(Long tenantId, OffsetDateTime iniciadoEm, OffsetDateTime ultimoDone, List<String> concluidas) {}
 
-    public List<OnboardingLinha> onboardings(Collection<String> entidadesObrigatorias, int limite) {
+    /**
+     * TODOS os tenants, do mais antigo ao mais novo: a posição na lista define a fase do SLA (§13.1), então cortar com LIMIT
+     * derrubaria justamente os tenants mais novos. Uma linha por tenant que já importou algo (centenas, não milhões).
+     */
+    public List<OnboardingLinha> onboardings(Collection<String> entidadesObrigatorias) {
         return jdbc.sql("""
                         SELECT tenant_id, min(created_at) AS iniciado_em,
                                max(done_at) FILTER (WHERE status = :done) AS ultimo_done,
                                coalesce(string_agg(DISTINCT entity_type, ',') FILTER (WHERE status = :done), '') AS concluidas
                           FROM migracao.import_batch WHERE entity_type IN (:entidades)
-                         GROUP BY tenant_id ORDER BY min(created_at) LIMIT :limite""")
-                .param("done", Constants.IMPORT_STATUS_DONE).param("entidades", entidadesObrigatorias).param("limite", limite)
+                         GROUP BY tenant_id ORDER BY min(created_at), tenant_id""")
+                .param("done", Constants.IMPORT_STATUS_DONE).param("entidades", entidadesObrigatorias)
                 .query((rs, n) -> new OnboardingLinha(rs.getLong("tenant_id"),
                         rs.getObject("iniciado_em", OffsetDateTime.class), rs.getObject("ultimo_done", OffsetDateTime.class),
                         rs.getString("concluidas").isEmpty() ? List.of() : List.of(rs.getString("concluidas").split(","))))

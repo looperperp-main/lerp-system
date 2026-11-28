@@ -68,6 +68,12 @@ public class ImportController {
                 service.promover(SecurityUtils.requireTenantId(), SecurityUtils.requireUserId(), id));
     }
 
+    /** Abandona um lote pronto, com erros ou aguardando mapeamento; libera a cota de importações abertas. */
+    @PostMapping("/{id}/descartar")
+    public ImportBatchResponse descartar(@PathVariable UUID id) {
+        return service.descartar(SecurityUtils.requireTenantId(), id);
+    }
+
     /** Trilha 2: colunas do arquivo, campos do modelo e a sugestão de mapeamento (só com o batch em AWAITING_MAPPING). */
     @GetMapping("/{id}/mapeamento")
     public MapeamentoResponse mapeamento(@PathVariable UUID id) {

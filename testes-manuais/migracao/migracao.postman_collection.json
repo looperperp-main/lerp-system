@@ -1,0 +1,66 @@
+{
+  "info": {
+    "name": "migracao-service - roteiro manual",
+    "description": "Passo 1: upload de ~5 MB pelo gateway. Rode na ordem: 00 Login -> 01 Upload -> 02 Status -> 03 Erros. Tudo NAO TESTADO.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 - Login do tenant (guarda o token)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('login 200', () => pm.response.to.have.status(200));",
+        "const j = pm.response.json();",
+        "pm.test('veio token', () => pm.expect(j.token).to.be.a('string'));",
+        "pm.environment.set('token', j.token);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/tenant/login",
+        "body": { "mode": "raw", "raw": "{\n  \"cnpj\": \"{{cnpj}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" }
+      }
+    },
+    {
+      "name": "01 - Upload CUSTOMER ~5 MB (item 1: passa pelo gateway)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('202 Accepted (nao 413, nao 500)', () => pm.response.to.have.status(202));",
+        "const j = pm.response.json();",
+        "pm.test('tem id do lote', () => pm.expect(j.id).to.be.a('string'));",
+        "pm.environment.set('batchId', j.id);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/migracao/imports",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "entidade", "value": "CUSTOMER", "type": "text" },
+            { "key": "arquivo", "type": "file", "src": "clientes-5mb.csv" }
+          ]
+        },
+        "description": "No Postman: clique em 'arquivo' e selecione testes-manuais/migracao/clientes-5mb.csv (gerado pelo script)."
+      }
+    },
+    {
+      "name": "02 - Status do lote (repita ate sair de UPLOADED/VALIDATING)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200', () => pm.response.to.have.status(200));",
+        "console.log('status =', pm.response.json().status);"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/migracao/imports/{{batchId}}" }
+    },
+    {
+      "name": "03 - Erros de validacao do lote",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/migracao/imports/{{batchId}}/erros" }
+    },
+    {
+      "name": "04 - Descartar o lote (item 15; so em READY/AWAITING_FIX/AWAITING_MAPPING)",
+      "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/migracao/imports/{{batchId}}/descartar" }
+    },
+    {
+      "name": "05 - Modelo em branco (CSV)",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{baseUrl}}/migracao/imports/modelo/CUSTOMER?formato=csv", "host": ["{{baseUrl}}"], "path": ["migracao", "imports", "modelo", "CUSTOMER"], "query": [{ "key": "formato", "value": "csv" }] } }
+    }
+  ]
+}

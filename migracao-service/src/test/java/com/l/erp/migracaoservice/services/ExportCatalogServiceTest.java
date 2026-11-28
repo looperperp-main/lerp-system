@@ -24,8 +24,24 @@ class ExportCatalogServiceTest {
     private static ExportCatalogService comBanco(List<Map<String, Object>> colunas, List<Map<String, Object>> fks) {
         JdbcClient jdbc = Mockito.mock(JdbcClient.class, RETURNS_DEEP_STUBS);
         when(jdbc.sql(contains("information_schema.columns")).param(eq("schemas"), any()).query().listOfRows()).thenReturn(colunas);
-        when(jdbc.sql(contains("FOREIGN KEY")).param(eq("schemas"), any()).query().listOfRows()).thenReturn(fks);
-        return new ExportCatalogService(jdbc);
+        when(jdbc.sql(contains("pg_constraint")).param(eq("schemas"), any()).query().listOfRows()).thenReturn(fks);
+        return new ExportCatalogService(jdbc, new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
+    }
+
+    @Test
+    void colunaComNomeDeSegredoContinuaNoExportMasGeraAlertaEMetrica() {
+        var metricas = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        JdbcClient jdbc = Mockito.mock(JdbcClient.class, RETURNS_DEEP_STUBS);
+        when(jdbc.sql(contains("information_schema.columns")).param(eq("schemas"), any()).query().listOfRows()).thenReturn(List.of(
+                col("cadastros", "cliente", "tenant_id"), col("cadastros", "cliente", "nome"),
+                col("emissao", "ambiente", "tenant_id"), col("emissao", "ambiente", "csc_token")));
+        when(jdbc.sql(contains("pg_constraint")).param(eq("schemas"), any()).query().listOfRows()).thenReturn(List.of());
+
+        List<CatalogTable> catalogo = new ExportCatalogService(jdbc, metricas).descobrir();
+
+        assertThat(catalogo).extracting(CatalogTable::key).contains("emissao.ambiente");   // alerta, não remoção: o conteúdo do export não muda
+        assertThat(metricas.counter(com.l.erp.common.util.Constants.EXPORT_METRICA_COLUNA_SENSIVEL, "tabela", "emissao.ambiente").count()).isEqualTo(1.0);
+        assertThat(metricas.find(com.l.erp.common.util.Constants.EXPORT_METRICA_COLUNA_SENSIVEL).tag("tabela", "cadastros.cliente").counter()).isNull();
     }
 
     @Test
@@ -59,6 +75,23 @@ class ExportCatalogServiceTest {
         assertThat(filha.tenantFilter()).isEqualTo(
                 "\"condicao_pagamento_id\" IN (SELECT \"id\" FROM \"cadastros\".\"condicao_pagamento\" WHERE \"tenant_id\" = ?)");
         assertThat(filha.dateColumn()).isNull();
+    }
+
+    @Test
+    void tabelaNetaIsolaPelaCadeiaDeFks() {
+        var svc = comBanco(List.of(
+                col("vendas", "pedido", "id"), col("vendas", "pedido", "tenant_id"),
+                col("vendas", "pedido_item", "id"), col("vendas", "pedido_item", "pedido_id"),
+                col("vendas", "pedido_item_lote", "id"), col("vendas", "pedido_item_lote", "item_id")),
+                List.of(Map.of("table_schema", "vendas", "table_name", "pedido_item_lote", "column_name", "item_id",
+                                "ref_schema", "vendas", "ref_table", "pedido_item", "ref_column", "id"),
+                        Map.of("table_schema", "vendas", "table_name", "pedido_item", "column_name", "pedido_id",
+                                "ref_schema", "vendas", "ref_table", "pedido", "ref_column", "id")));    // ordem inversa de propósito
+
+        CatalogTable neta = svc.descobrir().stream().filter(t -> t.table().equals("pedido_item_lote")).findFirst().orElseThrow();
+
+        assertThat(neta.tenantFilter()).isEqualTo("\"item_id\" IN (SELECT \"id\" FROM \"vendas\".\"pedido_item\" WHERE "
+                + "\"pedido_id\" IN (SELECT \"id\" FROM \"vendas\".\"pedido\" WHERE \"tenant_id\" = ?))");
     }
 
     @Test

@@ -40,10 +40,9 @@ public class ImportTemplateService {
     public record Modelo(String nome, String contentType, byte[] conteudo) {}
 
     private static final Map<String, List<String>> LISTAS = Map.of(
-            Constants.IMPORT_REGRA_ENUM_PF_PJ, List.of("PF", "PJ"),
-            Constants.IMPORT_REGRA_ENUM_TIPO_PRODUTO, List.of("MERCADORIA", "SERVICO"),
-            Constants.IMPORT_REGRA_ENUM_IND_IE_DEST, List.of("CONTRIBUINTE_ICMS", "ISENTO", "NAO_CONTRIBUINTE"));
-    private static final List<String> SIM_NAO = List.of("SIM", "NAO");
+            Constants.IMPORT_REGRA_ENUM_PF_PJ, Constants.IMPORT_OPCOES_PF_PJ,
+            Constants.IMPORT_REGRA_ENUM_TIPO_PRODUTO, Constants.IMPORT_OPCOES_TIPO_PRODUTO,
+            Constants.IMPORT_REGRA_ENUM_IND_IE_DEST, Constants.IMPORT_OPCOES_IND_IE_DEST);
     private static final int LARGURA_COLUNA = 24 * 256;
 
     private final CanonicalSchemaRepository schema;
@@ -100,16 +99,16 @@ public class ImportTemplateService {
 
             XSSFSheet instrucoes = wb.createSheet(Constants.IMPORT_ABA_INSTRUCOES);
             Row titulo = instrucoes.createRow(0);
-            String[] colunas = {"Campo", "Obrigatório", "Como preencher"};
-            for (int i = 0; i < colunas.length; i++) {
-                titulo.createCell(i).setCellValue(colunas[i]);
+            List<String> colunas = Constants.IMPORT_MODELO_COLUNAS_INSTRUCOES;
+            for (int i = 0; i < colunas.size(); i++) {
+                titulo.createCell(i).setCellValue(colunas.get(i));
                 titulo.getCell(i).setCellStyle(negrito);
             }
             for (int i = 0; i < campos.size(); i++) {
                 CampoCanonico campo = campos.get(i);
                 Row linha = instrucoes.createRow(i + 1);
                 linha.createCell(0).setCellValue(campo.nome());
-                linha.createCell(1).setCellValue(campo.obrigatorio() ? "Sim" : "Não");
+                linha.createCell(1).setCellValue(campo.obrigatorio() ? Constants.IMPORT_ROTULO_SIM : Constants.IMPORT_ROTULO_NAO);
                 linha.createCell(2).setCellValue(instrucao(campo));
             }
             instrucoes.setColumnWidth(0, LARGURA_COLUNA);
@@ -125,7 +124,7 @@ public class ImportTemplateService {
 
     /** Valores fixos do campo (lista suspensa no Excel), ou null quando o campo é livre. */
     private static List<String> opcoes(CampoCanonico campo) {
-        if (Constants.IMPORT_TIPO_BOOLEAN.equals(campo.tipo())) return SIM_NAO;
+        if (Constants.IMPORT_TIPO_BOOLEAN.equals(campo.tipo())) return Constants.IMPORT_OPCOES_SIM_NAO;
         return campo.regra() == null ? null : LISTAS.get(campo.regra());
     }
 

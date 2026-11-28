@@ -160,6 +160,7 @@
         @if (faltando().length > 0) { <p class="aviso erro">Associe uma coluna a todos os campos obrigatórios (*).</p> }
         <div class="acoes">
           <button pButton type="button" label="Voltar" class="p-button-text" (click)="etapa.set(2)"></button>
+          <button pButton type="button" label="Descartar importação" icon="pi pi-trash" class="p-button-text p-button-danger" [loading]="ocupado()" (click)="descartar()" *ngIf="podeDescartar(lote())"></button>
           <button pButton type="button" label="Continuar" icon="pi pi-arrow-right" iconPos="right" [loading]="ocupado()"
                   (click)="aplicarMapeamento()" *ngIf="faltando().length === 0"></button>
         </div>
@@ -204,6 +205,7 @@
               @if (doConcierge(l)) {
                 <button pButton type="button" label="Recusar prévia" icon="pi pi-undo" class="p-button-outlined" [loading]="ocupado()" (click)="recusarPrevia()"></button>
               } @else {
+                <button pButton type="button" label="Descartar importação" icon="pi pi-trash" class="p-button-text p-button-danger" [loading]="ocupado()" (click)="descartar()" *ngIf="podeDescartar(l)"></button>
                 <button pButton type="button" label="Enviar arquivo completo corrigido" icon="pi pi-upload" (click)="reenviarCorrigido()"></button>
               }
             </div>
@@ -228,6 +230,7 @@
           <p class="aviso">A importação é “tudo ou nada”: se algo falhar, nada é gravado.</p>
           <div class="acoes">
             <button pButton type="button" label="Voltar" class="p-button-text" (click)="etapa.set(4)"></button>
+            <button pButton type="button" label="Descartar importação" icon="pi pi-trash" class="p-button-text p-button-danger" [loading]="ocupado()" (click)="descartar()" *ngIf="podeDescartar(l)"></button>
             <button pButton type="button" label="Importar" icon="pi pi-check" [loading]="ocupado()" (click)="importar()"></button>
           </div>
         } @else if (l.status === 'PROMOTING') {

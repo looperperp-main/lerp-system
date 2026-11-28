@@ -50,7 +50,10 @@ public class CsvRowSink implements RowSink {
     private void escreverLinha(List<Object> valores) throws IOException {
         for (int i = 0; i < valores.size(); i++) {
             if (i > 0) out.write(',');
-            out.write(escapar(ValorExport.paraTexto(valores.get(i))));
+            Object v = valores.get(i);
+            String texto = ValorExport.paraTexto(v);
+            // só texto: número negativo (-5) é número e não pode ganhar apóstrofo
+            out.write(escapar(v instanceof String ? ValorExport.neutralizarFormula(texto) : texto));
         }
         out.write("\r\n");
     }

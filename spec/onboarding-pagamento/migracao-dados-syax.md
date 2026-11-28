@@ -2,7 +2,7 @@
 
 **Status:** Draft técnico
 **Autor:** Vitor
-**Última atualização:** 12 de outubro de 2026
+**Última atualização:** 22 de novembro de 2026
 **Documento relacionado:** `exportacao-dados-syax.md`; telas e UX do portal em `exportacao-importacao-front.md`
 **Serviço:** `migracao-service` (novo, fora do MVP inicial — sem prazo de entrega definido). Registra no Eureka e fica atrás do gateway — reusa validação de JWT e resolução de tenant (`SecurityUtils`) dos demais serviços, não reimplementa auth do zero.
 
@@ -435,6 +435,10 @@ GROUP BY tenant_id;
 | Calibração | Clientes 1–3 | Concierge + ajuste de template | Sem garantia de prazo — foco em capturar erros e maturar o template |
 | Estabilização | Clientes 4–8 | Self-service + concierge pontual | 1–2 semanas |
 | Regime | Cliente 9+ | Template + self-service | 1 semana |
+
+**Implementação (22 de novembro de 2026, NÃO testada):** a fase de um tenant é a **posição dele na ordem de início do onboarding** (`min(created_at)` em `import_batch`, desempate por `tenant_id`), não um cadastro manual. Calibração (1–3) não tem prazo e nunca aparece como atrasada; estabilização (4–8) alerta acima de **14 dias** (teto da faixa "1–2 semanas"); regime (9+) alerta acima de 7 dias. O painel devolve `prazoDias` por onboarding (nulo = sem prazo) e a query do painel não tem mais `LIMIT`, porque cortar derrubaria justamente os tenants mais novos, que são os que mudam de fase.
+
+**Descarte de lote (22 de novembro de 2026, NÃO testado):** `POST /migracao/imports/{id}/descartar` leva um lote em `READY`, `AWAITING_FIX` ou `AWAITING_MAPPING` (fora da trilha concierge, que tem a recusa) para `FAILED` com `purge_after = now()`, liberando a cota de lotes abertos. `UPLOADED` parado por mais de 15 minutos vira `FAILED` pelo job de manutenção; na trilha concierge, `UPLOADED`/`VALIDATING` parados voltam para `AWAITING_CONCIERGE` em vez de `FAILED`, porque o erro de prévia é nosso e não pode tirar o pedido da fila.
 
 ## 14. Considerações de multi-tenancy
 

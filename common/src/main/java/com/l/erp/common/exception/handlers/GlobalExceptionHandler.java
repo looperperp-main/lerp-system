@@ -145,7 +145,7 @@ public class GlobalExceptionHandler {
         // O multipart estoura o limite antes de chegar no controller; sem este handler cairia no 500 genérico.
         logClientError(413, request, "upload acima do limite");
         return ResponseEntity.status(413)
-                .body(body(413, "Arquivo muito grande", "O arquivo enviado excede o tamanho máximo permitido.", request));
+                .body(body(413, Constants.UPLOAD_MUITO_GRANDE_TITULO, Constants.UPLOAD_MUITO_GRANDE_MENSAGEM, request));
     }
 
     @ExceptionHandler({MissingServletRequestPartException.class, MissingServletRequestParameterException.class, MultipartException.class})
@@ -154,7 +154,7 @@ public class GlobalExceptionHandler {
         logClientError(HttpStatus.BAD_REQUEST.value(), request, e.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(body(HttpStatus.BAD_REQUEST.value(), Constants.VALIDATION_ERROR,
-                        "Requisição incompleta. Confira se todos os campos e o arquivo foram enviados.", request));
+                        Constants.REQUISICAO_INCOMPLETA_MENSAGEM, request));
     }
 
     @ExceptionHandler(Exception.class)

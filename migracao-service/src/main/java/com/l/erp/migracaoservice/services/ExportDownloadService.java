@@ -39,21 +39,28 @@ public class ExportDownloadService {
     private final ExportBatchRepository repo;
     private final ExportProperties props;
     private final ObjectMapper mapper;
+    private final MigracaoAuditService auditoria;
 
     public record Arquivo(String nome, String contentType, StreamingResponseBody corpo) {}
 
     public Arquivo preparar(Long tenantId, UUID userId, String token) {
-        ExportBatch batch = repo.buscarPorToken(token)
-                .orElseThrow(() -> new BusinessException(Constants.EXPORT_NAO_ENCONTRADO, HttpStatus.NOT_FOUND));
-
+        ExportBatch batch = repo.buscarPorToken(token).orElse(null);
+        if (batch == null) {
+            // Com sessão o tenant de quem tentou é conhecido: a negativa fica na auditoria dele, sem batch (export_batch_id é opcional).
+            repo.registrarAuditoria(null, tenantId, Constants.EXPORT_AUDIT_DOWNLOAD_DENIED, userId);
+            log.warn("Download negado: token desconhecido usado pelo tenant {}", tenantId);
+            throw new BusinessException(Constants.EXPORT_NAO_ENCONTRADO, HttpStatus.NOT_FOUND);
+        }
         if (!batch.tenantId().equals(tenantId)) {
             repo.registrarAuditoria(batch.id(), batch.tenantId(), Constants.EXPORT_AUDIT_DOWNLOAD_DENIED, userId);
             log.warn("Download negado: token do batch {} usado por outro tenant", batch.id());
             throw new BusinessException(Constants.EXPORT_NAO_ENCONTRADO, HttpStatus.NOT_FOUND);
         }
+        exigirBaixavel(batch, tenantId, userId);
         Arquivo arquivo = montar(batch);
         repo.marcarBaixado(batch.id());
         repo.registrarAuditoria(batch.id(), tenantId, Constants.EXPORT_AUDIT_DOWNLOADED, userId);
+        auditoria.registrar(Constants.AUDIT_MIGRACAO_EXPORT_BAIXADO, Constants.AUDIT_MIGRACAO_ALVO_EXPORT, tenantId, batch.id());
         return arquivo;
     }
 
@@ -64,10 +71,21 @@ public class ExportDownloadService {
     public Arquivo prepararPorId(Long tenantId, UUID userId, UUID id) {
         ExportBatch batch = repo.buscar(id, tenantId)
                 .orElseThrow(() -> new BusinessException(Constants.EXPORT_NAO_ENCONTRADO, HttpStatus.NOT_FOUND));
+        exigirBaixavel(batch, tenantId, userId);
         Arquivo arquivo = montar(batch);
         repo.marcarBaixado(batch.id());
         repo.registrarAuditoria(batch.id(), tenantId, Constants.EXPORT_AUDIT_DOWNLOADED, userId);
+        auditoria.registrar(Constants.AUDIT_MIGRACAO_EXPORT_BAIXADO, Constants.AUDIT_MIGRACAO_ALVO_EXPORT, tenantId, batch.id());
         return arquivo;
+    }
+
+    /** Batch vencido ou fora de READY/DOWNLOADED: 410 ao cliente (ele é o dono, pode saber) e DOWNLOAD_DENIED na auditoria. */
+    private void exigirBaixavel(ExportBatch batch, Long tenantId, UUID userId) {
+        if (!baixavel(batch)) {
+            repo.registrarAuditoria(batch.id(), tenantId, Constants.EXPORT_AUDIT_DOWNLOAD_DENIED, userId);
+            log.warn("Download negado: batch {} expirado ou fora de estado baixável ({})", batch.id(), batch.status());
+            throw new BusinessException(Constants.EXPORT_EXPIRADA, HttpStatus.GONE);
+        }
     }
 
     /**
@@ -88,17 +106,29 @@ public class ExportDownloadService {
             log.warn("Download de posse negado: o batch {} não é de cancelamento (ip {})", batch.id(), origem);
             throw new BusinessException(Constants.EXPORT_NAO_ENCONTRADO, HttpStatus.NOT_FOUND);
         }
+        // Só vale com o tenant impedido de logar (ATIVO/TRIAL baixam pela tela, autenticados), no prazo e dentro do limite de usos.
+        // Tudo vira 404 igual a "token inexistente": 410 diria a quem tenta que o token existiu.
+        if (repo.tenantPodeLogar(batch.tenantId()) || !baixavel(batch)
+                || repo.contarDownloadsPosse(batch.id()) >= Constants.EXPORT_POSSE_MAX_DOWNLOADS) {
+            repo.registrarAuditoria(batch.id(), batch.tenantId(), Constants.EXPORT_AUDIT_DOWNLOAD_DENIED, null, origem);
+            log.warn("Download de posse negado no batch {} (tenant ainda ativo, expirado ou limite de usos; ip {})", batch.id(), origem);
+            throw new BusinessException(Constants.EXPORT_NAO_ENCONTRADO, HttpStatus.NOT_FOUND);
+        }
         Arquivo arquivo = montar(batch);
         repo.marcarBaixado(batch.id());
         repo.registrarAuditoria(batch.id(), batch.tenantId(), Constants.EXPORT_AUDIT_DOWNLOADED, null, origem);
         return arquivo;
     }
 
+    private static boolean baixavel(ExportBatch batch) {
+        boolean estado = Constants.EXPORT_STATUS_READY.equals(batch.status())
+                || Constants.EXPORT_STATUS_DOWNLOADED.equals(batch.status());
+        return estado && batch.expiresAt() != null && batch.expiresAt().isAfter(OffsetDateTime.now());
+    }
+
     /** Validade + arquivos no disco; não muda estado. */
     private Arquivo montar(ExportBatch batch) {
-        boolean baixavel = Constants.EXPORT_STATUS_READY.equals(batch.status())
-                || Constants.EXPORT_STATUS_DOWNLOADED.equals(batch.status());
-        if (!baixavel || batch.expiresAt() == null || !batch.expiresAt().isAfter(OffsetDateTime.now())) {
+        if (!baixavel(batch)) {
             throw new BusinessException(Constants.EXPORT_EXPIRADA, HttpStatus.GONE);
         }
         Map<String, Path> entradas = resolverArquivos(batch);

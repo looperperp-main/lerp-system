@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
@@ -23,16 +22,14 @@ import java.util.function.BiFunction;
 @Component
 public class ValidadorLinha {
 
-    private static final Set<String> IND_IE_DEST = Set.of("CONTRIBUINTE_ICMS", "ISENTO", "NAO_CONTRIBUINTE");
-
     /** (valor, linha inteira) → mensagem de erro, ou vazio se válido. */
     private final Map<String, BiFunction<String, Map<String, String>, Optional<String>>> regras = Map.of(
-            Constants.IMPORT_REGRA_ENUM_PF_PJ, (v, l) -> erroSe(!Set.of("PF", "PJ").contains(maiusculo(v)), Constants.IMPORT_PF_PJ_INVALIDO),
+            Constants.IMPORT_REGRA_ENUM_PF_PJ, (v, l) -> erroSe(!Constants.IMPORT_OPCOES_PF_PJ.contains(maiusculo(v)), Constants.IMPORT_PF_PJ_INVALIDO),
             Constants.IMPORT_REGRA_CPF_CNPJ_DV, this::documento,
             Constants.IMPORT_REGRA_NCM_8, (v, l) -> erroSe(!v.replace(".", "").matches("\\d{8}"), Constants.IMPORT_NCM_INVALIDO),
             Constants.IMPORT_REGRA_ENUM_TIPO_PRODUTO, (v, l) -> erroSe(
-                    !Set.of("MERCADORIA", "SERVICO").contains(maiusculo(v).replace("Ç", "C")), Constants.IMPORT_TIPO_PRODUTO_INVALIDO),
-            Constants.IMPORT_REGRA_ENUM_IND_IE_DEST, (v, l) -> erroSe(!IND_IE_DEST.contains(maiusculo(v)), Constants.IMPORT_IND_IE_INVALIDO),
+                    !Constants.IMPORT_OPCOES_TIPO_PRODUTO.contains(maiusculo(v).replace("Ç", "C")), Constants.IMPORT_TIPO_PRODUTO_INVALIDO),
+            Constants.IMPORT_REGRA_ENUM_IND_IE_DEST, (v, l) -> erroSe(!Constants.IMPORT_OPCOES_IND_IE_DEST.contains(maiusculo(v)), Constants.IMPORT_IND_IE_INVALIDO),
             Constants.IMPORT_REGRA_EAN, (v, l) -> erroSe(!v.matches("\\d{8}|\\d{12,14}"), Constants.IMPORT_EAN_INVALIDO));
 
     public List<ErroCampo> validar(List<CampoCanonico> campos, Map<String, String> linha) {
@@ -69,8 +66,8 @@ public class ValidadorLinha {
         boolean cpf = doc.length() == 11 && DocumentoValidator.cpfValido(doc);
         boolean cnpj = doc.length() == 14 && DocumentoValidator.cnpjValido(doc);
         if (!cpf && !cnpj) return Optional.of(Constants.IMPORT_DOCUMENTO_INVALIDO);
-        String tipo = maiusculo(linha.get("tipo"));
-        boolean incoerente = (cpf && "PJ".equals(tipo)) || (cnpj && "PF".equals(tipo));
+        String tipo = maiusculo(linha.get(Constants.IMPORT_CAMPO_TIPO));
+        boolean incoerente = (cpf && Constants.IMPORT_PESSOA_PJ.equals(tipo)) || (cnpj && Constants.IMPORT_PESSOA_PF.equals(tipo));
         return erroSe(incoerente, Constants.IMPORT_DOCUMENTO_TIPO);
     }
 

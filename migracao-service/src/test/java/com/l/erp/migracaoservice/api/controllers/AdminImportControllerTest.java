@@ -70,7 +70,7 @@ class AdminImportControllerTest {
     @Test
     void painelDeSlaTrazAFilaEOsOnboardings() throws Exception {
         when(concierge.painel()).thenReturn(new PainelSla(1, 1, 1, List.of(item(true)),
-                List.of(new OnboardingSla(7L, OffsetDateTime.now().minusDays(9), null, 216, List.of("CUSTOMER"), true))));
+                List.of(new OnboardingSla(7L, OffsetDateTime.now().minusDays(9), null, 216, List.of("CUSTOMER"), true, 7))));
 
         mvc.perform(get("/migracao/admin/imports/sla"))
                 .andExpect(status().isOk())

@@ -46,7 +46,8 @@ class ExportDownloadServiceTest {
     @BeforeEach
     void setUp() {
         repo = mock(ExportBatchRepository.class);
-        service = new ExportDownloadService(repo, new ExportProperties(base, 7), JsonMapper.builder().build());
+        service = new ExportDownloadService(repo, new ExportProperties(base, 7), JsonMapper.builder().build(),
+                org.mockito.Mockito.mock(MigracaoAuditService.class));
     }
 
     private ExportBatch batch(Long tenant, String status, String formato, String paths, OffsetDateTime expira) {
@@ -115,6 +116,7 @@ class ExportDownloadServiceTest {
         assertThatThrownBy(() -> service.prepararPorId(TENANT, USER, ID))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.GONE));
         verify(repo, never()).marcarBaixado(any());
+        verify(repo).registrarAuditoria(ID, TENANT, "DOWNLOAD_DENIED", USER);
     }
 
     @Test
@@ -152,6 +154,10 @@ class ExportDownloadServiceTest {
         when(repo.buscarPorToken("x")).thenReturn(Optional.empty());
 
         esperaStatus("x", HttpStatus.NOT_FOUND);
+
+        // com sessão o tenant de quem tentou é conhecido: a negativa é auditada nele, sem batch
+        verify(repo).registrarAuditoria(null, TENANT, "DOWNLOAD_DENIED", USER);
+        verify(repo, never()).marcarBaixado(any());
     }
 
     @Test
@@ -173,6 +179,8 @@ class ExportDownloadServiceTest {
         esperaStatus("velho", HttpStatus.GONE);
         esperaStatus("falho", HttpStatus.GONE);
         verify(repo, never()).marcarBaixado(any());
+        verify(repo, org.mockito.Mockito.times(2)).registrarAuditoria(ID, TENANT, "DOWNLOAD_DENIED", USER);   // cada tentativa fica registrada
+        verify(repo, never()).registrarAuditoria(any(), any(), org.mockito.ArgumentMatchers.eq("DOWNLOADED"), any());
     }
 
     @Test
@@ -225,14 +233,40 @@ class ExportDownloadServiceTest {
     }
 
     @Test
-    void posse_expiradoOuNaoBaixavelE410SemMarcarBaixado() {
+    void posse_expiradoOuNaoBaixavelE404ComDeniedSemMarcarBaixado() {
         when(repo.buscarPorToken("velho")).thenReturn(Optional.of(cancelamento("READY", OffsetDateTime.now().minusMinutes(1))));
         when(repo.buscarPorToken("expirado")).thenReturn(Optional.of(cancelamento("EXPIRED", OffsetDateTime.now().plusDays(1))));
 
+        // 404 (não 410): no caminho sem sessão, "expirou" confirmaria que o token existiu
         for (String token : List.of("velho", "expirado")) {
             assertThatThrownBy(() -> service.prepararPosse(token, null))
-                    .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.GONE));
+                    .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
         }
+        verify(repo, never()).marcarBaixado(any());
+        verify(repo, org.mockito.Mockito.times(2)).registrarAuditoria(ID, TENANT, "DOWNLOAD_DENIED", null, null);
+    }
+
+    @Test
+    void posse_tenantQueAindaLogaE404ComDenied() {
+        when(repo.buscarPorToken("tok")).thenReturn(Optional.of(cancelamento("READY", OffsetDateTime.now().plusDays(1))));
+        when(repo.tenantPodeLogar(TENANT)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.prepararPosse("tok", "203.0.113.9"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        verify(repo).registrarAuditoria(ID, TENANT, "DOWNLOAD_DENIED", null, "203.0.113.9");
+        verify(repo, never()).marcarBaixado(any());
+    }
+
+    @Test
+    void posse_alemDoLimiteDeUsosE404ComDenied() {
+        when(repo.buscarPorToken("tok")).thenReturn(Optional.of(cancelamento("DOWNLOADED", OffsetDateTime.now().plusDays(1))));
+        when(repo.contarDownloadsPosse(ID)).thenReturn(3L);   // Constants.EXPORT_POSSE_MAX_DOWNLOADS
+
+        assertThatThrownBy(() -> service.prepararPosse("tok", "203.0.113.9"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        verify(repo).registrarAuditoria(ID, TENANT, "DOWNLOAD_DENIED", null, "203.0.113.9");
         verify(repo, never()).marcarBaixado(any());
     }
 

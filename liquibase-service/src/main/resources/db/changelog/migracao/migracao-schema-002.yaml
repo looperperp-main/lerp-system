@@ -85,3 +85,27 @@ databaseChangeLog:
         - sql:
             dbms: postgresql
             sql: DELETE FROM auth.permission WHERE code IN ('MIGRACAO_EXPORTAR', 'MIGRACAO_IMPORTAR');
+
+  # Concede as permissões MIGRACAO às roles PROPRIETARIO já existentes (tenants novos recebem pelo
+  # TenantOwnerBootstrapService). Idempotente: PK (role_id, permission_id) + ON CONFLICT.
+  - changeSet:
+      id: migracao-007-grant-migracao-proprietario
+      author: vitor-fernandes
+      changes:
+        - sql:
+            dbms: postgresql
+            splitStatements: false
+            sql: >
+              INSERT INTO auth.role_permission (role_id, permission_id, tenant_id)
+              SELECT r.id, p.id, r.tenant_id
+              FROM auth.role r
+              CROSS JOIN auth.permission p
+              WHERE r.name = 'PROPRIETARIO' AND p.domain = 'MIGRACAO'
+              ON CONFLICT DO NOTHING;
+      rollback:
+        - sql:
+            dbms: postgresql
+            sql: >
+              DELETE FROM auth.role_permission rp USING auth.role r, auth.permission p
+              WHERE rp.role_id = r.id AND rp.permission_id = p.id
+              AND r.name = 'PROPRIETARIO' AND p.domain = 'MIGRACAO';

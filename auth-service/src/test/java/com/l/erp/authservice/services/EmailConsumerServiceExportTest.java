@@ -41,6 +41,7 @@ class EmailConsumerServiceExportTest {
         service = new EmailConsumerService(mail, new ObjectMapper(), users);
         ReflectionTestUtils.setField(service, "fromEmail", "no-reply@syax.com.br");
         ReflectionTestUtils.setField(service, "clientPortalUrl", "https://app.syax.com.br");
+        ReflectionTestUtils.setField(service, "migracaoPublicBaseUrl", "https://api.syax.com.br/");
         mensagem = new MimeMessage(Session.getInstance(new Properties()));
         when(mail.createMimeMessage()).thenReturn(mensagem);
     }
@@ -74,7 +75,7 @@ class EmailConsumerServiceExportTest {
         verify(mail).send(mensagem);
         assertThat(mensagem.getAllRecipients()[0].toString()).isEqualTo("maria@acme.com.br");
         assertThat(mensagem.getSubject()).isEqualTo("Sua exportação de dados está pronta");
-        assertThat(corpo()).contains("https://app.syax.com.br/dados/exportar").doesNotContain("/migracao/exports/posse/");
+        assertThat(corpo()).contains("https://app.syax.com.br/web/dados/exportar").doesNotContain("/migracao/exports/posse/");
     }
 
     @Test
@@ -87,6 +88,16 @@ class EmailConsumerServiceExportTest {
         String texto = corpo();
         assertThat(texto).contains("https://api.syax.com.br/migracao/exports/posse/TOKEN43");
         assertThat(texto).contains("19/10/2026");                      // 13:00Z = 10:00 em São Paulo
+    }
+
+    @Test
+    void downloadUrlForaDaBasePublicaDescartaSemEnviar() {
+        when(users.findByIdAndTenantId(USER, TENANT)).thenReturn(Optional.of(usuario("maria@acme.com.br", "Maria")));
+
+        service.consumeMigracaoEmailEvent(evento("EXPORT_PRONTO", ",\"downloadUrl\":\"https://evil.example/migracao/exports/posse/TOKEN43\""));
+        service.consumeMigracaoEmailEvent(evento("EXPORT_PRONTO", ",\"downloadUrl\":\"https://api.syax.com.br.evil.example/migracao/exports/posse/T\""));
+
+        verify(mail, never()).send(any(MimeMessage.class));
     }
 
     @Test

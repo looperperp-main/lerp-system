@@ -32,6 +32,8 @@ export interface OnboardingSla {
   horasDecorridas: number;
   entidadesConcluidas: string[];
   atrasado: boolean;
+  /** Prazo da fase do SLA (spec §13.1); null = calibração (clientes 1 a 3), sem garantia de prazo. */
+  prazoDias: number | null;
 }
 
 export interface PainelSla {

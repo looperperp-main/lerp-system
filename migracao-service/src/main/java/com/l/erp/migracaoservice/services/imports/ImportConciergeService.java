@@ -14,6 +14,7 @@ import com.l.erp.migracaoservice.repository.CanonicalSchemaRepository;
 import com.l.erp.migracaoservice.repository.ImportBatchRepository;
 import com.l.erp.migracaoservice.repository.ImportBatchRepository.OnboardingLinha;
 import com.l.erp.migracaoservice.repository.ImportRowRepository;
+import com.l.erp.migracaoservice.services.MigracaoAuditService;
 import com.l.erp.migracaoservice.util.ImportEntidade;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+
+import static com.l.erp.migracaoservice.util.ArquivoUpload.extensao;
+import static com.l.erp.migracaoservice.util.ArquivoUpload.extensaoModelo;
+import static com.l.erp.migracaoservice.util.ArquivoUpload.gravar;
+import static com.l.erp.migracaoservice.util.ArquivoUpload.nomeSeguro;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -34,6 +40,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * Trilha 3 — concierge (spec migracao §8) e medição do SLA (§13). O cliente pede ajuda explicitamente (nunca há
@@ -46,9 +53,7 @@ import java.util.UUID;
 @Slf4j
 public class ImportConciergeService {
 
-    private static final int ONBOARDINGS_MAX = 200;
     private static final int FILA_MAX = 100;
-    private static final int NOME_ARQUIVO_MAX = 255;
 
     private final ImportBatchRepository batches;
     private final ImportRowRepository rows;
@@ -57,6 +62,7 @@ public class ImportConciergeService {
     private final ImportValidationService validacao;
     private final ImportProperties props;
     private final ObjectMapper mapper;
+    private final MigracaoAuditService auditoria;
 
     // ───────────────────────── Cliente ─────────────────────────
 
@@ -73,13 +79,20 @@ public class ImportConciergeService {
         UUID id = UUID.randomUUID();
         Path relativo = comArquivo ? Path.of(tenantId.toString(), id.toString(), "original." + extensao) : null;
         if (comArquivo) gravar(arquivo, props.baseDir().resolve(relativo));
-        batches.inserirConcierge(id, tenantId, userId, entidade, Constants.MIGRACAO_SCHEMA_VERSION_ATUAL, nome,
-                relativo == null ? null : relativo.toString().replace('\\', '/'),
-                OffsetDateTime.now().plusDays(props.retentionDays()), Constants.IMPORT_CONCIERGE_PRAZO_HORAS);
+        try {
+            batches.inserirConcierge(id, tenantId, userId, entidade, Constants.MIGRACAO_SCHEMA_VERSION_ATUAL, nome,
+                    relativo == null ? null : relativo.toString().replace('\\', '/'),
+                    OffsetDateTime.now().plusDays(props.retentionDays()), Constants.IMPORT_CONCIERGE_PRAZO_HORAS);
+        } catch (RuntimeException e) {
+            // Sem linha no banco ninguém purga o arquivo: apaga aqui, senão fica órfão em disco.
+            if (relativo != null) org.springframework.util.FileSystemUtils.deleteRecursively(props.baseDir().resolve(relativo).getParent().toFile());
+            throw e;
+        }
         return importacao.detalhar(tenantId, id);
     }
 
     /** Recusa a prévia: apaga o staging, conta a recusa e devolve o pedido à fila com prazo novo. */
+    @org.springframework.transaction.annotation.Transactional   // UPDATE do estado + DELETE do staging: juntos ou nada
     public ImportBatchResponse recusar(Long tenantId, UUID id) {
         ImportBatch batch = batches.buscar(id, tenantId)
                 .orElseThrow(() -> new BusinessException(Constants.IMPORT_NAO_ENCONTRADO, HttpStatus.NOT_FOUND));
@@ -108,8 +121,10 @@ public class ImportConciergeService {
         if (!batches.iniciarPrevia(id, tenantId)) {
             throw new BusinessException(Constants.IMPORT_CONCIERGE_PREVIA_INDISPONIVEL, HttpStatus.CONFLICT);
         }
+        auditoria.registrar(Constants.AUDIT_MIGRACAO_PREVIA_ENVIADA, Constants.AUDIT_MIGRACAO_ALVO_IMPORT, tenantId, id);
         Path destino = props.baseDir().resolve(Path.of(tenantId.toString(), id.toString(), "previa." + extensao));
         try {
+            rows.purgarLinhas(id, tenantId);   // prévia anterior (READY/AWAITING_FIX) sai antes da nova carga
             gravar(arquivo, destino);
             List<CampoCanonico> campos = schema.ativos(batch.entityType(), batch.schemaVersion());
             CarregadorStaging carregador = new CarregadorStaging(
@@ -142,8 +157,9 @@ public class ImportConciergeService {
 
     public PainelSla painel() {
         List<AdminImportResponse> fila = batches.listarFila(FILA_MAX, 0).stream().map(this::paraAdmin).toList();
-        List<OnboardingSla> onboardings = batches.onboardings(Constants.IMPORT_ONBOARDING_OBRIGATORIAS, ONBOARDINGS_MAX).stream()
-                .map(ImportConciergeService::paraOnboarding).toList();
+        List<OnboardingLinha> linhas = batches.onboardings(Constants.IMPORT_ONBOARDING_OBRIGATORIAS);
+        List<OnboardingSla> onboardings = IntStream.range(0, linhas.size())
+                .mapToObj(i -> paraOnboarding(linhas.get(i), i + 1)).toList();
         return new PainelSla(batches.contarFila(), batches.listarVencidos().size(),
                 batches.contarEscalados(Constants.IMPORT_CONCIERGE_MAX_REJEICOES), fila, onboardings);
     }
@@ -154,11 +170,23 @@ public class ImportConciergeService {
         for (ImportBatch b : batches.listarVencidos()) {
             log.error(Constants.IMPORT_ALERTA_CONCIERGE_VENCIDO, b.id(), b.tenantId(), b.conciergeDeadlineAt());
         }
-        for (OnboardingLinha o : batches.onboardings(Constants.IMPORT_ONBOARDING_OBRIGATORIAS, ONBOARDINGS_MAX)) {
-            if (!concluido(o) && o.iniciadoEm().isBefore(OffsetDateTime.now().minusDays(Constants.IMPORT_ONBOARDING_ALERTA_DIAS))) {
-                log.error(Constants.IMPORT_ALERTA_ONBOARDING_ABERTO, Constants.IMPORT_ONBOARDING_ALERTA_DIAS, o.tenantId(), o.iniciadoEm());
+        List<OnboardingLinha> linhas = batches.onboardings(Constants.IMPORT_ONBOARDING_OBRIGATORIAS);
+        for (int i = 0; i < linhas.size(); i++) {
+            OnboardingLinha o = linhas.get(i);
+            Integer prazo = prazoDias(i + 1);
+            if (prazo != null && !concluido(o) && o.iniciadoEm().isBefore(OffsetDateTime.now().minusDays(prazo))) {
+                log.error(Constants.IMPORT_ALERTA_ONBOARDING_ABERTO, prazo, o.tenantId(), o.iniciadoEm());
             }
         }
+    }
+
+    /**
+     * Prazo do onboarding pela fase (spec §13.1), em que a fase é a posição do tenant na ordem de início:
+     * clientes 1-3 sem prazo (null), 4-8 até 14 dias, 9 em diante 7 dias.
+     */
+    static Integer prazoDias(int posicao) {
+        if (posicao <= Constants.IMPORT_SLA_CALIBRACAO_ATE) return null;
+        return posicao <= Constants.IMPORT_SLA_ESTABILIZACAO_ATE ? Constants.IMPORT_SLA_ESTABILIZACAO_DIAS : Constants.IMPORT_ONBOARDING_ALERTA_DIAS;
     }
 
     // ───────────────────────── interno ─────────────────────────
@@ -167,12 +195,13 @@ public class ImportConciergeService {
         return o.concluidas().containsAll(Constants.IMPORT_ONBOARDING_OBRIGATORIAS);
     }
 
-    private static OnboardingSla paraOnboarding(OnboardingLinha o) {
+    private static OnboardingSla paraOnboarding(OnboardingLinha o, int posicao) {
         boolean concluido = concluido(o);
         OffsetDateTime fim = concluido ? o.ultimoDone() : OffsetDateTime.now();
         long horas = Duration.between(o.iniciadoEm(), fim).toHours();
+        Integer prazo = prazoDias(posicao);
         return new OnboardingSla(o.tenantId(), o.iniciadoEm(), concluido ? o.ultimoDone() : null, horas, o.concluidas(),
-                horas > Constants.IMPORT_ONBOARDING_ALERTA_DIAS * 24L);
+                prazo != null && horas > prazo * 24L, prazo);
     }
 
     private AdminImportResponse paraAdmin(ImportBatch b) {
@@ -189,25 +218,6 @@ public class ImportConciergeService {
         return batch;
     }
 
-    private static void gravar(MultipartFile arquivo, Path destino) {
-        try {
-            Files.createDirectories(destino.getParent());
-            arquivo.transferTo(destino);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);     // disco: falha nossa, vira 500 no handler global
-        }
-    }
-
-    private static String nomeSeguro(String original) {
-        String nome = original == null ? "" : original.substring(Math.max(original.lastIndexOf('/'), original.lastIndexOf('\\')) + 1).strip();
-        return nome.length() > NOME_ARQUIVO_MAX ? nome.substring(nome.length() - NOME_ARQUIVO_MAX) : nome;
-    }
-
-    private static String extensao(String nome) {
-        int ponto = nome.lastIndexOf('.');
-        return ponto < 0 ? "" : nome.substring(ponto + 1).toLowerCase(Locale.ROOT);
-    }
-
     private static String extensaoConcierge(String nome) {
         String ext = extensao(nome);
         if (!Constants.IMPORT_CONCIERGE_EXTENSOES.contains(ext)) {
@@ -216,11 +226,4 @@ public class ImportConciergeService {
         return ext;
     }
 
-    private static String extensaoModelo(String nome) {
-        String ext = extensao(nome);
-        if (!ext.equals(Constants.IMPORT_EXTENSAO_XLSX) && !ext.equals(Constants.IMPORT_EXTENSAO_CSV)) {
-            throw new BusinessException(Constants.IMPORT_FORMATO_INVALIDO, HttpStatus.BAD_REQUEST);
-        }
-        return ext;
-    }
 }

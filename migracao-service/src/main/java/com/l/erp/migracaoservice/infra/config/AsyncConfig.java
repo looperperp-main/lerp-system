@@ -45,8 +45,9 @@ public class AsyncConfig {
                 }
             };
         });
-        // Fila cheia: o pedido já está gravado como REQUESTED; roda quem chamou em vez de perder o job.
-        ex.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        // Fila cheia: rejeita (AbortPolicy). CallerRuns executaria a extração/validação pesada dentro da thread HTTP do
+        // request, estourando o pool do Tomcat; o export já está REQUESTED e o recuperar() o reexecuta.
+        ex.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         ex.initialize();
         return ex;
     }

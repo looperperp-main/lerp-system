@@ -93,6 +93,16 @@ class LeitoresTest {
     }
 
     @Test
+    void csvComCampoGigante_e422_emVezDeEstourarAMemoria() throws IOException {
+        // aspas que nunca fecham: sem o limite o campo engoliria o arquivo inteiro na memória
+        Path arquivo = csv("a,b\n\"" + "x".repeat(com.l.erp.common.util.Constants.IMPORT_CAMPO_MAX_CHARS + 1));
+
+        assertThatThrownBy(() -> ler(new CsvLeitor(), arquivo))
+                .isInstanceOfSatisfying(com.l.erp.common.exception.custom.BusinessException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY));
+    }
+
+    @Test
     void csvEntregaLinhaVaziaMasMantemANumeracao() throws IOException {
         var linhas = ler(new CsvLeitor(), csv("a,b\n\n1,2\n"));
 
@@ -112,6 +122,19 @@ class LeitoresTest {
         var linhas = ler(new CsvLeitor(), arquivo);
 
         assertThat(linhas.get(2)).containsExactly("P-1", "Cabo \"HDMI\", 2m");
+    }
+
+    @Test
+    void csvDoExportNeutralizaFormulaENoImportVoltaIgual() throws IOException {
+        Path arquivo = dir.resolve("formula.csv");
+        try (CsvRowSink sink = new CsvRowSink(arquivo, dir.resolve("formula.meta.json"), JsonMapper.builder().build())) {
+            sink.cabecalho(List.of("nome", "saldo"));
+            sink.linha(List.of("=HYPERLINK(\"http://x\")", -5));          // texto perigoso + número negativo legítimo
+            sink.concluir(Map.of());
+        }
+
+        assertThat(Files.readString(arquivo)).contains("'=HYPERLINK").contains(",-5");   // apóstrofo só no texto
+        assertThat(ler(new CsvLeitor(), arquivo).get(2)).containsExactly("=HYPERLINK(\"http://x\")", "-5");
     }
 
     // ───────────────────────── XLSX ─────────────────────────

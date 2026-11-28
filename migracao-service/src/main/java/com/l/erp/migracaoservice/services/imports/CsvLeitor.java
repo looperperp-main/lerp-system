@@ -1,5 +1,10 @@
 package com.l.erp.migracaoservice.services.imports;
 
+import com.l.erp.common.exception.custom.BusinessException;
+import com.l.erp.common.util.Constants;
+import com.l.erp.migracaoservice.util.ValorExport;
+import org.springframework.http.HttpStatus;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +38,7 @@ public class CsvLeitor implements LeitorTabular {
                 if (emAspas) {
                     if (c != '"') {
                         atual.append(c);
+                        limitar(atual);             // o `continue` pula o teste do fim do laço: aspas que nunca fecham passavam
                         continue;
                     }
                     in.mark(1);
@@ -46,21 +52,29 @@ public class CsvLeitor implements LeitorTabular {
                 } else if (c == '"' && atual.isEmpty()) {
                     emAspas = true;                 // aspas só abrem no início do campo
                 } else if (c == separador) {
-                    campos.add(atual.toString());
+                    campos.add(ValorExport.restaurarFormula(atual.toString()));
                     atual.setLength(0);
                 } else if (c == '\n') {
-                    campos.add(atual.toString());
+                    campos.add(ValorExport.restaurarFormula(atual.toString()));
                     atual.setLength(0);
                     consumidor.aceitar(++numero, new ArrayList<>(campos));
                     campos.clear();
                 } else if (c != '\r') {
                     atual.append(c);
                 }
+                limitar(atual);
             }
             if (!atual.isEmpty() || !campos.isEmpty()) {    // última linha sem quebra final
-                campos.add(atual.toString());
+                campos.add(ValorExport.restaurarFormula(atual.toString()));
                 consumidor.aceitar(++numero, campos);
             }
+        }
+    }
+
+    /** Campo acima do limite do Excel (32.767) é arquivo fora do modelo: 422, sem deixar o campo engolir o arquivo na memória. */
+    private static void limitar(StringBuilder campo) {
+        if (campo.length() > Constants.IMPORT_CAMPO_MAX_CHARS) {
+            throw new BusinessException(Constants.IMPORT_CAMPO_GRANDE, HttpStatus.UNPROCESSABLE_ENTITY);
         }
     }
 

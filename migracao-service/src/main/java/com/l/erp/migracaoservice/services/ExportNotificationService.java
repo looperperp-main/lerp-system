@@ -35,6 +35,10 @@ public class ExportNotificationService {
     public ExportNotificationService(KafkaTemplate<String, String> kafka, ExportBatchRepository repo, ObjectMapper mapper,
                                      MeterRegistry metricas,
                                      @Value("${syax.export.public-base-url}") String publicBaseUrl) {
+        // O link de posse é uma credencial: nunca em http puro (exceto o gateway local de desenvolvimento).
+        if (!publicBaseUrl.startsWith("https://") && !publicBaseUrl.startsWith("http://localhost")) {
+            throw new IllegalStateException("syax.export.public-base-url deve ser https://: " + publicBaseUrl);
+        }
         this.kafka = kafka;
         this.repo = repo;
         this.mapper = mapper;
@@ -65,7 +69,7 @@ public class ExportNotificationService {
             kafka.send(Constants.EXPORT_TOPIC_EMAIL, batch.requestedBy().toString(), mapper.writeValueAsString(evento))
                     .whenComplete((resultado, erro) -> {
                         if (erro != null) falhou(tipo, batch, erro);
-                        else metricas.counter("export_email_total", "tipo", tipo, "resultado", "publicado").increment();
+                        else metricas.counter(Constants.EXPORT_METRICA_EMAIL, "tipo", tipo, "resultado", Constants.EXPORT_EMAIL_RESULTADO_PUBLICADO).increment();
                     });
         } catch (RuntimeException e) {   // serialização ou producer indisponível: aviso perdido, export intacto
             falhou(tipo, batch, e);
@@ -74,6 +78,6 @@ public class ExportNotificationService {
 
     private void falhou(String tipo, ExportBatch batch, Throwable erro) {
         log.error("Falha ao publicar o e-mail {} da exportação {} do tenant {}", tipo, batch.id(), batch.tenantId(), erro);
-        metricas.counter("export_email_total", "tipo", tipo, "resultado", "falha").increment();
+        metricas.counter(Constants.EXPORT_METRICA_EMAIL, "tipo", tipo, "resultado", Constants.EXPORT_RESULTADO_FALHA).increment();
     }
 }

@@ -1,6 +1,4 @@
 <div class="card">
-  <p-toast></p-toast>
-
   <div class="page-header">
     <div>
       <h1 class="page-title">Exportações de dados</h1>
@@ -32,6 +30,12 @@
         <button pButton pRipple label="Atualizar" icon="pi pi-refresh" class="p-button-outlined p-button-sm rounded-lg" (click)="load()"></button>
       </div>
     </div>
+
+    @if (erro(); as e) {
+      <div class="p-3 rounded-lg text-sm mb-3 bg-red-100 text-red-700" role="alert">
+        {{ e }} <button type="button" class="underline" (click)="load()">Tentar novamente</button>
+      </div>
+    }
 
     <div class="table-container">
       <p-table
@@ -136,7 +140,8 @@
       <div>
         <p class="text-gray-400 text-xs mb-1">Auditoria</p>
         <p *ngIf="detalheLoading" class="text-xs text-gray-400">Carregando…</p>
-        <ul *ngIf="!detalheLoading" class="text-xs space-y-1">
+        <div *ngIf="erroDetalhe && !detalheLoading" class="bg-red-50 text-red-700 p-2 rounded text-xs" role="alert">{{ erroDetalhe }}</div>
+        <ul *ngIf="!detalheLoading && !erroDetalhe" class="text-xs space-y-1">
           <li *ngFor="let e of detalhe.exportacao.eventos" class="flex justify-between">
             <span [class.text-red-600]="e.acao === 'DOWNLOAD_DENIED'" [class.font-semibold]="e.acao === 'DOWNLOAD_DENIED'">
               {{ eventoRotulo(e.acao) }} <span class="text-gray-400">({{ atorRotulo(e.ator) }})</span>

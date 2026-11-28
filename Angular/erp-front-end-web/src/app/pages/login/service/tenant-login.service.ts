@@ -105,6 +105,18 @@ export class TenantLoginService {
     return sessionStorage.getItem(this.STORAGE_KEYS.USERNAME);
   }
 
+  /** Permissões granulares do usuário (claim `authorities` do JWT). Vazio se sem token/inválido. */
+  getAuthorities(): string[] {
+    const token = this.getToken();
+    if (!token) return [];
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return Array.isArray(payload.authorities) ? payload.authorities : [];
+    } catch {
+      return [];
+    }
+  }
+
   getUserId(): string | null {
     const token = this.getToken();
     if (!token) return null;

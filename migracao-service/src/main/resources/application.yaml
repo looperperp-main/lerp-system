@@ -12,13 +12,7 @@ spring:
       connection-timeout: 20000
       idle-timeout: 300000
       max-lifetime: 1200000
-  # O schema `migracao` é do liquibase-service; aqui o Hibernate só valida.
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
+  # Sem JPA: este módulo acessa o banco só por JdbcClient/JdbcTemplate (não há @Entity). O schema `migracao` é do liquibase-service.
   # Só produz (String/String, como o auth-service): o payload é serializado aqui, sem depender do Jackson 2.
   kafka:
     bootstrap-servers: ${KAFKA_BROKERS:localhost:9092}
@@ -81,3 +75,17 @@ syax:
   import:
     base-dir: ${SYAX_IMPORT_DIR:${java.io.tmpdir}/syax-imports}
     retention-days: ${SYAX_IMPORT_RETENTION_DAYS:30}
+
+---
+# Produção: sem default. Faltou a variável ⇒ o serviço nem sobe (placeholder sem valor), em vez de gravar dado de
+# cliente no temp dir (some no restart) ou mandar link de posse apontando para localhost.
+spring:
+  config:
+    activate:
+      on-profile: prod
+syax:
+  export:
+    base-dir: ${SYAX_EXPORT_DIR}
+    public-base-url: ${SYAX_PUBLIC_BASE_URL}
+  import:
+    base-dir: ${SYAX_IMPORT_DIR}

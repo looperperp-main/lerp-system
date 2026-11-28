@@ -120,11 +120,11 @@ class ExportMaintenanceServiceTest {
     @Test
     void recuperar_travadoComTentativaSobrandoVoltaParaAFilaEReexecuta() {
         when(repo.listarTravados(anyInt(), anyInt())).thenReturn(List.of(batch(ID, 1)));
-        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString())).thenReturn(true);
+        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString(), anyInt())).thenReturn(true);
 
         service.recuperar();
 
-        verify(repo).reenfileirarOuFalhar(ID, 3, "A geração da exportação excedeu o tempo limite. Solicite uma nova exportação");
+        verify(repo).reenfileirarOuFalhar(ID, 3, "A geração da exportação excedeu o tempo limite. Solicite uma nova exportação", 1);
         verify(extracao).executar(ID, TENANT);
         assertThat(metricas.counter("export_manutencao_total", "acao", "timeout").count()).isEqualTo(1.0);
     }
@@ -132,7 +132,7 @@ class ExportMaintenanceServiceTest {
     @Test
     void recuperar_travadoNaUltimaTentativaFalhaSemReexecutar() {
         when(repo.listarTravados(anyInt(), anyInt())).thenReturn(List.of(batch(ID, 3)));
-        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString())).thenReturn(true);
+        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString(), anyInt())).thenReturn(true);
 
         service.recuperar();
 
@@ -140,9 +140,33 @@ class ExportMaintenanceServiceTest {
     }
 
     @Test
+    void recuperar_travadoNaUltimaTentativaApagaOsArquivosParciaisQueAFaxinaNaoVe() throws Exception {
+        Path dir = Files.createDirectories(base.resolve("7").resolve(ID.toString()));
+        Files.writeString(dir.resolve("parcial.csv"), "a,b\n");
+        when(repo.listarTravados(anyInt(), anyInt())).thenReturn(List.of(batch(ID, 3)));
+        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString(), anyInt())).thenReturn(true);
+
+        service.recuperar();
+
+        assertThat(dir).doesNotExist();
+        assertThat(metricas.counter("export_alerta_total", "tipo", "falha_definitiva").count()).isEqualTo(1.0);   // FAILED de vez avisa o time
+    }
+
+    @Test
+    void recuperar_comTentativaSobrandoNaoApagaOsArquivos() throws Exception {
+        Path dir = Files.createDirectories(base.resolve("7").resolve(ID.toString()));
+        when(repo.listarTravados(anyInt(), anyInt())).thenReturn(List.of(batch(ID, 1)));
+        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString(), anyInt())).thenReturn(true);
+
+        service.recuperar();
+
+        assertThat(dir).exists();                        // a nova execução vai gravar no mesmo diretório
+    }
+
+    @Test
     void recuperar_seAExecucaoTerminouEnquantoOlhavamNaoFazNada() {
         when(repo.listarTravados(anyInt(), anyInt())).thenReturn(List.of(batch(ID, 1)));
-        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString())).thenReturn(false);
+        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString(), anyInt())).thenReturn(false);
 
         service.recuperar();
 

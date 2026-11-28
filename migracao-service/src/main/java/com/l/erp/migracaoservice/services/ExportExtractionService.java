@@ -31,6 +31,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
 import java.sql.ResultSetMetaData;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -53,9 +54,6 @@ import java.util.stream.Stream;
 public class ExportExtractionService {
 
     private static final int TENTATIVAS_TOKEN = 3;
-    private static final String RESULTADO_PRONTO = "pronto";
-    private static final String RESULTADO_FALHA = "falha";
-    private static final String RESULTADO_RETRY = "retry";
 
     private final ExportBatchRepository repo;
     private final ExportCatalogService catalogo;
@@ -74,9 +72,11 @@ public class ExportExtractionService {
         }
         Path dir = props.baseDir().resolve(String.valueOf(tenantId)).resolve(batchId.toString());
         Timer.Sample cronometro = Timer.start(metricas);
-        String resultado = RESULTADO_PRONTO;
+        String resultado = Constants.EXPORT_RESULTADO_PRONTO;
+        int tentativa = 0;      // 0 = ainda não lida: as atualizações guardadas não casam e a manutenção recupera o batch
         try {
             ExportBatch batch = repo.buscar(batchId, tenantId).orElseThrow();
+            tentativa = batch.attemptCount();
             ExportScope escopo = mapper.readValue(batch.scopeJson(), ExportScope.class);
             Map<String, CatalogTable> disponiveis = catalogo.descobrir().stream()
                     .collect(Collectors.toMap(CatalogTable::key, t -> t));
@@ -94,33 +94,63 @@ public class ExportExtractionService {
                 // Caminho relativo ao base-dir: o mesmo registro vale local e no OCI, e o download valida o confinamento.
                 arquivos.put(chave, props.baseDir().relativize(arquivo).toString().replace('\\', '/'));
             }
-            finalizar(batchId, tenantId, arquivos, linhas);
+            if (!finalizar(batchId, tenantId, arquivos, linhas, tentativa)) {
+                resultado = Constants.EXPORT_RESULTADO_PERDIDO;      // a manutenção já tomou o batch: o diretório é de quem o tem agora
+            } else {
+                medirTempoAtePronto(batch);
+            }
         } catch (Exception e) {
             log.error("Falha ao gerar exportação {} do tenant {}", batchId, tenantId, e);
-            apagarDiretorio(dir);
+            // Só limpa o diretório se esta execução ainda é a dona do batch; do contrário apagaria arquivos de um batch
+            // que a manutenção reenfileirou (nova execução gravando no mesmo diretório) ou que já ficou READY.
+            boolean dona;
             if (e instanceof BusinessException) {
                 // Erro de regra (ex.: tabela saiu do catálogo): repetir não adianta; a mensagem é segura p/ o usuário.
-                resultado = RESULTADO_FALHA;
-                repo.marcarFalhou(batchId, e.getMessage());
+                resultado = Constants.EXPORT_RESULTADO_FALHA;
+                dona = repo.marcarFalhou(batchId, e.getMessage(), tentativa);
             } else {
                 // Erro técnico: volta p/ a fila (a manutenção reexecuta após a espera) até esgotar as tentativas.
-                resultado = repo.reenfileirarOuFalhar(batchId, Constants.EXPORT_MAX_TENTATIVAS, Constants.EXPORT_FALHA_GERACAO)
-                        ? RESULTADO_RETRY : RESULTADO_FALHA;
+                dona = repo.reenfileirarOuFalhar(batchId, Constants.EXPORT_MAX_TENTATIVAS, Constants.EXPORT_FALHA_GERACAO, tentativa);
+                // O UPDATE devolve true tanto ao reenfileirar quanto ao falhar de vez: quem decide é a tentativa (mesmo critério
+                // do SQL, attempt_count < max). Se a guarda falhou (dona == false), o resultado vira "perdido" logo abaixo.
+                resultado = tentativa < Constants.EXPORT_MAX_TENTATIVAS ? Constants.EXPORT_RESULTADO_RETRY : Constants.EXPORT_RESULTADO_FALHA;
             }
+            if (dona) {
+                apagarDiretorio(dir);
+                // FAILED definitivo (erro de regra ou tentativas esgotadas): o cliente já vê "falha ao gerar", o time precisa saber.
+                if (Constants.EXPORT_RESULTADO_FALHA.equals(resultado)) {
+                    metricas.counter(Constants.EXPORT_METRICA_ALERTA, "tipo", Constants.EXPORT_ALERTA_TIPO_FALHA_DEFINITIVA).increment();
+                    log.error(Constants.EXPORT_ALERTA_FALHA_DEFINITIVA, batchId, tenantId, tentativa, e.getClass().getSimpleName());
+                }
+            } else resultado = Constants.EXPORT_RESULTADO_PERDIDO;
         } finally {
-            cronometro.stop(Timer.builder("export_duracao_segundos").publishPercentiles(0.5, 0.95)
+            cronometro.stop(Timer.builder(Constants.EXPORT_METRICA_DURACAO).publishPercentiles(0.5, 0.95)
                     .tag("resultado", resultado).register(metricas));
-            metricas.counter("export_execucoes_total", "resultado", resultado).increment();
+            metricas.counter(Constants.EXPORT_METRICA_EXECUCOES, "resultado", resultado).increment();
         }
     }
 
-    private void finalizar(UUID batchId, Long tenantId, Map<String, String> arquivos, Map<String, Long> linhas) {
+    /** p50/p95 de pedido → pronto (spec §7) e o alerta quando passa de 15 min: degradação aparece antes de virar reclamação. */
+    private void medirTempoAtePronto(ExportBatch batch) {
+        Duration ate = Duration.between(batch.createdAt(), OffsetDateTime.now());
+        Timer.builder(Constants.EXPORT_METRICA_PRONTO_APOS_PEDIDO).publishPercentiles(0.5, 0.95).register(metricas).record(ate);
+        if (ate.toMinutes() >= Constants.EXPORT_SLA_PRONTO_MINUTOS) {
+            metricas.counter(Constants.EXPORT_METRICA_ALERTA, "tipo", Constants.EXPORT_ALERTA_TIPO_LENTO).increment();
+            log.warn(Constants.EXPORT_ALERTA_LENTO, batch.id(), batch.tenantId(), ate.toMinutes(), Constants.EXPORT_SLA_PRONTO_MINUTOS);
+        }
+    }
+
+    /** false = a execução perdeu o batch (timeout/manutenção) antes de terminar; nada é gravado nem avisado. */
+    private boolean finalizar(UUID batchId, Long tenantId, Map<String, String> arquivos, Map<String, Long> linhas, int tentativa) {
         OffsetDateTime expira = OffsetDateTime.now().plusDays(props.retentionDays());
         String paths = mapper.writeValueAsString(arquivos);
         String counts = mapper.writeValueAsString(linhas);
         for (int i = 1; ; i++) {
             try {
-                repo.marcarPronto(batchId, paths, counts, DownloadTokenGenerator.gerar(), expira);
+                if (!repo.marcarPronto(batchId, paths, counts, DownloadTokenGenerator.gerar(), expira, tentativa)) {
+                    log.warn("Exportação {} do tenant {} terminou depois de perdida pela manutenção; descartando o resultado", batchId, tenantId);
+                    return false;
+                }
                 break;
             } catch (DuplicateKeyException colisao) {   // 2^-256: só existe pra não engolir o impossível
                 if (i == TENTATIVAS_TOKEN) throw colisao;
@@ -130,6 +160,7 @@ public class ExportExtractionService {
         log.info("Exportação {} do tenant {} pronta: {} tabelas", batchId, tenantId, arquivos.size());
         // Depois de tudo gravado: o aviso nunca lança (ExportNotificationService), então não vira retry do export.
         repo.buscar(batchId, tenantId).ifPresent(notificacao::avisarPronto);
+        return true;
     }
 
     private long exportarTabela(CatalogTable tabela, Long tenantId, ExportScope escopo, String formato, Path arquivo)

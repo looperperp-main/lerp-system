@@ -28,6 +28,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -87,6 +88,7 @@ class ExportExtractionExecucaoTest {
     @Test
     void caminhoFeliz_gravaArquivosEMarcaPronto() throws Exception {
         when(repo.marcarProcessando(ID)).thenReturn(true);
+        when(repo.marcarPronto(any(), any(), any(), any(), any(), anyInt())).thenReturn(true);
         duasLinhas();
 
         service.executar(ID, TENANT);
@@ -97,9 +99,9 @@ class ExportExtractionExecucaoTest {
         assertThat(Files.readString(dir.resolve("cadastros.cliente.meta.json")))
                 .contains("\"row_count\"").contains("cadastros.cliente");
         // caminho gravado é relativo ao base-dir (vale local e no OCI)
-        verify(repo).marcarPronto(eq(ID), contains("7/" + ID + "/cadastros.cliente.csv"), contains("2"), anyString(), any());
+        verify(repo).marcarPronto(eq(ID), contains("7/" + ID + "/cadastros.cliente.csv"), contains("2"), anyString(), any(), eq(1));
         verify(repo).registrarAuditoria(ID, TENANT, "GENERATED", null);
-        verify(repo, never()).marcarFalhou(any(), anyString());
+        verify(repo, never()).marcarFalhou(any(), anyString(), anyInt());
         verify(notificacao).avisarPronto(any());                  // e-mail de "pronto" só depois de tudo gravado
     }
 
@@ -120,60 +122,123 @@ class ExportExtractionExecucaoTest {
         service.executar(ID, TENANT);
 
         verify(repo, never()).buscar(any(), any());
-        verify(repo, never()).marcarPronto(any(), any(), any(), any(), any());
+        verify(repo, never()).marcarPronto(any(), any(), any(), any(), any(), anyInt());
     }
 
     @Test
     void tabelaQueSaiuDoCatalogoFalhaComMensagemClaraELimpaODiretorio() {
         when(repo.marcarProcessando(ID)).thenReturn(true);
+        when(repo.marcarFalhou(any(), anyString(), anyInt())).thenReturn(true);
         when(catalogo.descobrir()).thenReturn(List.of());
 
         service.executar(ID, TENANT);
 
-        verify(repo).marcarFalhou(eq(ID), contains("cadastros.cliente"));
+        verify(repo).marcarFalhou(eq(ID), contains("cadastros.cliente"), eq(1));
         assertThat(base.resolve("7").resolve(ID.toString())).doesNotExist();
     }
 
     @Test
     void erroInesperadoReenfileiraSemVazarDetalheInternoELimpaOsArquivos() {
         when(repo.marcarProcessando(ID)).thenReturn(true);
-        when(repo.reenfileirarOuFalhar(ID, 3, "Não foi possível gerar a exportação")).thenReturn(true);
+        when(repo.reenfileirarOuFalhar(ID, 3, "Não foi possível gerar a exportação", 1)).thenReturn(true);
         when(jdbc.query(any(PreparedStatementCreator.class), ArgumentMatchers.<ResultSetExtractor<Long>>any()))
                 .thenThrow(new IllegalStateException("conexão caiu em 10.0.0.5"));
 
         service.executar(ID, TENANT);
 
         // motivo gravado é o genérico (nunca a mensagem do erro); sobrando tentativa, não vira FAILED
-        verify(repo).reenfileirarOuFalhar(ID, 3, "Não foi possível gerar a exportação");
-        verify(repo, never()).marcarFalhou(any(), anyString());
-        verify(repo, never()).marcarPronto(any(), any(), any(), any(), any());
+        verify(repo).reenfileirarOuFalhar(ID, 3, "Não foi possível gerar a exportação", 1);
+        verify(repo, never()).marcarFalhou(any(), anyString(), anyInt());
+        verify(repo, never()).marcarPronto(any(), any(), any(), any(), any(), anyInt());
         assertThat(base.resolve("7").resolve(ID.toString())).doesNotExist();
         assertThat(metricas.counter("export_execucoes_total", "resultado", "retry").count()).isEqualTo(1.0);
     }
 
     @Test
     void erroInesperadoSemTentativaSobrandoContaComoFalha() {
+        // última tentativa (attempt_count == EXPORT_MAX_TENTATIVAS): o UPDATE leva o batch a FAILED e esta execução ainda é a dona
+        int ultima = com.l.erp.common.util.Constants.EXPORT_MAX_TENTATIVAS;
+        when(repo.buscar(ID, TENANT)).thenReturn(Optional.of(new ExportBatch(ID, TENANT, UUID.randomUUID(),
+                "{\"tabelas\":[\"cadastros.cliente\"],\"dataInicial\":null,\"dataFinal\":null}", "CSV", "PROCESSING",
+                null, null, ultima, null, null, OffsetDateTime.now(), null, null, null)));
         when(repo.marcarProcessando(ID)).thenReturn(true);
-        when(repo.reenfileirarOuFalhar(any(), org.mockito.ArgumentMatchers.anyInt(), anyString())).thenReturn(false);
+        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString(), anyInt())).thenReturn(true);
         when(jdbc.query(any(PreparedStatementCreator.class), ArgumentMatchers.<ResultSetExtractor<Long>>any()))
                 .thenThrow(new IllegalStateException("x"));
 
         service.executar(ID, TENANT);
 
+        verify(repo).reenfileirarOuFalhar(ID, ultima, com.l.erp.common.util.Constants.EXPORT_FALHA_GERACAO, ultima);
         assertThat(metricas.counter("export_execucoes_total", "resultado", "falha").count()).isEqualTo(1.0);
+        assertThat(metricas.counter("export_execucoes_total", "resultado", "retry").count()).isZero();
+        assertThat(metricas.counter("export_alerta_total", "tipo", "falha_definitiva").count()).isEqualTo(1.0);   // FAILED de vez avisa o time
     }
 
     @Test
     void colisaoDeTokenRepeteComOutroToken() throws Exception {
         when(repo.marcarProcessando(ID)).thenReturn(true);
+        when(repo.marcarPronto(any(), any(), any(), any(), any(), anyInt())).thenReturn(true);
         duasLinhas();
         Mockito.doThrow(new DuplicateKeyException("dup"))
-                .doNothing()
-                .when(repo).marcarPronto(any(), any(), any(), any(), any());
+                .doReturn(true)
+                .when(repo).marcarPronto(any(), any(), any(), any(), any(), anyInt());
 
         service.executar(ID, TENANT);
 
-        verify(repo, Mockito.times(2)).marcarPronto(any(), any(), any(), any(), any());
-        verify(repo, never()).marcarFalhou(any(), anyString());
+        verify(repo, Mockito.times(2)).marcarPronto(any(), any(), any(), any(), any(), anyInt());
+        verify(repo, never()).marcarFalhou(any(), anyString(), anyInt());
+    }
+
+    @Test
+    void exportQueDemoraMaisDe15MinutosAtePrimeiroFicarProntoGeraAlertaEMedeOTempo() throws Exception {
+        when(repo.buscar(ID, TENANT)).thenReturn(Optional.of(new ExportBatch(ID, TENANT, UUID.randomUUID(),
+                "{\"tabelas\":[\"cadastros.cliente\"],\"dataInicial\":null,\"dataFinal\":null}", "CSV", "PROCESSING",
+                null, null, 1, null, null, OffsetDateTime.now().minusMinutes(20), null, null, null)));
+        when(repo.marcarProcessando(ID)).thenReturn(true);
+        when(repo.marcarPronto(any(), any(), any(), any(), any(), anyInt())).thenReturn(true);
+        duasLinhas();
+
+        service.executar(ID, TENANT);
+
+        assertThat(metricas.counter("export_alerta_total", "tipo", "lento").count()).isEqualTo(1.0);
+        assertThat(metricas.get("export_pronto_apos_pedido_segundos").timer().count()).isEqualTo(1);
+    }
+
+    @Test
+    void exportRapidoMedeOTempoMasNaoGeraAlerta() throws Exception {
+        when(repo.marcarProcessando(ID)).thenReturn(true);
+        when(repo.marcarPronto(any(), any(), any(), any(), any(), anyInt())).thenReturn(true);
+        duasLinhas();
+
+        service.executar(ID, TENANT);
+
+        assertThat(metricas.counter("export_alerta_total", "tipo", "lento").count()).isZero();
+        assertThat(metricas.get("export_pronto_apos_pedido_segundos").timer().count()).isEqualTo(1);
+    }
+
+    @Test
+    void execucaoPerdidaParaAManutencaoNaoAvisaNemAudita() throws Exception {
+        when(repo.marcarProcessando(ID)).thenReturn(true);
+        when(repo.marcarPronto(any(), any(), any(), any(), any(), anyInt())).thenReturn(false);   // batch já reenfileirado
+        duasLinhas();
+
+        service.executar(ID, TENANT);
+
+        verify(notificacao, never()).avisarPronto(any());
+        verify(repo, never()).registrarAuditoria(any(), any(), anyString(), any());
+        assertThat(metricas.counter("export_execucoes_total", "resultado", "perdido").count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void falhaDeExecucaoPerdidaNaoApagaODiretorio() throws Exception {
+        when(repo.marcarProcessando(ID)).thenReturn(true);
+        when(repo.reenfileirarOuFalhar(any(), anyInt(), anyString(), anyInt())).thenReturn(false);
+        Files.createDirectories(base.resolve("7").resolve(ID.toString()));
+        when(jdbc.query(any(PreparedStatementCreator.class), ArgumentMatchers.<ResultSetExtractor<Long>>any()))
+                .thenThrow(new IllegalStateException("x"));
+
+        service.executar(ID, TENANT);
+
+        assertThat(base.resolve("7").resolve(ID.toString())).exists();
     }
 }

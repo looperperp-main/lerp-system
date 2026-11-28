@@ -128,6 +128,31 @@ class InternalRequestFilterTest {
     }
 
     @Test
+    void actuatorLoggers_semSegredoInterno_retorna401() throws Exception {
+        var req = new MockHttpServletRequest("POST", "/actuator/loggers/ROOT");
+        var res = new MockHttpServletResponse();
+        var chain = new CountingChain();
+
+        filter.doFilter(req, res, chain);
+
+        assertThat(res.getStatus()).isEqualTo(401);
+        assertThat(chain.calls).isZero();
+    }
+
+    @Test
+    void actuatorLoggers_comSegredoInterno_passaComAuthorityInterna() throws Exception {
+        var req = new MockHttpServletRequest("POST", "/actuator/loggers/ROOT");
+        req.addHeader("X-Internal-Secret", INTERNAL_SECRET);
+        var chain = new CountingChain();
+
+        filter.doFilter(req, new MockHttpServletResponse(), chain);
+
+        assertThat(chain.calls).isEqualTo(1);
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                .extracting(Object::toString).containsExactly("INTERNAL");
+    }
+
+    @Test
     void actuatorHealth_passaSemHeader() throws Exception {
         var req = new MockHttpServletRequest("GET", "/actuator/health");
         var chain = new CountingChain();

@@ -45,6 +45,11 @@ public class ExportController {
     public ResponseEntity<StreamingResponseBody> baixar(@PathVariable String token) {
         ExportDownloadService.Arquivo arquivo = downloadService.preparar(
                 SecurityUtils.requireTenantId(), SecurityUtils.requireUserId(), token);
+        return anexo(arquivo);
+    }
+
+    /** Resposta de download: o arquivo como anexo, sem cache (o conteúdo é dado do tenant). */
+    private static ResponseEntity<StreamingResponseBody> anexo(ExportDownloadService.Arquivo arquivo) {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(arquivo.contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(arquivo.nome()).build().toString())
@@ -57,11 +62,7 @@ public class ExportController {
     public ResponseEntity<StreamingResponseBody> baixarPorId(@PathVariable UUID id) {
         ExportDownloadService.Arquivo arquivo = downloadService.prepararPorId(
                 SecurityUtils.requireTenantId(), SecurityUtils.requireUserId(), id);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(arquivo.contentType()))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(arquivo.nome()).build().toString())
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(arquivo.corpo());
+        return anexo(arquivo);
     }
 
     /**
@@ -73,12 +74,7 @@ public class ExportController {
     @GetMapping("/posse/{token}")
     public ResponseEntity<StreamingResponseBody> baixarPorPosse(@PathVariable String token,
                                                                 @RequestHeader(value = Constants.HEADER_CLIENT_IP, required = false) String ip) {
-        ExportDownloadService.Arquivo arquivo = downloadService.prepararPosse(token, ip);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(arquivo.contentType()))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(arquivo.nome()).build().toString())
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(arquivo.corpo());
+        return anexo(downloadService.prepararPosse(token, ip));
     }
 
     /** 202 quando a extração foi iniciada; 200 quando o dedupe devolveu uma exportação pronta idêntica. */

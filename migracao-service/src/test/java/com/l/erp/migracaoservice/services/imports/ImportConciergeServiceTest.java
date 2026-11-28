@@ -65,7 +65,7 @@ class ImportConciergeServiceTest {
     @BeforeEach
     void setUp() {
         service = new ImportConciergeService(batches, rows, schema, importacao, validacao, new ImportProperties(dir, 30),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(), org.mockito.Mockito.mock(com.l.erp.migracaoservice.services.MigracaoAuditService.class));
         lenient().when(schema.ativos("CUSTOMER", "1.0")).thenReturn(CamposFixture.cliente());
     }
 
@@ -113,6 +113,19 @@ class ImportConciergeServiceTest {
                 caminho.capture(), any(), eq(48));
         assertThat(caminho.getValue()).startsWith("7/").endsWith("/original.pdf");
         assertThat(Files.readString(dir.resolve(caminho.getValue()))).isEqualTo("%PDF");
+    }
+
+    @Test
+    void solicitarComFalhaNoInsertApagaOArquivoJaGravadoEPropagaOErro() throws IOException {
+        Mockito.doThrow(new IllegalStateException("banco fora")).when(batches)
+                .inserirConcierge(any(), any(), any(), any(), any(), any(), any(), any(), anyInt());
+        var pdf = new MockMultipartFile("arquivo", "clientes.pdf", "application/pdf", "%PDF".getBytes());
+
+        assertThatThrownBy(() -> service.solicitar(TENANT, USER, "CUSTOMER", pdf)).isInstanceOf(IllegalStateException.class);
+
+        try (var arvore = Files.walk(dir)) {
+            assertThat(arvore.filter(Files::isRegularFile)).isEmpty();       // sem linha no banco ninguém purgaria o arquivo
+        }
     }
 
     @Test
@@ -196,6 +209,30 @@ class ImportConciergeServiceTest {
     }
 
     @Test
+    void novaPreviaSobreLoteJaEmReadyApagaOStagingAnteriorAntesDeCarregarENaoContaRecusa() {
+        when(batches.buscarAdmin(ID)).thenReturn(Optional.of(
+                batch("READY", "CONCIERGE", "7/x/original.pdf", OffsetDateTime.now().plusHours(40), 1)));
+        when(batches.iniciarPrevia(ID, TENANT)).thenReturn(true);
+        when(importacao.carregar(eq(ID), eq(TENANT), eq("csv"), eq(dir.resolve("7/" + ID + "/previa.csv")), any())).thenReturn(3);
+        when(importacao.resumir(any())).thenReturn(resposta("UPLOADED"));
+
+        service.carregarPrevia(ID, previa());
+
+        InOrder ordem = Mockito.inOrder(batches, rows, importacao);
+        ordem.verify(batches).iniciarPrevia(ID, TENANT);
+        ordem.verify(rows).purgarLinhas(ID, TENANT);                           // a prévia antiga sai antes da nova carga
+        ordem.verify(importacao).carregar(eq(ID), eq(TENANT), eq("csv"), eq(dir.resolve("7/" + ID + "/previa.csv")), any());
+        verify(batches, never()).recusarPrevia(any(), any(), anyInt());        // reenviar não é recusa
+    }
+
+    @Test
+    void recusarEhTransacionalPoisFazUpdateEDeleteQueNaoPodemSeparar() throws NoSuchMethodException {
+        var metodo = ImportConciergeService.class.getMethod("recusar", Long.class, UUID.class);
+
+        assertThat(metodo.isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class)).isTrue();
+    }
+
+    @Test
     void carregarPreviaComArquivoForaDoModeloDevolveOPedidoAFilaEPropagaOErro() {
         naFila();
         when(batches.iniciarPrevia(ID, TENANT)).thenReturn(true);
@@ -268,18 +305,27 @@ class ImportConciergeServiceTest {
     // ───────────────────────── SLA ─────────────────────────
 
     @Test
-    void painelMarcaPrazoVencidoEOnboardingAbertoHaMaisDeSeteDias() {
+    void painelMarcaPrazoVencidoDoConciergeEAplicaOPrazoDaFaseACadaOnboarding() {
         ImportBatch vencido = batch("AWAITING_CONCIERGE", "CONCIERGE", null, OffsetDateTime.now().minusHours(2), 3);
         when(batches.listarFila(100, 0)).thenReturn(List.of(vencido));
         when(batches.contarFila()).thenReturn(1L);
         when(batches.listarVencidos()).thenReturn(List.of(vencido));
         when(batches.contarEscalados(3)).thenReturn(1L);
         when(importacao.resumir(vencido)).thenReturn(resposta("AWAITING_CONCIERGE"));
-        OffsetDateTime inicio = OffsetDateTime.now().minusDays(9);
-        when(batches.onboardings(any(), anyInt())).thenReturn(List.of(
-                new OnboardingLinha(7L, inicio, null, List.of("CUSTOMER")),                                  // aberto há 9 dias
-                new OnboardingLinha(8L, inicio, inicio.plusDays(2), List.of("CUSTOMER", "PRODUCT")),         // fechou em 2 dias
-                new OnboardingLinha(9L, inicio, inicio.plusDays(8), List.of("CUSTOMER", "PRODUCT"))));       // fechou, mas em 8 dias
+        OffsetDateTime inicio = OffsetDateTime.now().minusDays(30);
+        List<String> todas = List.of("CUSTOMER", "PRODUCT");
+        // posição = ordem de início do onboarding (spec §13.1): 1-3 calibração, 4-8 estabilização, 9+ regime
+        when(batches.onboardings(any())).thenReturn(List.of(
+                new OnboardingLinha(1L, inicio, null, List.of("CUSTOMER")),                          // 1º: aberto há 30 dias, mas SEM prazo
+                new OnboardingLinha(2L, inicio, inicio.plusDays(20), todas),                         // 2º: fechou em 20 dias, sem prazo
+                new OnboardingLinha(3L, inicio, inicio.plusDays(1), todas),
+                new OnboardingLinha(4L, inicio, null, List.of("CUSTOMER")),                          // 4º: aberto há 30 dias, prazo 14 => atrasado
+                new OnboardingLinha(5L, inicio, inicio.plusDays(13), todas),                         // 5º: fechou em 13 dias, dentro dos 14
+                new OnboardingLinha(6L, inicio, inicio.plusDays(15), todas),                         // 6º: fechou em 15 dias => fora do prazo
+                new OnboardingLinha(7L, inicio, inicio.plusDays(1), todas),
+                new OnboardingLinha(8L, inicio, inicio.plusDays(1), todas),
+                new OnboardingLinha(9L, inicio, inicio.plusDays(2), todas),                          // 9º: regime, fechou em 2 dias
+                new OnboardingLinha(10L, inicio, inicio.plusDays(8), todas)));                       // 10º: regime, fechou em 8 dias => fora (7)
 
         PainelSla p = service.painel();
 
@@ -287,25 +333,42 @@ class ImportConciergeServiceTest {
         assertThat(p.prazosVencidos()).isEqualTo(1);
         assertThat(p.escalados()).isEqualTo(1);
         assertThat(p.fila().get(0).prazoVencido()).isTrue();
-        OnboardingSla aberto = p.onboardings().get(0), rapido = p.onboardings().get(1), lento = p.onboardings().get(2);
-        assertThat(aberto.concluidoEm()).isNull();
-        assertThat(aberto.atrasado()).isTrue();
-        assertThat(rapido.concluidoEm()).isNotNull();
-        assertThat(rapido.horasDecorridas()).isEqualTo(48);
-        assertThat(rapido.atrasado()).isFalse();
-        assertThat(lento.atrasado()).isTrue();
+        assertThat(p.onboardings()).hasSize(10);                              // todos, sem corte: a posição define a fase
+        OnboardingSla calibracaoAberto = p.onboardings().get(0), calibracaoLento = p.onboardings().get(1);
+        assertThat(calibracaoAberto.prazoDias()).isNull();
+        assertThat(calibracaoAberto.concluidoEm()).isNull();
+        assertThat(calibracaoAberto.atrasado()).isFalse();                    // calibração nunca atrasa
+        assertThat(calibracaoLento.atrasado()).isFalse();
+        assertThat(p.onboardings().get(3).prazoDias()).isEqualTo(14);
+        assertThat(p.onboardings().get(3).atrasado()).isTrue();
+        assertThat(p.onboardings().get(4).atrasado()).isFalse();
+        assertThat(p.onboardings().get(5).atrasado()).isTrue();
+        assertThat(p.onboardings().get(8).prazoDias()).isEqualTo(7);
+        assertThat(p.onboardings().get(8).horasDecorridas()).isEqualTo(48);
+        assertThat(p.onboardings().get(8).atrasado()).isFalse();
+        assertThat(p.onboardings().get(9).atrasado()).isTrue();
+    }
+
+    @Test
+    void prazoDoOnboardingSegueAFaseDaSpec() {
+        assertThat(ImportConciergeService.prazoDias(1)).isNull();
+        assertThat(ImportConciergeService.prazoDias(3)).isNull();
+        assertThat(ImportConciergeService.prazoDias(4)).isEqualTo(14);
+        assertThat(ImportConciergeService.prazoDias(8)).isEqualTo(14);
+        assertThat(ImportConciergeService.prazoDias(9)).isEqualTo(7);
+        assertThat(ImportConciergeService.prazoDias(500)).isEqualTo(7);
     }
 
     @Test
     void alertarSlaPercorrePrazosVencidosEOnboardingsAbertosSemQuebrar() {
         when(batches.listarVencidos()).thenReturn(List.of(batch("AWAITING_CONCIERGE", "CONCIERGE", null, OffsetDateTime.now().minusDays(1), 0)));
-        when(batches.onboardings(any(), anyInt())).thenReturn(List.of(
+        when(batches.onboardings(any())).thenReturn(List.of(
                 new OnboardingLinha(7L, OffsetDateTime.now().minusDays(10), null, List.of()),
                 new OnboardingLinha(8L, OffsetDateTime.now().minusDays(1), null, List.of("CUSTOMER"))));
 
         assertThatCode(() -> service.alertarSla()).doesNotThrowAnyException();
 
         verify(batches).listarVencidos();
-        verify(batches).onboardings(any(), anyInt());
+        verify(batches).onboardings(any());
     }
 }

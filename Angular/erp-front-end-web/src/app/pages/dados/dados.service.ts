@@ -84,6 +84,11 @@ export class DadosService {
     return this.http.post<ImportLote>(`${this.base}/imports/${id}/promover`, {});
   }
 
+  /** O cliente abandona o lote (READY, AWAITING_FIX ou AWAITING_MAPPING; trilha concierge não): sai da cota de abertos. */
+  descartar(id: string): Observable<ImportLote> {
+    return this.http.post<ImportLote>(`${this.base}/imports/${id}/descartar`, {});
+  }
+
   /** Entrega o blob ao navegador usando o nome que o servidor mandou em Content-Disposition. */
   salvar(resposta: HttpResponse<Blob>, nomePadrao: string): void {
     const cabecalho = resposta.headers.get('Content-Disposition') ?? '';

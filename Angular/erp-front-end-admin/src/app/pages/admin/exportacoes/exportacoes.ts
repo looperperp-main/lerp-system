@@ -1,8 +1,6 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { MessageService } from 'primeng/api';
-import { Toast } from 'primeng/toast';
 import { TableModule } from 'primeng/table';
 import { ButtonDirective } from 'primeng/button';
 import { Ripple } from 'primeng/ripple';
@@ -41,7 +39,6 @@ const EVENTO_ROTULO: Record<string, string> = {
   imports: [
     CommonModule,
     FormsModule,
-    Toast,
     TableModule,
     ButtonDirective,
     Ripple,
@@ -49,7 +46,6 @@ const EVENTO_ROTULO: Record<string, string> = {
     Dialog,
     Select,
   ],
-  providers: [MessageService],
   templateUrl: './exportacoes.html',
 })
 export class Exportacoes implements OnInit {
@@ -69,11 +65,11 @@ export class Exportacoes implements OnInit {
   detalheVisible = false;
   detalheLoading = false;
   detalhe: ExportAdmin | null = null;
+  /** Avisos inline (o admin não tem toast global; ver admin/importacoes). */
+  erro = signal<string | null>(null);
+  erroDetalhe: string | null = null;
 
-  constructor(
-    private service: ExportacoesService,
-    private msg: MessageService,
-  ) {}
+  constructor(private service: ExportacoesService) {}
 
   ngOnInit(): void {
     this.load();
@@ -81,6 +77,7 @@ export class Exportacoes implements OnInit {
 
   load(page = this.page, size = this.size): void {
     this.loading.set(true);
+    this.erro.set(null);
     this.service.listar(this.filtroTenant, this.filtroStatus, page, size).subscribe({
       next: (res) => {
         this.itens.set(res.itens);
@@ -88,12 +85,7 @@ export class Exportacoes implements OnInit {
         this.loading.set(false);
       },
       error: () => {
-        this.msg.add({
-          severity: 'error',
-          summary: 'Erro',
-          detail: 'Falha ao carregar as exportações.',
-          life: 4000,
-        });
+        this.erro.set('Falha ao carregar as exportações.');
         this.loading.set(false);
       },
     });
@@ -114,6 +106,7 @@ export class Exportacoes implements OnInit {
     this.detalhe = item;
     this.detalheVisible = true;
     this.detalheLoading = true;
+    this.erroDetalhe = null;
     // A listagem não traz a linha do tempo; o detalhe busca com os eventos de auditoria.
     this.service.detalhar(item.exportacao.id).subscribe({
       next: (res) => {
@@ -121,12 +114,7 @@ export class Exportacoes implements OnInit {
         this.detalheLoading = false;
       },
       error: () => {
-        this.msg.add({
-          severity: 'error',
-          summary: 'Erro',
-          detail: 'Falha ao carregar o detalhe.',
-          life: 4000,
-        });
+        this.erroDetalhe = 'Falha ao carregar a auditoria desta exportação.';
         this.detalheLoading = false;
       },
     });

@@ -32,6 +32,11 @@ public class ImportMaintenanceService {
     /** A spec põe o timeout no job diário das 3h30; a cada minuto o cliente não espera até 24 h por um batch preso. */
     @Scheduled(fixedDelayString = "${syax.import.intervalo-recuperacao-ms:60000}")
     public void destravar() {
+        // Trilha concierge: o erro de prévia é nosso, não do cliente; volta à fila em vez de FAILED (que a tiraria da fila).
+        contar("previa_reaberta", batches.reabrirTravadosConcierge(Constants.IMPORT_STATUS_UPLOADED, Constants.IMPORT_TIMEOUT_UPLOAD_MIN)
+                + batches.reabrirTravadosConcierge(Constants.IMPORT_STATUS_VALIDATING, Constants.IMPORT_TIMEOUT_VALIDACAO_MIN));
+        contar("timeout_upload", batches.expirarTravados(Constants.IMPORT_STATUS_UPLOADED,
+                Constants.IMPORT_TIMEOUT_UPLOAD_MIN, Constants.IMPORT_FALHA_TIMEOUT_UPLOAD));
         contar("timeout_validacao", batches.expirarTravados(Constants.IMPORT_STATUS_VALIDATING,
                 Constants.IMPORT_TIMEOUT_VALIDACAO_MIN, Constants.IMPORT_FALHA_TIMEOUT_VALIDACAO));
         contar("timeout_promocao", batches.expirarTravados(Constants.IMPORT_STATUS_PROMOTING,
@@ -55,7 +60,7 @@ public class ImportMaintenanceService {
     private void contar(String acao, int quantidade) {
         if (quantidade > 0) {
             log.warn("Manutenção do import: {} batch(es) em '{}'", quantidade, acao);
-            metricas.counter("import_manutencao_total", "acao", acao).increment(quantidade);
+            metricas.counter(Constants.IMPORT_METRICA_MANUTENCAO, "acao", acao).increment(quantidade);
         }
     }
 }

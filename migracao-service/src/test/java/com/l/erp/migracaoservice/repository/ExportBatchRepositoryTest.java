@@ -114,13 +114,24 @@ class ExportBatchRepositoryTest {
 
     @Test
     void transicoesDeEstadoGravamStatusEDados() {
-        repo.marcarPronto(ID, "{}", "{}", "tok", OffsetDateTime.now());
+        repo.marcarPronto(ID, "{}", "{}", "tok", OffsetDateTime.now(), 2);
         verify(spec).param("status", "READY");
+        verify(spec).param("tentativa", 2);
         verify(spec).param("token", "tok");
 
-        repo.marcarFalhou(ID, "motivo");
+        repo.marcarFalhou(ID, "motivo", 2);
         verify(spec).param("status", "FAILED");
         verify(spec).param("motivo", "motivo");
+        verify(spec, Mockito.times(2)).param("tentativa", 2);       // pronto e falhou só valem p/ a tentativa dona
+        verify(spec, Mockito.times(2)).param("processing", "PROCESSING");
+    }
+
+    @Test
+    void marcarFalhouTruncaOMotivoNoTamanhoDaColuna() {
+        repo.marcarFalhou(ID, "x".repeat(500), 1);
+
+        // failure_reason é VARCHAR(300): sem cortar, o UPDATE dentro do catch da extração estouraria e o batch ficaria em PROCESSING
+        verify(spec).param("motivo", "x".repeat(300));
     }
 
     @Test
@@ -153,12 +164,12 @@ class ExportBatchRepositoryTest {
     void reenfileirarOuFalharSoAgeEmProcessingEDecidePelaTentativa() {
         when(spec.update()).thenReturn(1, 0);
 
-        assertThat(repo.reenfileirarOuFalhar(ID, 3, "m")).isTrue();
-        assertThat(repo.reenfileirarOuFalhar(ID, 3, "m")).isFalse();
+        assertThat(repo.reenfileirarOuFalhar(ID, 3, "m", 1)).isTrue();
+        assertThat(repo.reenfileirarOuFalhar(ID, 3, "m", 1)).isFalse();
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc, Mockito.times(2)).sql(sql.capture());
-        assertThat(sql.getValue()).contains("attempt_count < :max").contains("AND status = :processing");
+        assertThat(sql.getValue()).contains("attempt_count < :max").contains("AND status = :processing AND attempt_count = :tentativa");
         verify(spec, Mockito.times(2)).param("max", 3);
         verify(spec, Mockito.times(2)).param("processing", "PROCESSING");
     }

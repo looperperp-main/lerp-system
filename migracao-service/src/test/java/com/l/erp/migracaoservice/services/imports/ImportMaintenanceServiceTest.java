@@ -55,6 +55,25 @@ class ImportMaintenanceServiceTest {
     }
 
     @Test
+    void uploadParadoViraFailedEContaTimeoutDeUpload() {
+        when(batches.expirarTravados("UPLOADED", Constants.IMPORT_TIMEOUT_UPLOAD_MIN, Constants.IMPORT_FALHA_TIMEOUT_UPLOAD)).thenReturn(3);
+
+        service.destravar();
+
+        assertThat(metricas.counter("import_manutencao_total", "acao", "timeout_upload").count()).isEqualTo(3.0);
+    }
+
+    @Test
+    void previaTravadaNaTrilhaConciergeVoltaParaAFilaEContaPreviaReaberta() {
+        when(batches.reabrirTravadosConcierge("UPLOADED", Constants.IMPORT_TIMEOUT_UPLOAD_MIN)).thenReturn(1);
+        when(batches.reabrirTravadosConcierge("VALIDATING", Constants.IMPORT_TIMEOUT_VALIDACAO_MIN)).thenReturn(2);
+
+        service.destravar();
+
+        assertThat(metricas.counter("import_manutencao_total", "acao", "previa_reaberta").count()).isEqualTo(3.0);
+    }
+
+    @Test
     void purgarApagaOArquivoAsLinhasEMarcaOBatch() throws Exception {
         Path dir = Files.createDirectories(base.resolve("7").resolve(ID.toString()));
         Files.writeString(dir.resolve("original.csv"), "tipo;documento\n");

@@ -14,6 +14,7 @@ import com.l.erp.migracaoservice.repository.CanonicalSchemaRepository;
 import com.l.erp.migracaoservice.repository.ImportBatchRepository;
 import com.l.erp.migracaoservice.repository.ImportRowRepository;
 import com.l.erp.migracaoservice.repository.ImportRowRepository.LinhaComErro;
+import com.l.erp.migracaoservice.services.MigracaoAuditService;
 import com.l.erp.migracaoservice.util.ImportEntidade;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
+
+import static com.l.erp.migracaoservice.util.ArquivoUpload.extensaoModelo;
+import static com.l.erp.migracaoservice.util.ArquivoUpload.gravar;
+import static com.l.erp.migracaoservice.util.ArquivoUpload.nomeSeguro;
 import tools.jackson.databind.ObjectMapper;
+
+import org.springframework.util.FileSystemUtils;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -47,7 +54,6 @@ import java.util.UUID;
 public class ImportService {
 
     private static final int TAMANHO_MAXIMO_PAGINA = 100;
-    private static final int NOME_ARQUIVO_MAX = 255;
 
     private final ImportBatchRepository batches;
     private final ImportRowRepository rows;
@@ -57,6 +63,7 @@ public class ImportService {
     private final ImportProperties props;
     private final ObjectMapper mapper;
     private final TransactionTemplate tx;
+    private final MigracaoAuditService auditoria;
 
     public ImportBatchResponse enviar(Long tenantId, UUID userId, String entidadeInformada, MultipartFile arquivo) {
         String entidade = ImportEntidade.normalizar(entidadeInformada);
@@ -64,18 +71,29 @@ public class ImportService {
             throw new BusinessException(Constants.IMPORT_ARQUIVO_VAZIO, HttpStatus.BAD_REQUEST);
         }
         String nome = nomeSeguro(arquivo.getOriginalFilename());
-        String extensao = extensao(nome);
+        String extensao = extensaoModelo(nome);
         List<CampoCanonico> campos = schema.ativos(entidade, Constants.MIGRACAO_SCHEMA_VERSION_ATUAL);
         if (campos.isEmpty()) throw new BusinessException(Constants.IMPORT_ENTIDADE_INVALIDA, HttpStatus.BAD_REQUEST);
+
+        if (batches.contarAbertos(tenantId) >= Constants.IMPORT_MAX_ABERTOS) {
+            throw new BusinessException(Constants.IMPORT_LIMITE_ABERTOS, HttpStatus.TOO_MANY_REQUESTS);
+        }
 
         UUID id = UUID.randomUUID();
         // O caminho é montado aqui, nunca a partir do nome enviado: sem path traversal possível.
         Path relativo = Path.of(tenantId.toString(), id.toString(), "original." + extensao);
         Path destino = props.baseDir().resolve(relativo);
         gravar(arquivo, destino);
-        batches.inserir(id, tenantId, userId, entidade, Constants.MIGRACAO_SCHEMA_VERSION_ATUAL,
-                Constants.IMPORT_TRILHA_TEMPLATE, nome, relativo.toString().replace('\\', '/'),
-                OffsetDateTime.now().plusDays(props.retentionDays()));
+        try {
+            batches.inserir(id, tenantId, userId, entidade, Constants.MIGRACAO_SCHEMA_VERSION_ATUAL,
+                    Constants.IMPORT_TRILHA_TEMPLATE, nome, relativo.toString().replace('\\', '/'),
+                    OffsetDateTime.now().plusDays(props.retentionDays()));
+        } catch (RuntimeException e) {
+            // Sem linha no banco ninguém purga o arquivo: apaga aqui, senão fica órfão em disco para sempre.
+            FileSystemUtils.deleteRecursively(destino.getParent().toFile());
+            throw e;
+        }
+        auditoria.registrar(Constants.AUDIT_MIGRACAO_IMPORT_ENVIADO, Constants.AUDIT_MIGRACAO_ALVO_IMPORT, tenantId, id);
 
         CarregadorStaging carregador = new CarregadorStaging(
                 campos, rows, mapper, tenantId, id, entidade, Constants.IMPORT_TRILHA_TEMPLATE);
@@ -127,7 +145,17 @@ public class ImportService {
         if (!batches.iniciarPromocao(id, tenantId)) {
             throw new BusinessException(Constants.IMPORT_PROMOCAO_INDISPONIVEL, HttpStatus.CONFLICT);
         }
+        auditoria.registrar(Constants.AUDIT_MIGRACAO_IMPORT_CONFIRMADO, Constants.AUDIT_MIGRACAO_ALVO_IMPORT, tenantId, id);
         promocao.promover(id, tenantId, userId);
+        return detalhar(tenantId, id);
+    }
+
+    /** Saída do cliente para um lote que não quer mais (com erros, pronto ou sem mapear): 409 fora desses estados. */
+    public ImportBatchResponse descartar(Long tenantId, UUID id) {
+        buscarOuFalhar(tenantId, id);
+        if (!batches.descartar(id, tenantId, Constants.IMPORT_FALHA_DESCARTADO)) {
+            throw new BusinessException(Constants.IMPORT_DESCARTE_INDISPONIVEL, HttpStatus.CONFLICT);
+        }
         return detalhar(tenantId, id);
     }
 
@@ -210,27 +238,4 @@ public class ImportService {
         }
     }
 
-    private static void gravar(MultipartFile arquivo, Path destino) {
-        try {
-            Files.createDirectories(destino.getParent());
-            arquivo.transferTo(destino);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);     // disco: falha nossa, vira 500 no handler global
-        }
-    }
-
-    /** Navegadores antigos mandam o caminho completo; fica só o último segmento, limitado ao tamanho da coluna. */
-    private static String nomeSeguro(String original) {
-        String nome = original == null ? "" : original.substring(Math.max(original.lastIndexOf('/'), original.lastIndexOf('\\')) + 1).strip();
-        return nome.length() > NOME_ARQUIVO_MAX ? nome.substring(nome.length() - NOME_ARQUIVO_MAX) : nome;
-    }
-
-    private static String extensao(String nome) {
-        int ponto = nome.lastIndexOf('.');
-        String ext = ponto < 0 ? "" : nome.substring(ponto + 1).toLowerCase(Locale.ROOT);
-        if (!ext.equals(Constants.IMPORT_EXTENSAO_XLSX) && !ext.equals(Constants.IMPORT_EXTENSAO_CSV)) {
-            throw new BusinessException(Constants.IMPORT_FORMATO_INVALIDO, HttpStatus.BAD_REQUEST);
-        }
-        return ext;
-    }
 }

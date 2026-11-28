@@ -21,19 +21,20 @@ class UtilExportTest {
 
     @Test
     void hashEhDeterministicoEComSha256Hex() {
-        String h = ExportScopeHasher.hash(ESCOPO, "XLSX");
+        String h = ExportScopeHasher.hash(ESCOPO, "XLSX", "AUDIT");
 
         assertThat(h).hasSize(64).matches("[0-9a-f]{64}");
-        assertThat(ExportScopeHasher.hash(ESCOPO, "XLSX")).isEqualTo(h);
+        assertThat(ExportScopeHasher.hash(ESCOPO, "XLSX", "AUDIT")).isEqualTo(h);
     }
 
     @Test
-    void hashMudaComFormatoPeriodoETabelas() {
-        String base = ExportScopeHasher.hash(ESCOPO, "XLSX");
+    void hashMudaComFormatoMotivoPeriodoETabelas() {
+        String base = ExportScopeHasher.hash(ESCOPO, "XLSX", "AUDIT");
 
-        assertThat(ExportScopeHasher.hash(ESCOPO, "CSV")).isNotEqualTo(base);
-        assertThat(ExportScopeHasher.hash(new ExportScope(ESCOPO.tabelas(), LocalDate.of(2026, 1, 1), null), "XLSX")).isNotEqualTo(base);
-        assertThat(ExportScopeHasher.hash(new ExportScope(List.of("cadastros.cliente"), null, null), "XLSX")).isNotEqualTo(base);
+        assertThat(ExportScopeHasher.hash(ESCOPO, "CSV", "AUDIT")).isNotEqualTo(base);
+        assertThat(ExportScopeHasher.hash(ESCOPO, "XLSX", "CANCELLATION")).isNotEqualTo(base);
+        assertThat(ExportScopeHasher.hash(new ExportScope(ESCOPO.tabelas(), LocalDate.of(2026, 1, 1), null), "XLSX", "AUDIT")).isNotEqualTo(base);
+        assertThat(ExportScopeHasher.hash(new ExportScope(List.of("cadastros.cliente"), null, null), "XLSX", "AUDIT")).isNotEqualTo(base);
     }
 
     @Test

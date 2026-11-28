@@ -76,6 +76,40 @@ class ImportPromotionServiceTest {
     }
 
     @Test
+    void uniqueVioladoPorGravacaoConcorrenteRepeteUmaVezEConcluiSemFalharOBatch() {
+        when(batches.concluirPromocao(ID, TENANT, 30)).thenReturn(true);
+        doThrow(new org.springframework.dao.DuplicateKeyException("documento duplicado"))
+                .doNothing().when(promotor).promover(TENANT, USER, ID);
+
+        service.promover(ID, TENANT, USER);
+
+        verify(promotor, org.mockito.Mockito.times(2)).promover(TENANT, USER, ID);   // a 2ª tentativa relê o destino
+        verify(batches).concluirPromocao(ID, TENANT, 30);
+        verify(batches, never()).falhar(any(), any(), any());
+    }
+
+    @Test
+    void uniqueQuePersisteNasDuasTentativasFalhaOBatchSemGravarDone() {
+        doThrow(new org.springframework.dao.DuplicateKeyException("documento duplicado")).when(promotor).promover(TENANT, USER, ID);
+
+        service.promover(ID, TENANT, USER);
+
+        verify(promotor, org.mockito.Mockito.times(Constants.IMPORT_PROMOCAO_TENTATIVAS)).promover(TENANT, USER, ID);
+        verify(batches).falhar(ID, TENANT, Constants.IMPORT_FALHA_PROMOCAO);
+        verify(batches, never()).concluirPromocao(any(), any(), anyInt());
+    }
+
+    @Test
+    void erroQueNaoEUniqueNaoRepete() {
+        doThrow(new IllegalStateException("outro erro")).when(promotor).promover(TENANT, USER, ID);
+
+        service.promover(ID, TENANT, USER);
+
+        verify(promotor, org.mockito.Mockito.times(1)).promover(TENANT, USER, ID);
+        verify(batches).falhar(ID, TENANT, Constants.IMPORT_FALHA_PROMOCAO);
+    }
+
+    @Test
     void timeoutQueJaMarcouFailedDesfazOBatchEmVezDeDeixarODestinoGravado() {
         when(batches.concluirPromocao(ID, TENANT, 30)).thenReturn(false);
 

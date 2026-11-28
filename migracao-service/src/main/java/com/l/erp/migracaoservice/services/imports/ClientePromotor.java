@@ -66,18 +66,19 @@ public class ClientePromotor implements Promotor {
             List<Resultado> resultados = new ArrayList<>(lote.size());
             for (LinhaStaging staging : lote) {
                 Map<String, String> linha = mapper.readValue(staging.rawJson(), Map.class);
-                String doc = DocumentoValidator.normalizar(linha.get("documento"));
+                String doc = DocumentoValidator.normalizar(linha.get(Constants.IMPORT_CAMPO_DOCUMENTO));
                 boolean pj = doc.length() == 14;                       // a validação já garantiu CPF/CNPJ coerente com o tipo
                 String raiz = pj ? doc.substring(0, 8) : null;
-                boolean ativo = ativo(linha.get("ativo"));
+                boolean ativo = ativo(linha.get(Constants.IMPORT_CAMPO_ATIVO));
 
                 UUID pessoaId = pj ? porRaiz.getOrDefault(raiz, porDocumento.get(doc)) : porDocumento.get(doc);
                 if (pessoaId == null) {
                     pessoaId = UUID.randomUUID();
                     String formatado = DocumentoValidator.formatar(doc);
-                    pessoas.add(new PessoaNova(pessoaId, pj ? "PJ" : "PF", linha.get("nome_razao").strip(),
-                            ValorImport.texto(linha.get("apelido_fantasia")), formatado, raiz, ValorImport.texto(linha.get("rg")),
-                            data(linha.get("data_nascimento")), indIeDest(linha.get("ind_ie_dest")), ativo));
+                    pessoas.add(new PessoaNova(pessoaId, pj ? Constants.IMPORT_PESSOA_PJ : Constants.IMPORT_PESSOA_PF, linha.get(Constants.IMPORT_CAMPO_NOME_RAZAO).strip(),
+                            ValorImport.texto(linha.get(Constants.IMPORT_CAMPO_APELIDO_FANTASIA)), formatado, raiz,
+                            ValorImport.texto(linha.get(Constants.IMPORT_CAMPO_RG)),
+                            data(linha.get(Constants.IMPORT_CAMPO_DATA_NASCIMENTO)), indIeDest(linha.get(Constants.IMPORT_CAMPO_IND_IE_DEST)), ativo));
                     if (pj) {
                         matrizes.add(new MatrizNova(pessoaId, formatado, ativo));
                         porRaiz.put(raiz, pessoaId);
@@ -89,7 +90,7 @@ public class ClientePromotor implements Promotor {
                     resultados.add(new Resultado(staging.id(), Constants.IMPORT_LINHA_PROMOVIDA, null));
                 } else {
                     resultados.add(new Resultado(staging.id(), Constants.IMPORT_LINHA_IGNORADA,
-                            mapper.writeValueAsString(List.of(new ErroCampo("documento", Constants.IMPORT_IGNORADA_CLIENTE)))));
+                            mapper.writeValueAsString(List.of(new ErroCampo(Constants.IMPORT_CAMPO_DOCUMENTO, Constants.IMPORT_IGNORADA_CLIENTE)))));
                 }
             }
             // Ordem das FKs: pessoa → estabelecimento/cliente.
