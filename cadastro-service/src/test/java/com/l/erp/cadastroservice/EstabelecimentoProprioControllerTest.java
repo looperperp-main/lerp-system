@@ -3,6 +3,7 @@ package com.l.erp.cadastroservice;
 import com.l.erp.cadastroservice.api.controllers.EstabelecimentoProprioController;
 import com.l.erp.cadastroservice.domain.Estabelecimento;
 import com.l.erp.cadastroservice.domain.Pessoa;
+import com.l.erp.cadastroservice.domain.enumerators.CodigoRegimeTributario;
 import com.l.erp.cadastroservice.services.EstabelecimentoService;
 import com.l.erp.common.exception.custom.BusinessException;
 import com.l.erp.common.util.Constants;
@@ -46,11 +47,13 @@ class EstabelecimentoProprioControllerTest {
         Estabelecimento proprio = new Estabelecimento();
         proprio.setPessoa(pessoa);
 
+        proprio.setCrt(CodigoRegimeTributario.SIMPLES_NACIONAL);
         when(estabelecimentoService.buscarProprio(TENANT_ID)).thenReturn(proprio);
 
         mockMvc.perform(get(BASE_URL).header(Constants.HEADER_TENANT_ID, TENANT_ID))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.pessoaId").value(pessoaId.toString()));
+                .andExpect(jsonPath("$.pessoaId").value(pessoaId.toString()))
+                .andExpect(jsonPath("$.crt").value("SIMPLES_NACIONAL"));
     }
 
     @Test

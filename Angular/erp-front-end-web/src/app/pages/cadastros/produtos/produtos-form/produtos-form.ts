@@ -24,6 +24,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { ProdutoService } from '../produto.service';
+import { EstabelecimentoService } from '../../estabelecimento/estabelecimento.service';
 import { Checkbox } from 'primeng/checkbox';
 import { Select } from 'primeng/select';
 import { ButtonDirective } from 'primeng/button';
@@ -63,6 +64,7 @@ export class ProdutosForm implements OnInit, OnChanges {
   private fb = inject(FormBuilder);
   private messageService = inject(MessageService);
   private produtoService = inject(ProdutoService);
+  private estabelecimentoService = inject(EstabelecimentoService);
 
   tipoProdutoOptions = [
     { label: 'Mercadoria', value: 'MERCADORIA' },
@@ -81,6 +83,9 @@ export class ProdutosForm implements OnInit, OnChanges {
     { label: '7 - Estrangeira (mercado interno, sem similar nacional)', value: '7' },
     { label: '8 - Nacional (importação superior a 70%)', value: '8' },
   ];
+
+  // Regime do emitente (CRT 1 = Simples Nacional) — decide a obrigatoriedade dos campos fiscais.
+  emitenteSimples = signal(false);
 
   categoriasOptions = signal<any[]>([]);
   fornecedoresOptions = signal<any[]>([]);
@@ -127,25 +132,71 @@ export class ProdutosForm implements OnInit, OnChanges {
       estoqueConfigs: this.fb.array([]),
     });
 
-    // Origem só vale para mercadoria (a NF-e de serviço não tem "orig"); o resto é obrigatório nos dois tipos.
-    this.ajustarObrigatoriedadePorTipo(this.form.get('tipo')?.value);
-    this.form
-      .get('tipo')
-      ?.valueChanges.subscribe((tipo) => this.ajustarObrigatoriedadePorTipo(tipo));
+    // Origem só vale para mercadoria (a NF-e de serviço não tem "orig"); o resto depende do tipo e do regime.
+    this.ajustarObrigatoriedade();
+    this.form.get('tipo')?.valueChanges.subscribe(() => this.ajustarObrigatoriedade());
   }
 
-  private ajustarObrigatoriedadePorTipo(tipo: string): void {
+  /** Mercadoria de empresa do Simples Nacional: exige CSOSN; classTrib/CST do IBS/CBS ficam opcionais. */
+  get exigeCsosn(): boolean {
+    return this.emitenteSimples() && this.form.get('tipo')?.value === 'MERCADORIA';
+  }
+
+  private ajustarObrigatoriedade(): void {
+    const mercadoria = this.form.get('tipo')?.value === 'MERCADORIA';
+    const simples = this.exigeCsosn;
+
     const origem = this.form.get('origem');
-    if (tipo === 'MERCADORIA') {
+    if (mercadoria) {
       origem?.setValidators([Validators.required]);
     } else {
       origem?.clearValidators();
       origem?.setValue(null, { emitEvent: false });
     }
     origem?.updateValueAndValidity({ emitEvent: false });
+
+    this.form
+      .get('classTrib')
+      ?.setValidators(
+        simples ? [Validators.maxLength(10)] : [Validators.required, Validators.maxLength(10)],
+      );
+    this.form
+      .get('cstIbsCbs')
+      ?.setValidators(
+        simples
+          ? [Validators.pattern(/^(\d{3})?$/)]
+          : [Validators.required, Validators.pattern(/^\d{3}$/)],
+      );
+    this.form
+      .get('csosn')
+      ?.setValidators(
+        simples
+          ? [Validators.required, Validators.pattern(/^\d{3}$/)]
+          : [Validators.pattern(/^(\d{3})?$/)],
+      );
+    ['classTrib', 'cstIbsCbs', 'csosn'].forEach((campo) =>
+      this.form.get(campo)?.updateValueAndValidity({ emitEvent: false }),
+    );
+  }
+
+  /**
+   * Regime do emitente (CRT do estabelecimento próprio). Se a consulta falhar, mantém as regras do
+   * regime normal — o backend continua sendo a validação definitiva.
+   */
+  private carregarRegimeEmitente(): void {
+    this.estabelecimentoService.buscarProprio().subscribe({
+      next: (proprio) => {
+        this.emitenteSimples.set(proprio.crt === 'SIMPLES_NACIONAL');
+        this.ajustarObrigatoriedade();
+      },
+      error: () => {
+        // Sem estabelecimento próprio (404) ou serviço fora: segue com as regras do regime normal.
+      },
+    });
   }
 
   ngOnInit(): void {
+    this.carregarRegimeEmitente();
     this.loadCategorias();
     this.loadFornecedores();
     this.loadTabelasPreco();

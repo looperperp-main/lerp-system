@@ -31,6 +31,6 @@ public class EstabelecimentoProprioController {
     public ResponseEntity<EstabelecimentoProprioResponseDTO> buscarProprio() {
         Long tenantId = getCurrentTenantId().orElseThrow(() -> new BusinessException(Constants.TENANT_NOT_FOUND, HttpStatus.UNAUTHORIZED));
         Estabelecimento estabelecimento = estabelecimentoService.buscarProprio(tenantId);
-        return ResponseEntity.ok(new EstabelecimentoProprioResponseDTO(estabelecimento.getPessoa().getId()));
+        return ResponseEntity.ok(new EstabelecimentoProprioResponseDTO(estabelecimento.getPessoa().getId(), estabelecimento.getCrt()));
     }
 }

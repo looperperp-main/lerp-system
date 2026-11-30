@@ -282,6 +282,9 @@ public class Constants {
             "CST do IBS/CBS é obrigatório e deve ter 3 dígitos";
     public static final String PRODUTO_CSOSN_INVALIDO =
             "CSOSN deve ter 3 dígitos (ex.: 102)";
+    // Emitente do Simples Nacional: o ICMS vai por CSOSN (não há CST de ICMS/IBS/CBS na NF-e).
+    public static final String PRODUTO_CSOSN_OBRIGATORIO_SIMPLES =
+            "CSOSN é obrigatório para mercadoria de empresa do Simples Nacional e deve ter 3 dígitos (ex.: 102)";
     public static final String PRODUTO_ORIGEM_OBRIGATORIA_MERCADORIA =
             "Origem da mercadoria é obrigatória para produto do tipo MERCADORIA e deve ser de 0 a 8";
     public static final String PRODUTO_CODIGO_TRIBUTACAO_NACIONAL_INVALIDO =

@@ -4,13 +4,16 @@ import com.l.erp.cadastroservice.api.dto.ProdutoDTO;
 import com.l.erp.cadastroservice.api.dto.ProdutoEstoqueConfigDTO;
 import com.l.erp.cadastroservice.api.dto.ProdutoPrecoDTO;
 import com.l.erp.cadastroservice.api.mappers.ProdutoMapper;
+import com.l.erp.cadastroservice.domain.Estabelecimento;
 import com.l.erp.cadastroservice.domain.Produto;
 import com.l.erp.cadastroservice.domain.ProdutoCategoria;
 import com.l.erp.cadastroservice.domain.ProdutoPreco;
 import com.l.erp.cadastroservice.domain.TabelaPreco;
+import com.l.erp.cadastroservice.domain.enumerators.CodigoRegimeTributario;
 import com.l.erp.cadastroservice.domain.enumerators.FinalidadeProduto;
 import com.l.erp.cadastroservice.domain.enumerators.TipoProduto;
 import com.l.erp.cadastroservice.repository.DepositoRepository;
+import com.l.erp.cadastroservice.repository.EstabelecimentoRepository;
 import com.l.erp.cadastroservice.repository.FornecedorRepository;
 import com.l.erp.cadastroservice.repository.ProdutoCategoriaRepository;
 import com.l.erp.cadastroservice.repository.ProdutoRepository;
@@ -49,8 +52,83 @@ class ProdutoServiceTest {
     @Mock private ProdutoMapper mapper;
     @Mock private DepositoRepository depositoRepository;
     @Mock private AuditProducerService auditProducer;
+    // Sem stub, o Mockito devolve Optional.empty => emitente sem estabelecimento próprio => regime normal.
+    @Mock private EstabelecimentoRepository estabelecimentoRepository;
 
     @InjectMocks private ProdutoService produtoService;
+
+    private void emitenteComCrt(CodigoRegimeTributario crt) {
+        Estabelecimento proprio = new Estabelecimento();
+        proprio.setCrt(crt);
+        when(estabelecimentoRepository.findByTenantIdAndProprioTrue(TENANT_ID)).thenReturn(Optional.of(proprio));
+    }
+
+    private static Produto mercadoriaSimples(String csosn) {
+        Produto produto = new Produto();
+        produto.setTipo(TipoProduto.MERCADORIA);
+        produto.setNcm("84716052");
+        produto.setOrigem("0");
+        produto.setCsosn(csosn);
+        return produto;
+    }
+
+    @Test
+    void create_simplesMercadoriaSemCsosn_lancaBadRequest() {
+        emitenteComCrt(CodigoRegimeTributario.SIMPLES_NACIONAL);
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mercadoriaSimples(null));
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("CSOSN")
+                .extracting(e -> ((BusinessException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void create_simplesMercadoriaComCsosnSemClassTribNemCst_salva() {
+        emitenteComCrt(CodigoRegimeTributario.SIMPLES_NACIONAL);
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mercadoriaSimples("102"));
+        when(produtoRepository.save(any(Produto.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Produto saved = produtoService.create(TENANT_ID, USER_ID, dto(null, null));
+
+        assertThat(saved.getCsosn()).isEqualTo("102");
+    }
+
+    @Test
+    void create_simplesMercadoriaSemOrigem_continuaExigindoOrigem() {
+        Produto mapped = mercadoriaSimples("102");
+        mapped.setOrigem(null);
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Origem");
+    }
+
+    @Test
+    void create_simplesCstInformadoMalFormado_lancaBadRequest() {
+        emitenteComCrt(CodigoRegimeTributario.SIMPLES_NACIONAL);
+        Produto mapped = mercadoriaSimples("102");
+        mapped.setCstIbsCbs("12");
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("CST do IBS/CBS");
+    }
+
+    @Test
+    void create_regimeNormalSemClassTrib_continuaExigindo() {
+        emitenteComCrt(CodigoRegimeTributario.REGIME_NORMAL);
+        Produto mapped = mercadoriaCompleta();
+        mapped.setClassTrib(null);
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("cClassTrib");
+    }
 
     private static final Long TENANT_ID = 1L;
     private static final UUID USER_ID = UUID.randomUUID();

@@ -57,11 +57,13 @@ public record ProdutoDTO(
         @Size(max = 10)
         String classTrib,
 
-        // CST do IBS/CBS; obrigatório para MERCADORIA e SERVICO (validado em ProdutoService.validarTipo).
+        // CST do IBS/CBS; obrigatório para SERVICO e para MERCADORIA fora do Simples Nacional
+        // (validado em ProdutoService.validarTipo, que lê o CRT do estabelecimento próprio).
         @Size(max = 3)
         String cstIbsCbs,
 
-        // CSOSN (Simples Nacional, 3 dígitos); opcional, validado em ProdutoService.validarTipo.
+        // CSOSN (Simples Nacional, 3 dígitos); obrigatório p/ MERCADORIA se o emitente é do Simples,
+        // opcional nos demais casos (validado em ProdutoService.validarTipo).
         @Size(max = 3)
         String csosn,
 

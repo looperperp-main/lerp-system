@@ -128,6 +128,14 @@ contador: CSOSN a usar, se há ST, e se a Noma é indústria (IPI).
 - **Fatia 4 (parcial):** `produto.csosn` (migration `cadastro-schema-020`, `cad-058`), DTOs, validação de formato no
   `ProdutoService`, campo no `produtos-form`. **Falta** revisar a obrigatoriedade de `cst_ibs_cbs`/`classTrib` no
   `ProdutoService.validarTipo`: ainda bloqueia o cadastro de produto em tenant Simples.
+- **Fatia 4 (fechada, NÃO testada):** `ProdutoService.validarTipo(produto, tenantId)` lê o CRT do estabelecimento
+  **próprio** do tenant (`proprio=true`, o mesmo que o emissor usa; só um por tenant, índice único parcial, então
+  filiais com CRT diferente não influenciam; sem estabelecimento próprio cai no regime normal). Mercadoria + SIMPLES_NACIONAL:
+  exige `origem` e `csosn` (3 dígitos), `classTrib`/`cstIbsCbs` opcionais (CST, se vier, segue com 3 dígitos). Serviço (NFS-e) e
+  regime normal inalterados. `GET /estabelecimentos/proprio` passou a devolver `{pessoaId, crt}`; `produtos-form` busca o
+  regime e troca validadores/asteriscos/hint (falha na consulta ⇒ regras do regime normal; o backend é a validação final).
+  Testes: `ProdutoServiceTest` (+5), `EstabelecimentoProprioControllerTest`, `produtos-form.spec.ts` (reescrito com providers HTTP).
+  O backend aceita qualquer CSOSN de 3 dígitos; o emissor continua barrando fora de {102,103,300,400,500}.
 - **Sem implementar:** CSOSN 101/201/202/203/900 e CRT 2 (decisões §6.1 e §6.5).
 
 ## 8. Contexto da sessão de origem (para quem retomar)
