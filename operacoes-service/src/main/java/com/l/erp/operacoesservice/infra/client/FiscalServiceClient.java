@@ -27,11 +27,12 @@ import java.time.LocalDate;
  * continua com cfop fixo (Constants.PEDIDO_FISCAL_CFOP_SERVICO_DEFAULT): NFS-e não tem CFOP no
  * XML, o valor só serve de sinal interno de SAÍDA para o motor — não precisa de resolução real.
  *
- * ponytail: regimeEmpresa/tipoDocumento seguem de default (Constants.REGIME_LUCRO_PRESUMIDO) —
- * Tenant ainda não modela regime tributário real no pedido (Estabelecimento.crt existe desde
- * d313921, falta o fio até aqui). ufOrigem (Fase 6, spec/estabelecimentos-filiais.md §6.1) já vem
- * do endereço fiscal do estabelecimento "próprio" do tenant. cClassTrib (Produto) e UF/IBGE de
- * destino (Endereco do cliente) já vêm de dado real desde P1/P2.
+ * regimeEmpresa vem do CRT do estabelecimento "próprio" do tenant ({@link #regimeDoMotor}).
+ * ponytail: o CRT não distingue Lucro Presumido de Lucro Real — REGIME_NORMAL (e SIMPLES_EXCESSO,
+ * que apura IBS/CBS por fora do Simples) caem em LUCRO_PRESUMIDO; sobe pra dado real se o
+ * cadastro do estabelecimento passar a modelar o regime de apuração. ufOrigem (Fase 6,
+ * spec/estabelecimentos-filiais.md §6.1) vem do endereço fiscal do mesmo estabelecimento.
+ * cClassTrib (Produto) e UF/IBGE de destino (Endereco do cliente) já vêm de dado real desde P1/P2.
  *
  * <p>indFinal/indIEDest (issue #103, DIFAL/FCP): o pedido/Cliente ainda não modela se o
  * destinatário é consumidor final não contribuinte — manda o par fixo "0"/"1" (não é consumidor
@@ -51,7 +52,8 @@ public class FiscalServiceClient {
 
     public ResultadoFiscalItem calcularItem(PedidoItem item, CadastroServiceClient.ProdutoRef produto,
                                              LocalDate dataCompetencia, Long tenantId,
-                                             CadastroServiceClient.EnderecoFiscalRef endereco, String ufOrigem) {
+                                             CadastroServiceClient.EnderecoFiscalRef endereco, String ufOrigem,
+                                             String crt) {
         boolean servico = item.getTipoItem() == TipoItemPedido.SERVICO;
         String ibge = endereco != null ? endereco.ibgeCodigo() : null;
         String uf = endereco != null ? endereco.uf() : null;
@@ -68,7 +70,7 @@ public class FiscalServiceClient {
                 servico ? ibge : null,
                 item.getValorTotal(),
                 dataCompetencia,
-                Constants.REGIME_LUCRO_PRESUMIDO,
+                regimeDoMotor(crt),
                 servico ? "NFSe" : "NFe",
                 uf,
                 ufOrigem,
@@ -89,6 +91,18 @@ public class FiscalServiceClient {
         } catch (HttpServerErrorException e) {
             throw new BusinessException(Constants.FISCAL_SERVICE_INDISPONIVEL, HttpStatus.SERVICE_UNAVAILABLE);
         }
+    }
+
+    /**
+     * CRT do cadastro (nome do enum) → regime que o fiscal-service entende. SIMPLES_NACIONAL e MEI
+     * têm o mesmo nome nos dois lados (Constants.REGIME_*); o resto (inclusive CRT ausente) vai pro
+     * LUCRO_PRESUMIDO, o default de antes — o mais conservador (tributa cheio).
+     */
+    static String regimeDoMotor(String crt) {
+        if (Constants.REGIME_SIMPLES_NACIONAL.equals(crt) || Constants.REGIME_MEI.equals(crt)) {
+            return crt;
+        }
+        return Constants.REGIME_LUCRO_PRESUMIDO;
     }
 
     private record MotorFiscalRequestLocal(String cfop, String naturezaOperacao, String ncm, String codigoServico,

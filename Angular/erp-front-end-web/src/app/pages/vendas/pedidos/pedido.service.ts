@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   CancelarPedidoRequest,
+  DocumentoFiscal,
   ExpedirPedidoRequest,
   Pedido,
   PedidoRequest,
@@ -23,6 +24,11 @@ export interface PedidoFiltro {
 export class PedidoService {
   private http = inject(HttpClient);
   private apiUrl = `${environment.apiUrl}/api/v1/pedidos`;
+
+  /** Documento fiscal (NF-e/NFS-e) no emissao-fiscal-service, pelo id guardado no pedido. */
+  buscarDocumentoFiscal(id: string): Observable<DocumentoFiscal> {
+    return this.http.get<DocumentoFiscal>(`${environment.apiUrl}/emissao/documentos/${id}`);
+  }
 
   listar(filtro: PedidoFiltro, page: number = 0, size: number = 10): Observable<any> {
     let params = new HttpParams().set('page', page.toString()).set('size', size.toString());

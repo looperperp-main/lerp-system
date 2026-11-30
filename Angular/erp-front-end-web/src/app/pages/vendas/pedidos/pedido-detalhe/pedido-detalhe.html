@@ -106,6 +106,42 @@
     </div>
   </div>
 
+  <div class="jb-panel" *ngIf="notas().length">
+    <h3><i class="pi pi-file"></i> Nota fiscal</h3>
+    <div class="jb-nota" *ngFor="let n of notas()">
+      <div class="jb-nota-head">
+        <strong>{{ n.titulo }}</strong>
+        <span class="jb-status neutral" *ngIf="n.carregando">Consultando...</span>
+        <span class="jb-status" *ngIf="n.documento as d" [class]="badgeDocumento(d.status)">{{ statusDocumentoLabel[d.status] }}</span>
+        <span class="jb-status bad" *ngIf="!n.documento && n.statusEnvio === 'FALHA_ENVIO'">Falha no envio</span>
+        <span class="jb-status info" *ngIf="!n.documento && !n.carregando && !n.erro && n.statusEnvio === 'ENVIADO'">Enviada</span>
+      </div>
+
+      <div class="jb-info-grid" *ngIf="n.documento as d">
+        <div class="jb-info-item">
+          <label>Número / Série</label>
+          <span>{{ d.numero }} / {{ d.serie }}</span>
+        </div>
+        <div class="jb-info-item" *ngIf="d.protocolo">
+          <label>Protocolo de autorização</label>
+          <span>{{ d.protocolo }}</span>
+        </div>
+        <div class="jb-info-item" *ngIf="d.chaveAcesso">
+          <label>Chave de acesso</label>
+          <span class="jb-nota-chave">{{ d.chaveAcesso }}</span>
+        </div>
+      </div>
+
+      <p class="jb-nota-aviso bad" *ngIf="n.documento?.status === 'REJEITADO' || n.documento?.status === 'DENEGADO' || n.documento?.status === 'ERRO'">
+        {{ n.documento?.mensagem || n.documento?.ultimaMensagemSefaz || 'A nota não foi autorizada. Verifique os dados do pedido e do cadastro.' }}
+      </p>
+      <p class="jb-nota-aviso bad" *ngIf="n.statusEnvio === 'FALHA_ENVIO'">
+        {{ n.mensagemEnvio || 'Não foi possível enviar a nota ao emissor.' }}
+      </p>
+      <p class="jb-nota-aviso" *ngIf="n.erro">Não foi possível consultar a situação da nota agora. Atualize a página para tentar de novo.</p>
+    </div>
+  </div>
+
   <div class="jb-panel" *ngIf="p.status === 'FATURADO' && p.parcelas?.length">
     <h3><i class="pi pi-wallet"></i> Parcelas de Faturamento</h3>
     <div class="table-container">

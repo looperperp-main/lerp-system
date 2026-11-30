@@ -12,7 +12,27 @@ import { Textarea } from 'primeng/textarea';
 import { Toast } from 'primeng/toast';
 import { Breadcrumb } from '../../../../components/breadcrumb/breadcrumb';
 import { PedidoService } from '../pedido.service';
-import { ModalidadeFrete, Pedido, STATUS_PEDIDO_LABEL, StatusPedido } from '../pedido.model';
+import {
+  DocumentoFiscal,
+  ModalidadeFrete,
+  Pedido,
+  STATUS_DOCUMENTO_FISCAL_LABEL,
+  STATUS_PEDIDO_LABEL,
+  StatusDocumentoFiscal,
+  StatusEmissaoPedido,
+  StatusPedido,
+} from '../pedido.model';
+
+/** Uma linha do painel "Nota fiscal": NF-e e/ou NFS-e do pedido (pedido misto tem as duas). */
+export interface NotaFiscalVista {
+  titulo: string;
+  statusEnvio?: StatusEmissaoPedido;
+  mensagemEnvio?: string;
+  documentoId?: string;
+  carregando: boolean;
+  erro: boolean;
+  documento: DocumentoFiscal | null;
+}
 import { ClientesService } from '../../../cadastros/cliente/clientes.service';
 import { VendedorService } from '../../../cadastros/vendedores/vendedor.service';
 import { CondPagamentoService } from '../../../cadastros/cond-pagamento/cond-pagamento.service';
@@ -70,6 +90,9 @@ export class PedidoDetalhe implements OnInit {
   ];
 
   statusLabel = STATUS_PEDIDO_LABEL;
+  statusDocumentoLabel = STATUS_DOCUMENTO_FISCAL_LABEL;
+
+  notas = signal<NotaFiscalVista[]>([]);
 
   displayCancelarDialog = false;
   displayExpedirDialog = false;
@@ -101,12 +124,67 @@ export class PedidoDetalhe implements OnInit {
       next: (pedido) => {
         this.pedido.set(pedido);
         this.loading.set(false);
+        this.carregarNotas(pedido);
       },
       error: (err: HttpErrorResponse) => {
         this.handleError(err, 'Erro ao carregar o pedido.');
         this.loading.set(false);
       },
     });
+  }
+
+  /**
+   * O pedido guarda só o resumo do envio; número, chave e protocolo vivem no emissao-fiscal-service
+   * e vêm de GET /emissao/documentos/{id}. Falha na consulta não derruba a tela: a linha mostra o aviso.
+   */
+  private carregarNotas(p: Pedido): void {
+    const candidatas: NotaFiscalVista[] = [
+      {
+        titulo: 'NF-e (mercadorias)',
+        statusEnvio: p.statusEmissao,
+        mensagemEnvio: p.mensagemEmissao,
+        documentoId: p.documentoFiscalId,
+      },
+      {
+        titulo: 'NFS-e (serviços)',
+        statusEnvio: p.statusEmissaoNfse,
+        mensagemEnvio: p.mensagemEmissaoNfse,
+        documentoId: p.documentoFiscalNfseId,
+      },
+    ]
+      .filter((n) => n.statusEnvio || n.documentoId)
+      .map((n) => ({ ...n, carregando: !!n.documentoId, erro: false, documento: null }));
+    this.notas.set(candidatas);
+
+    candidatas.forEach((nota) => {
+      if (!nota.documentoId) return;
+      this.pedidoService.buscarDocumentoFiscal(nota.documentoId).subscribe({
+        next: (documento) => this.atualizarNota(nota.titulo, { carregando: false, documento }),
+        error: () => this.atualizarNota(nota.titulo, { carregando: false, erro: true }),
+      });
+    });
+  }
+
+  private atualizarNota(titulo: string, parcial: Partial<NotaFiscalVista>): void {
+    this.notas.update((lista) =>
+      lista.map((n) => (n.titulo === titulo ? { ...n, ...parcial } : n)),
+    );
+  }
+
+  badgeDocumento(status: StatusDocumentoFiscal): string {
+    switch (status) {
+      case 'AUTORIZADO':
+        return 'ok';
+      case 'REJEITADO':
+      case 'DENEGADO':
+      case 'ERRO':
+        return 'bad';
+      case 'CANCELADO':
+      case 'INUTILIZADO':
+        return 'neutral';
+      default:
+        return 'info';
+    }
   }
 
   private carregarMapas(): void {
@@ -314,6 +392,7 @@ export class PedidoDetalhe implements OnInit {
   private onAcaoSucesso(pedido: Pedido, mensagem: string): void {
     this.pedido.set(pedido);
     this.processando.set(false);
+    this.carregarNotas(pedido);
     this.messageService.add({ severity: 'success', summary: 'Sucesso', detail: mensagem });
   }
 

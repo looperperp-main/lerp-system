@@ -12,6 +12,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -55,7 +57,7 @@ class FiscalServiceClientTest {
         CadastroServiceClient.EnderecoFiscalRef endereco = new CadastroServiceClient.EnderecoFiscalRef("SP", "3550308");
 
         FiscalServiceClient.ResultadoFiscalItem resultado =
-                client.calcularItem(item, produto, LocalDate.now(), 1L, endereco, "RJ");
+                client.calcularItem(item, produto, LocalDate.now(), 1L, endereco, "RJ", "REGIME_NORMAL");
 
         assertThat(resultado.valorIcms()).isEqualByComparingTo("12.34");
         assertThat(resultado.regimeAplicado()).isEqualTo("PADRAO");
@@ -67,6 +69,35 @@ class FiscalServiceClientTest {
         assertThat(resultado.valorIcmsUfDestino()).isEqualByComparingTo("6.78");
         assertThat(resultado.valorFcpUfDestino()).isEqualByComparingTo("1.23");
         assertThat(resultado.valorIcmsUfRemetente()).isEqualByComparingTo("9.87");
+        server.verify();
+    }
+
+    @Test
+    void regimeDoMotor_mapeiaCrtDoCadastro() {
+        assertThat(FiscalServiceClient.regimeDoMotor("SIMPLES_NACIONAL")).isEqualTo("SIMPLES_NACIONAL");
+        assertThat(FiscalServiceClient.regimeDoMotor("MEI")).isEqualTo("MEI");
+        assertThat(FiscalServiceClient.regimeDoMotor("REGIME_NORMAL")).isEqualTo("LUCRO_PRESUMIDO");
+        assertThat(FiscalServiceClient.regimeDoMotor("SIMPLES_EXCESSO")).isEqualTo("LUCRO_PRESUMIDO");
+        assertThat(FiscalServiceClient.regimeDoMotor(null)).isEqualTo("LUCRO_PRESUMIDO");
+    }
+
+    @Test
+    void calcularItem_enviaRegimeDoEmitenteAoMotor() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        FiscalServiceClient client = new FiscalServiceClient(builder, "http://fiscal-service");
+        server.expect(requestTo("http://fiscal-service/fiscal/calcular"))
+                .andExpect(content().string(containsString("\"regimeEmpresa\":\"SIMPLES_NACIONAL\"")))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        PedidoItem item = PedidoItem.builder().produtoId(UUID.randomUUID())
+                .tipoItem(TipoItemPedido.MERCADORIA).valorTotal(new BigDecimal("100.00")).build();
+        CadastroServiceClient.ProdutoRef produto =
+                new CadastroServiceClient.ProdutoRef("MERCADORIA", null, true, "12345678", null, "Produto");
+
+        client.calcularItem(item, produto, LocalDate.now(), 1L,
+                new CadastroServiceClient.EnderecoFiscalRef("SP", "3550308"), "RJ", "SIMPLES_NACIONAL");
+
         server.verify();
     }
 }

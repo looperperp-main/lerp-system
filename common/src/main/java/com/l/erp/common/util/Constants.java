@@ -205,8 +205,12 @@ public class Constants {
     // Sem padrão de origem: emitir "0" para produto que não informou esconde dado faltando (NF-e errada).
     public static final String EMISSAO_PRODUTO_DADO_FISCAL_FALTANDO =
             "Produto %s sem %s no cadastro. Complete o cadastro do produto antes de emitir a nota.";
-    // PIS/COFINS provisórios (só regime normal; Simples usa EMISSAO_CST_PIS_COFINS_SIMPLES, sem valor). Alíquotas
-    // 0,65%/3,00% são as do regime CUMULATIVO — o CST 01 é o do não cumulativo; inconsistência até o motor resolver.
+    // PIS/COFINS PROVISÓRIOS — valem SÓ para emitente de regime normal (CRT 3); o Simples não passa por aqui
+    // (EmissaoFaturamentoService.montarItemSimples usa EMISSAO_CST_PIS_COFINS_SIMPLES, sem valor).
+    // Regra de spec/fiscal/pis-cofins-difal-calculo.md §4: Lucro Presumido = CUMULATIVO, 0,65% (Lei 9.715/1998) e
+    // 3,00% (Lei 9.718/1998), CST 01, base = valor − ICMS destacado. CST 01 vale para os dois regimes, então não há
+    // inconsistência. Lucro Real (não cumulativo, 1,65%/7,60%, com crédito) NÃO está coberto: se o cliente for Real,
+    // confirmar com o contador. O cálculo definitivo virá do fiscal-service (item 7.9); aí estas constantes saem.
     public static final String EMISSAO_CST_PIS_COFINS_PROVISORIO = "01";
     // CST 49 = outras operações de saída; no Simples Nacional PIS/COFINS vão com esse CST e valor zero (PISOutr/COFINSOutr).
     public static final String EMISSAO_CST_PIS_COFINS_SIMPLES = "49";

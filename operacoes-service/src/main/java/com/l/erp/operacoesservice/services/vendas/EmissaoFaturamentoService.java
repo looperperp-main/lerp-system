@@ -258,6 +258,8 @@ public class EmissaoFaturamentoService {
         String cClassTrib = s.getCClassTrib() != null && !s.getCClassTrib().isBlank() ? s.getCClassTrib() : produto.classTrib();
         exigir(cClassTrib, produto.nome(), "classificação tributária (cClassTrib)");
         BigDecimal base = item.getValorTotal();
+        // Regra do PIS/COFINS (spec/fiscal/pis-cofins-difal-calculo.md §4.1): base exclui o ICMS destacado (STF Tema 69).
+        BigDecimal basePisCofins = base.subtract(ou0(s.getValorIcms()));
         String unidade = produto.unidade() != null ? produto.unidade() : "UN";
         return new EmissaoFiscalClient.Item(
                 produto.sku() != null ? produto.sku() : item.getProdutoId().toString(),
@@ -271,10 +273,10 @@ public class EmissaoFaturamentoService {
                         s.getPercentualReducaoBaseIcms(), s.getModalidadeBaseCalculoIcms(),
                         s.getBaseCalculo(), s.getPercentualIbsUf(), s.getPercentualIbsMunicipal(), s.getPercentualCbs(),
                         s.getPercentualReducaoAplicado(), s.getValorIbsEstadual(), s.getValorIbsMunicipal(), s.getValorCbs(),
-                        Constants.EMISSAO_CST_PIS_COFINS_PROVISORIO, base,
-                        Constants.EMISSAO_ALIQUOTA_PIS_PROVISORIA, imposto(base, Constants.EMISSAO_ALIQUOTA_PIS_PROVISORIA),
-                        Constants.EMISSAO_CST_PIS_COFINS_PROVISORIO, base,
-                        Constants.EMISSAO_ALIQUOTA_COFINS_PROVISORIA, imposto(base, Constants.EMISSAO_ALIQUOTA_COFINS_PROVISORIA),
+                        Constants.EMISSAO_CST_PIS_COFINS_PROVISORIO, basePisCofins,
+                        Constants.EMISSAO_ALIQUOTA_PIS_PROVISORIA, imposto(basePisCofins, Constants.EMISSAO_ALIQUOTA_PIS_PROVISORIA),
+                        Constants.EMISSAO_CST_PIS_COFINS_PROVISORIO, basePisCofins,
+                        Constants.EMISSAO_ALIQUOTA_COFINS_PROVISORIA, imposto(basePisCofins, Constants.EMISSAO_ALIQUOTA_COFINS_PROVISORIA),
                         null, null, s.getPercentualFcp(), s.getValorFcp(),
                         s.getValorIcmsUfDestino(), s.getValorFcpUfDestino(), null));
     }

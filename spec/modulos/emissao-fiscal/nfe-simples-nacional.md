@@ -136,6 +136,31 @@ contador: CSOSN a usar, se há ST, e se a Noma é indústria (IPI).
   regime e troca validadores/asteriscos/hint (falha na consulta ⇒ regras do regime normal; o backend é a validação final).
   Testes: `ProdutoServiceTest` (+5), `EstabelecimentoProprioControllerTest`, `produtos-form.spec.ts` (reescrito com providers HTTP).
   O backend aceita qualquer CSOSN de 3 dígitos; o emissor continua barrando fora de {102,103,300,400,500}.
+- **Fatia 3 / `FiscalServiceClient` (fechada, NÃO testada):** `calcularItem(..., ufOrigem, crt)` deixou de fixar
+  `LUCRO_PRESUMIDO`; `regimeDoMotor(crt)` mapeia o CRT do estabelecimento próprio (lido por
+  `CadastroServiceClient.buscarEstabelecimentoProprio`, mesmo GET que já dava a `ufOrigem`): SIMPLES_NACIONAL e MEI
+  passam com o mesmo nome (já existem em `Constants.REGIME_*`, sem constante nova), REGIME_NORMAL, SIMPLES_EXCESSO e CRT
+  ausente caem em LUCRO_PRESUMIDO (o CRT não distingue Presumido de Real). O `fiscal-service` já trata
+  `SIMPLES_NACIONAL` (CSOSN no lugar de CST de ICMS, alíquota CBS seedada em `fiscal-schema-002/007`) e `MEI` (devolve
+  zerado). Atenção: o snapshot passa a guardar o resultado do motor para Simples (CSOSN do motor, IBS/CBS conforme
+  regime), mas o emissor continua ignorando ICMS/IBS do motor no CRT 1. Testes: `FiscalServiceClientTest` (+2),
+  `PedidoServiceTest` (stub com 7 argumentos).
+- **Constantes PIS/COFINS provisórias (fechada, NÃO testada):** conferidas contra a regra em
+  `spec/fiscal/pis-cofins-difal-calculo.md` §4.1: Lucro Presumido = cumulativo, 0,65%/3,00%, CST 01 (vale para os dois
+  regimes), então **os números estavam certos e não há inconsistência** (o comentário antigo "não cumulativo" é que
+  errava; corrigido). Restrição ao regime normal já existia (ramo Simples retorna antes; CRT 2/4 recusados). Correção
+  real: a base de PIS/COFINS agora é `valorTotal − valorIcms` (ICMS destacado excluído, STF Tema 69), como a spec
+  manda; antes usava o valor cheio. Lucro Real (1,65%/7,60%) segue fora de escopo. Sem teste novo para o regime normal
+  (o `EmissaoFaturamentoServiceTest` só cobre PIS/COFINS no Simples).
+- **Status da emissão visível no pedido (escrita, NÃO testada):** a API do pedido NÃO devolvia os campos de emissão
+  (só o banco). `PedidoResponseDTO` ganhou `documentoFiscalId/statusEmissao/mensagemEmissao` e o trio `...Nfse` (o
+  MapStruct mapeia por nome). `DocumentoFiscalResponseDTO` ganhou `protocolo` e `ultimaMensagemSefaz` (motivo da
+  rejeição; `mensagem` só vem preenchida em ERRO). O front consulta `GET /emissao/documentos/{id}` (gateway
+  `/emissao/**`, escopo de tenant no service) e o `pedido-detalhe` mostra o painel "Nota fiscal" (uma linha por NF-e/NFS-e):
+  status do documento, número/série, protocolo, chave, mensagem de falha; estados de consulta em andamento, erro de
+  consulta e FALHA_ENVIO tratados. Sem testes novos (nem `PedidoControllerTest` nem o spec do detalhe cobrem isso).
+  **Pendência registrada, não implementada:** pedido em `FALHA_ENVIO` não tem reenvio; o painel só mostra a falha.
+  Observação: o painel mostra o estado na hora de abrir a página; documento ainda em TRANSMITIDO exige recarregar.
 - **Sem implementar:** CSOSN 101/201/202/203/900 e CRT 2 (decisões §6.1 e §6.5).
 
 ## 8. Contexto da sessão de origem (para quem retomar)

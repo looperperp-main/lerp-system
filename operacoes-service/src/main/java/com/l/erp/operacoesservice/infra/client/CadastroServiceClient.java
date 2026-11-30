@@ -323,20 +323,26 @@ public class CadastroServiceClient {
     // Fase 6 (spec/estabelecimentos-filiais.md §6.1) — pessoaId do estabelecimento emitente do
     // tenant, usado pra buscar o endereço fiscal de origem (ufOrigem) no faturamento.
     public UUID buscarPessoaIdEstabelecimentoProprio(Long tenantId, UUID userId) {
+        EstabelecimentoProprioRef proprio = buscarEstabelecimentoProprio(tenantId, userId);
+        return proprio != null ? proprio.pessoaId() : null;
+    }
+
+    /** Estabelecimento emitente do tenant (pessoa dona + CRT); {@code null} se o tenant ainda não definiu um. */
+    public EstabelecimentoProprioRef buscarEstabelecimentoProprio(Long tenantId, UUID userId) {
         try {
-            EstabelecimentoProprioRef proprio = restClient.get()
+            return restClient.get()
                     .uri("/api/v1/estabelecimentos/proprio")
                     .headers(headers -> headersInternos(headers, tenantId, userId))
                     .retrieve()
                     .body(EstabelecimentoProprioRef.class);
-            return proprio != null ? proprio.pessoaId() : null;
         } catch (HttpClientErrorException.NotFound e) {
             return null;
         }
     }
 
+    /** {@code crt} é o nome do enum do cadastro (SIMPLES_NACIONAL, SIMPLES_EXCESSO, REGIME_NORMAL, MEI). */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record EstabelecimentoProprioRef(UUID pessoaId) {
+    public record EstabelecimentoProprioRef(UUID pessoaId, String crt) {
     }
 
     // E6 (spec/modulos/estoque/estoque.md §5.1) — estoqueMinimo em lote pro badge "abaixo do mínimo" do GET

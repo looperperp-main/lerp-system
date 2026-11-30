@@ -391,7 +391,10 @@ public class PedidoService {
         UUID pessoaId = cadastroServiceClient.buscarClientePessoaId(pedido.getClienteId(), tenantId, userId);
         CadastroServiceClient.EnderecoFiscalRef endereco = pessoaId != null
                 ? cadastroServiceClient.buscarEnderecoFiscal(pessoaId, tenantId, userId) : null;
-        UUID pessoaIdProprio = cadastroServiceClient.buscarPessoaIdEstabelecimentoProprio(tenantId, userId);
+        CadastroServiceClient.EstabelecimentoProprioRef proprio =
+                cadastroServiceClient.buscarEstabelecimentoProprio(tenantId, userId);
+        UUID pessoaIdProprio = proprio != null ? proprio.pessoaId() : null;
+        String crt = proprio != null ? proprio.crt() : null;
         CadastroServiceClient.EnderecoFiscalRef enderecoOrigem = pessoaIdProprio != null
                 ? cadastroServiceClient.buscarEnderecoFiscal(pessoaIdProprio, tenantId, userId) : null;
         String ufOrigem = enderecoOrigem != null ? enderecoOrigem.uf() : null;
@@ -401,7 +404,7 @@ public class PedidoService {
         for (PedidoItem item : pedidoItemRepository.findAllByPedidoId(pedido.getId())) {
             CadastroServiceClient.ProdutoRef produto = cadastroServiceClient.buscarProduto(item.getProdutoId(), tenantId, userId);
             FiscalServiceClient.ResultadoFiscalItem r =
-                    fiscalServiceClient.calcularItem(item, produto, dataCompetencia, tenantId, endereco, ufOrigem);
+                    fiscalServiceClient.calcularItem(item, produto, dataCompetencia, tenantId, endereco, ufOrigem, crt);
             snapshots.add(criarSnapshot(item, r, tenantId, userId, agora));
             ibs = ibs.add(r.valorIbs());
             cbs = cbs.add(r.valorCbs());

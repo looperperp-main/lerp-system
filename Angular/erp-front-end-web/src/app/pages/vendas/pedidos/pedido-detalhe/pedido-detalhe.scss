@@ -42,6 +42,35 @@
   }
 }
 
+.jb-nota {
+  & + & {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.jb-nota-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.jb-nota-chave {
+  font-family: ui-monospace, monospace;
+  word-break: break-all;
+}
+
+.jb-nota-aviso {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+
+  &.bad {
+    color: var(--bad);
+  }
+}
+
 .jb-info-observacao {
   margin-top: 16px;
   padding-top: 16px;

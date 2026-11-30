@@ -510,7 +510,7 @@ class PedidoServiceTest {
                 .tipoItem(TipoItemPedido.SERVICO).quantidade(BigDecimal.ONE).precoUnitario(new BigDecimal("100.00"))
                 .build();
         when(pedidoItemRepository.findAllByPedidoId(pedido.getId())).thenReturn(List.of(itemServico));
-        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any()))
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any()))
                 .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder().build());
         List<PedidoService.ParcelaDefinicao> parcelas = List.of(
                 new PedidoService.ParcelaDefinicao(1, 0, new BigDecimal("100"), "BOLETO"));
