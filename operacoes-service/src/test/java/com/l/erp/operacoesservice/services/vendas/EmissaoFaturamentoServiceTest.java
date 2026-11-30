@@ -325,8 +325,11 @@ class EmissaoFaturamentoServiceTest {
     @Test
     void montaANfeComOsDadosFiscaisDoProdutoESemMascaraNoNcmENoDestinatario() {
         prepararMontagem("3");
+        var enderecoComMascara = new CadastroServiceClient.EnderecoEmissaoRef("Rua E", "19", null, "Vila Calcita",
+                "3104205", "Arcos", "MG", "35600-351");
         lenient().when(cadastroServiceClient.buscarDestinatarioEmissao(any(), any(), any())).thenReturn(
-                new CadastroServiceClient.DestinatarioEmissaoRef("40.152.424/0001-96", "CLIENTE", "9", "123.456.789", null));
+                new CadastroServiceClient.DestinatarioEmissaoRef("40.152.424/0001-96", "CLIENTE", "9", "123.456.789",
+                        enderecoComMascara));
         PedidoItem item = prepararMercadoria("8471.60.52", "0", "000001", "000");
 
         var req = service.montarRequest(pedido, List.of(item));
@@ -337,6 +340,7 @@ class EmissaoFaturamentoServiceTest {
         assertThat(req.itens().get(0).fiscal().cClassTrib()).isEqualTo("000001");
         assertThat(req.destinatario().documento()).isEqualTo("40152424000196");
         assertThat(req.destinatario().inscricaoEstadual()).isEqualTo("123456789");
+        assertThat(req.destinatario().endereco().cep()).isEqualTo("35600351");
     }
 
     @Test

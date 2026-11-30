@@ -70,7 +70,7 @@
             <label for="csosn" class="jb-label">CSOSN (Simples Nacional)</label>
             <input pInputText id="csosn" formControlName="csosn" class="w-full" maxlength="3" placeholder="Ex: 102" />
             <small class="text-red-500" *ngIf="form.get('csosn')?.invalid && form.get('csosn')?.touched">Informe os 3 dígitos do CSOSN.</small>
-            <small class="text-gray-400">Obrigatório para emitir NF-e se a empresa for do Simples Nacional.</small>
+            <small class="jb-hint">Obrigatório para emitir NF-e se a empresa for do Simples Nacional.</small>
           </div>
 
           <!-- Linha: Código de Tributação Nacional da NFS-e (só p/ tipo=SERVICO) -->

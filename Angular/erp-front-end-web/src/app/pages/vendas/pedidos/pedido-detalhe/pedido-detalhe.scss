@@ -112,6 +112,11 @@
   }
 }
 
+// O h3 global do painel tem margin 0: sem isto o conteúdo (botões de ação, linha do histórico) cola no título.
+.jb-panel > h3 {
+  margin-bottom: 16px;
+}
+
 .jb-panel-actions {
   display: flex;
   gap: 8px;
@@ -221,6 +226,11 @@
     background: var(--bg-panel-2);
     border: 1px solid var(--line-2);
     color: var(--ink-2);
+  }
+
+  // Fundo da tela atrás do modal sem escurecimento (mesmo padrão de Pessoas) — só o modal tem o vidro/blur.
+  .p-dialog-mask {
+    background: transparent !important;
   }
 
   .p-dialog {
