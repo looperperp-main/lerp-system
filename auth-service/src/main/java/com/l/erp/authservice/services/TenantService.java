@@ -302,4 +302,32 @@ public class TenantService {
             auditService.logAuditEvent(Constants.TENANT_CANCEL, Constants.TENANT, null, Constants.SUCCESS, "{}",correlationId);
         }
     }
+
+    /**
+     * Ativação manual de um tenant pelo owner do sistema (sem passar pelo pagamento). Só vale para
+     * PENDENTE: os demais status têm fluxo próprio (trial, billing, suspensão, cancelamento).
+     *
+     * @throws ResponseStatusException se o tenant não existe.
+     * @throws BusinessException se o tenant não está PENDENTE.
+     */
+    public void ativarTenant(Long tenantId) {
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ENTITY_NAME + " : " + Constants.TENANT_NOT_FOUND));
+
+        CurrentUser currentUser = SecurityUtils.getCurrentUserInfo();
+        UUID correlationId = getCorrelationIdFromRequest(logger);
+        String detalhe = "{\"tenantId\":" + tenantId + "}";
+
+        if (!Objects.equals(tenant.getStatus(), EnumTenantStatus.PENDENTE)) {
+            auditService.logAuditEvent(Constants.TENANT_ACTIVATE, Constants.TENANT, null, Constants.ERROR, detalhe, correlationId);
+            throw new BusinessException(Constants.TENANT_ATIVACAO_APENAS_PENDENTE, BAD_REQUEST);
+        }
+
+        tenant.setStatus(EnumTenantStatus.ATIVO);
+        tenant.setUpdateDate(Instant.now());
+        tenant.setLastUpdatedBy(currentUser.email());
+        tenantRepository.save(tenant);
+
+        auditService.logAuditEvent(Constants.TENANT_ACTIVATE, Constants.TENANT, null, Constants.SUCCESS, detalhe, correlationId);
+    }
 }

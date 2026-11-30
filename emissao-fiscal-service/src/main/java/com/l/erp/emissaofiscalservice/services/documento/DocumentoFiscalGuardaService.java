@@ -44,9 +44,10 @@ public class DocumentoFiscalGuardaService {
         validarEmitente(request);
         validarTotal(request);
         validarInterestadualConsumidorFinal(request);
+        boolean simples = Constants.EMISSAO_CRT_SIMPLES_NACIONAL.equals(request.emitente().crt());
         List<ItemDocumentoDTO> itens = request.itens();
         for (int i = 0; i < itens.size(); i++) {
-            validarItem(i + 1, itens.get(i).fiscal());
+            validarItem(i + 1, itens.get(i).fiscal(), simples);
         }
         validarCertificado(tenantId, request);
     }
@@ -69,7 +70,8 @@ public class DocumentoFiscalGuardaService {
 
     private void validarEmitente(DocumentoFiscalRequestDTO request) {
         String crt = request.emitente().crt();
-        if (!Constants.EMISSAO_CRT_REGIME_NORMAL.equals(crt)) {
+        // ponytail: CRT 2 (excesso de sublimite) segue recusado até haver cliente nessa situação (spec §6.5); MEI (4) também.
+        if (!Constants.EMISSAO_CRT_REGIME_NORMAL.equals(crt) && !Constants.EMISSAO_CRT_SIMPLES_NACIONAL.equals(crt)) {
             throw new BusinessException(
                     Constants.EMISSAO_ERRO_CRT_NAO_SUPORTADO.formatted(crt), HttpStatus.UNPROCESSABLE_ENTITY);
         }
@@ -102,11 +104,18 @@ public class DocumentoFiscalGuardaService {
         }
     }
 
-    private void validarItem(int numeroItem, SnapshotFiscalItemDTO fiscal) {
+    private void validarItem(int numeroItem, SnapshotFiscalItemDTO fiscal, boolean simples) {
         if (isBlank(fiscal.cstPis()) || isBlank(fiscal.cstCofins())
                 || fiscal.valorPis() == null || fiscal.valorCofins() == null) {
             throw new BusinessException(
                     Constants.EMISSAO_ERRO_PIS_COFINS_AUSENTE.formatted(numeroItem), HttpStatus.BAD_REQUEST);
+        }
+        if (simples) {
+            validarItemSimples(numeroItem, fiscal);
+            return;
+        }
+        if (isBlank(fiscal.cstIcms()) || isBlank(fiscal.cstIbsCbs()) || isBlank(fiscal.cClassTrib())) {
+            throw new BusinessException(Constants.EMISSAO_ERRO_IBS_CBS_AUSENTE.formatted(numeroItem), HttpStatus.BAD_REQUEST);
         }
         if (CST_ICMS_COM_ST.contains(fiscal.cstIcms()) || positivo(fiscal.valorIcmsSt())) {
             bloquear(numeroItem, Constants.EMISSAO_TRIBUTO_ICMS_ST);
@@ -121,6 +130,30 @@ public class DocumentoFiscalGuardaService {
             bloquear(numeroItem, Constants.EMISSAO_TRIBUTO_DIFAL);
         }
         validarCamposEmitiveis(numeroItem, fiscal);
+    }
+
+    /**
+     * Simples Nacional: ICMS por CSOSN (sem destaque) e PIS/COFINS sem valor; IBS/CBS não sai. O CSOSN 500 (ST já
+     * retida) só carrega a origem, então não confunde com o bloqueio de ICMS-ST do regime normal. IPI/FCP/DIFAL
+     * continuam bloqueando quando o chamador informa valor.
+     */
+    private void validarItemSimples(int numeroItem, SnapshotFiscalItemDTO fiscal) {
+        String csosn = fiscal.csosn();
+        if (csosn == null || !(Constants.EMISSAO_CSOSN_SEM_CREDITO.contains(csosn)
+                || Constants.EMISSAO_CSOSN_ST_RETIDO.equals(csosn))) {
+            throw new BusinessException(
+                    Constants.EMISSAO_ERRO_CSOSN_NAO_SUPORTADO.formatted(numeroItem, csosn),
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        if (positivo(fiscal.valorIpi())) {
+            bloquear(numeroItem, Constants.EMISSAO_TRIBUTO_IPI);
+        }
+        if (positivo(fiscal.percentualFcp()) || positivo(fiscal.valorFcp()) || positivo(fiscal.valorFcpUfDestino())) {
+            bloquear(numeroItem, Constants.EMISSAO_TRIBUTO_FCP);
+        }
+        if (positivo(fiscal.valorIcmsUfDestino())) {
+            bloquear(numeroItem, Constants.EMISSAO_TRIBUTO_DIFAL);
+        }
     }
 
     /**

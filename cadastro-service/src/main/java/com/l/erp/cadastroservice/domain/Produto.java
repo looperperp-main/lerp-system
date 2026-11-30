@@ -99,6 +99,16 @@ public class Produto extends BaseTenantEntity {
     @Column(name = "class_trib", length = 10)
     private String classTrib;
 
+    // CST do IBS/CBS (NF-e grupo UB12): o motor fiscal não o resolve, então vem do cadastro.
+    @Size(max = 3)
+    @Column(name = "cst_ibs_cbs", length = 3)
+    private String cstIbsCbs;
+
+    // CSOSN do ICMS para emitente do Simples Nacional (NF-e); opcional, exigido na emissão quando o CRT é 1.
+    @Size(max = 3)
+    @Column(name = "csosn", length = 3)
+    private String csosn;
+
     // NFS-e nacional (fatia 3.7): cTribNac de 6 dígitos (item + subitem + desdobro da LC 116), só serviço.
     @Size(max = 6)
     @Column(name = "codigo_tributacao_nacional", length = 6)

@@ -58,7 +58,7 @@ class ProdutoServiceTest {
     private ProdutoDTO dto(UUID categoriaId, List<ProdutoEstoqueConfigDTO> estoqueConfigs) {
         return new ProdutoDTO(null, TENANT_ID, categoriaId, "SKU1", null, "Produto 1", null,
                 TipoProduto.MERCADORIA, FinalidadeProduto.REVENDA, "UN",
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, true,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true,
                 null, null, null, null, null, null, estoqueConfigs);
     }
 
@@ -90,6 +90,9 @@ class ProdutoServiceTest {
         Produto mapped = new Produto();
         mapped.setTipo(TipoProduto.MERCADORIA);
         mapped.setNcm("12345678");
+        mapped.setOrigem("0");
+        mapped.setClassTrib("000001");
+        mapped.setCstIbsCbs("000");
         when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
         when(produtoRepository.save(any(Produto.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -107,6 +110,9 @@ class ProdutoServiceTest {
         Produto mapped = new Produto();
         mapped.setTipo(TipoProduto.MERCADORIA);
         mapped.setNcm("12345678");
+        mapped.setOrigem("0");
+        mapped.setClassTrib("000001");
+        mapped.setCstIbsCbs("000");
 
         when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
         when(categoriaRepository.findByIdAndTenantId(categoriaId, TENANT_ID)).thenReturn(Optional.of(categoria));
@@ -123,6 +129,9 @@ class ProdutoServiceTest {
         Produto mapped = new Produto();
         mapped.setTipo(TipoProduto.MERCADORIA);
         mapped.setNcm("12345678");
+        mapped.setOrigem("0");
+        mapped.setClassTrib("000001");
+        mapped.setCstIbsCbs("000");
         ProdutoEstoqueConfigDTO configSemDeposito = new ProdutoEstoqueConfigDTO(
                 null, TENANT_ID, null, null, null, null, null, null, null, null, null, null);
 
@@ -140,6 +149,9 @@ class ProdutoServiceTest {
     void create_tipoNulo_defaultParaMercadoria() {
         Produto mapped = new Produto();
         mapped.setNcm("12345678");
+        mapped.setOrigem("0");
+        mapped.setClassTrib("000001");
+        mapped.setCstIbsCbs("000");
         when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
         when(produtoRepository.save(any(Produto.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -153,6 +165,9 @@ class ProdutoServiceTest {
         Produto mapped = new Produto();
         mapped.setTipo(TipoProduto.MERCADORIA);
         mapped.setNcm("12345678");
+        mapped.setOrigem("0");
+        mapped.setClassTrib("000001");
+        mapped.setCstIbsCbs("000");
         when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
         when(produtoRepository.save(any(Produto.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -240,8 +255,76 @@ class ProdutoServiceTest {
         produto.setTipo(TipoProduto.SERVICO);
         produto.setCodigoServico("01.01");
         produto.setClassTrib("000001");
+        produto.setCstIbsCbs("000");
         produto.setCodigoTributacaoNacional("010101");
         return produto;
+    }
+
+    private static Produto mercadoriaCompleta() {
+        Produto produto = new Produto();
+        produto.setTipo(TipoProduto.MERCADORIA);
+        produto.setNcm("84716052");
+        produto.setOrigem("0");
+        produto.setClassTrib("000001");
+        produto.setCstIbsCbs("000");
+        return produto;
+    }
+
+    @Test
+    void create_mercadoriaSemOrigem_lancaBadRequest() {
+        Produto mapped = mercadoriaCompleta();
+        mapped.setOrigem("");
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Origem")
+                .extracting(e -> ((BusinessException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void create_mercadoriaComOrigemForaDeZeroAOito_lancaBadRequest() {
+        Produto mapped = mercadoriaCompleta();
+        mapped.setOrigem("9");
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Origem");
+    }
+
+    @Test
+    void create_mercadoriaSemClassTrib_lancaBadRequest() {
+        Produto mapped = mercadoriaCompleta();
+        mapped.setClassTrib(null);
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("cClassTrib");
+    }
+
+    @Test
+    void create_mercadoriaSemCstIbsCbs_lancaBadRequest() {
+        Produto mapped = mercadoriaCompleta();
+        mapped.setCstIbsCbs("");
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("CST do IBS/CBS");
+    }
+
+    @Test
+    void create_servicoSemCstIbsCbs_lancaBadRequest() {
+        Produto mapped = servicoCompleto();
+        mapped.setCstIbsCbs(null);
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("CST do IBS/CBS");
     }
 
     @Test
@@ -249,6 +332,9 @@ class ProdutoServiceTest {
         Produto mapped = new Produto();
         mapped.setTipo(TipoProduto.MERCADORIA);
         mapped.setNcm("12345678");
+        mapped.setOrigem("0");
+        mapped.setClassTrib("000001");
+        mapped.setCstIbsCbs("000");
         mapped.setCodigoServico("SRV01");
         when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
 
@@ -277,6 +363,9 @@ class ProdutoServiceTest {
         existing.setId(id);
         existing.setTipo(TipoProduto.MERCADORIA);
         existing.setNcm("12345678");
+        existing.setOrigem("0");
+        existing.setClassTrib("000001");
+        existing.setCstIbsCbs("000");
         existing.setCategoria(ProdutoCategoria.builder().id(UUID.randomUUID()).build());
 
         when(produtoRepository.findByIdAndTenantId(id, TENANT_ID)).thenReturn(Optional.of(existing));
@@ -298,13 +387,16 @@ class ProdutoServiceTest {
         existing.setId(id);
         existing.setTipo(TipoProduto.MERCADORIA);
         existing.setNcm("12345678");
+        existing.setOrigem("0");
+        existing.setClassTrib("000001");
+        existing.setCstIbsCbs("000");
 
         ProdutoPrecoDTO precoSemAuditoria = new ProdutoPrecoDTO(
                 null, TENANT_ID, UUID.randomUUID(), BigDecimal.TEN, LocalDate.now(), null,
                 null, null, null, null);
         ProdutoDTO dtoComPreco = new ProdutoDTO(null, TENANT_ID, null, "SKU1", null, "Produto 1", null,
                 TipoProduto.MERCADORIA, FinalidadeProduto.REVENDA, "UN",
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, true,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true,
                 null, null, null, null, List.of(precoSemAuditoria), null, null);
 
         when(produtoRepository.findByIdAndTenantId(id, TENANT_ID)).thenReturn(Optional.of(existing));

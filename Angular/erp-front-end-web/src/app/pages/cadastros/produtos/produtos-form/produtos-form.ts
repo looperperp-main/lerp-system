@@ -69,6 +69,19 @@ export class ProdutosForm implements OnInit, OnChanges {
     { label: 'Serviço', value: 'SERVICO' },
   ];
 
+  // Campo "orig" da NF-e (0 a 8): quem cadastra declara, não há padrão.
+  origemOptions = [
+    { label: '0 - Nacional', value: '0' },
+    { label: '1 - Estrangeira (importação direta)', value: '1' },
+    { label: '2 - Estrangeira (adquirida no mercado interno)', value: '2' },
+    { label: '3 - Nacional (importação entre 40% e 70%)', value: '3' },
+    { label: '4 - Nacional (processos produtivos básicos)', value: '4' },
+    { label: '5 - Nacional (importação até 40%)', value: '5' },
+    { label: '6 - Estrangeira (importação direta, sem similar nacional)', value: '6' },
+    { label: '7 - Estrangeira (mercado interno, sem similar nacional)', value: '7' },
+    { label: '8 - Nacional (importação superior a 70%)', value: '8' },
+  ];
+
   categoriasOptions = signal<any[]>([]);
   fornecedoresOptions = signal<any[]>([]);
   tabelasPrecoOptions = signal<any[]>([]);
@@ -84,7 +97,15 @@ export class ProdutosForm implements OnInit, OnChanges {
       nome: [this.ProdutoData?.nome || '', [Validators.required, Validators.maxLength(200)]],
       tipo: [this.ProdutoData?.tipo || 'MERCADORIA', Validators.required],
       codigoServico: [this.ProdutoData?.codigoServico || ''],
-      classTrib: [this.ProdutoData?.classTrib || '', Validators.maxLength(10)],
+      classTrib: [
+        this.ProdutoData?.classTrib || '',
+        [Validators.required, Validators.maxLength(10)],
+      ],
+      cstIbsCbs: [
+        this.ProdutoData?.cstIbsCbs || '',
+        [Validators.required, Validators.pattern(/^\d{3}$/)],
+      ],
+      csosn: [this.ProdutoData?.csosn || '', Validators.pattern(/^(\d{3})?$/)],
       codigoTributacaoNacional: [
         this.ProdutoData?.codigoTributacaoNacional || '',
         Validators.pattern(/^(\d{6})?$/),
@@ -98,13 +119,30 @@ export class ProdutosForm implements OnInit, OnChanges {
       ncm: [this.ProdutoData?.ncm || ''],
       ean: [this.ProdutoData?.ean || ''],
       cest: [this.ProdutoData?.cest || ''],
-      origem: [this.ProdutoData?.origem || ''],
+      origem: [this.ProdutoData?.origem || null],
 
       // Coleções Aninhadas
       precos: this.fb.array([]),
       fornecedores: this.fb.array([]),
       estoqueConfigs: this.fb.array([]),
     });
+
+    // Origem só vale para mercadoria (a NF-e de serviço não tem "orig"); o resto é obrigatório nos dois tipos.
+    this.ajustarObrigatoriedadePorTipo(this.form.get('tipo')?.value);
+    this.form
+      .get('tipo')
+      ?.valueChanges.subscribe((tipo) => this.ajustarObrigatoriedadePorTipo(tipo));
+  }
+
+  private ajustarObrigatoriedadePorTipo(tipo: string): void {
+    const origem = this.form.get('origem');
+    if (tipo === 'MERCADORIA') {
+      origem?.setValidators([Validators.required]);
+    } else {
+      origem?.clearValidators();
+      origem?.setValue(null, { emitEvent: false });
+    }
+    origem?.updateValueAndValidity({ emitEvent: false });
   }
 
   ngOnInit(): void {
@@ -140,6 +178,8 @@ export class ProdutosForm implements OnInit, OnChanges {
         tipo: this.ProdutoData.tipo || 'MERCADORIA',
         codigoServico: this.ProdutoData.codigoServico,
         classTrib: this.ProdutoData.classTrib,
+        cstIbsCbs: this.ProdutoData.cstIbsCbs,
+        csosn: this.ProdutoData.csosn,
         codigoTributacaoNacional: this.ProdutoData.codigoTributacaoNacional,
         categoriaId: this.ProdutoData.categoriaId,
         unidade: this.ProdutoData.unidade,

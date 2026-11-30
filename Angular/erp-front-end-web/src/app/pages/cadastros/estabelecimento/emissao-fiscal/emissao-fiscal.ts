@@ -15,7 +15,6 @@ import { PrimaryButtonComponent } from '../../../../components/primary-button/pr
 import { EmissaoFiscalService } from './emissao-fiscal.service';
 import {
   CertificadoDigital,
-  ConfiguracaoNfse,
   CredenciamentoSefaz,
   ModeloDocumentoFiscal,
   StatusCredenciamento,
@@ -57,12 +56,7 @@ export class EmissaoFiscalConfig implements OnInit {
   uploadingCertificado = false;
   arquivoCertificado: File | null = null;
 
-  loadingNfse = signal<boolean>(true);
-  configuracaoNfse = signal<ConfiguracaoNfse | null>(null);
-  salvandoNfse = false;
-
   certificadoForm!: FormGroup;
-  nfseForm!: FormGroup;
   credenciamentoForm!: FormGroup;
   displayCredenciamentoForm = false;
 
@@ -83,68 +77,13 @@ export class EmissaoFiscalConfig implements OnInit {
       cnpjEstabelecimento: ['', [Validators.required]],
       senha: ['', [Validators.required]],
     });
-    this.nfseForm = this.fb.group({
-      municipioIbge: ['', [Validators.required, Validators.pattern(/^\d{7}$/)]],
-      inscricaoMunicipal: ['', [Validators.maxLength(15)]],
-    });
     this.credenciamentoForm = this.fb.group({
       uf: ['', [Validators.required, Validators.maxLength(2)]],
       modelo: ['NFE', [Validators.required]],
       status: ['PENDENTE', [Validators.required]],
     });
     this.carregarCertificado();
-    this.carregarConfiguracaoNfse();
     this.carregarCredenciamentos();
-  }
-
-  carregarConfiguracaoNfse(): void {
-    this.service.buscarConfiguracaoNfse(this.estabelecimentoId).subscribe({
-      next: (config) => {
-        this.configuracaoNfse.set(config);
-        this.nfseForm.patchValue({
-          municipioIbge: config.municipioIbge,
-          inscricaoMunicipal: config.inscricaoMunicipal ?? '',
-        });
-        this.loadingNfse.set(false);
-      },
-      error: (err: HttpErrorResponse) => {
-        // 404 = ainda não configurado: estado vazio, não é erro
-        if (err.status !== 404) {
-          this.handleError(err, 'Erro ao carregar a configuração de NFS-e.');
-        }
-        this.loadingNfse.set(false);
-      },
-    });
-  }
-
-  salvarConfiguracaoNfse(): void {
-    if (this.nfseForm.invalid) {
-      this.nfseForm.markAllAsTouched();
-      return;
-    }
-    const { municipioIbge, inscricaoMunicipal } = this.nfseForm.value;
-    const im = (inscricaoMunicipal ?? '').trim();
-    this.salvandoNfse = true;
-    this.service
-      .salvarConfiguracaoNfse(this.estabelecimentoId, {
-        municipioIbge,
-        inscricaoMunicipal: im === '' ? null : im,
-      })
-      .subscribe({
-        next: (config) => {
-          this.salvandoNfse = false;
-          this.configuracaoNfse.set(config);
-          this.messageService.add({
-            severity: 'success',
-            summary: 'Sucesso',
-            detail: 'Configuração de NFS-e salva.',
-          });
-        },
-        error: (err: HttpErrorResponse) => {
-          this.salvandoNfse = false;
-          this.handleError(err, 'Erro ao salvar a configuração de NFS-e.');
-        },
-      });
   }
 
   carregarCertificado(): void {

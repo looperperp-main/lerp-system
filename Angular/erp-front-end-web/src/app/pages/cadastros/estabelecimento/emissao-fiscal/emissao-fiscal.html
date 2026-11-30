@@ -4,7 +4,7 @@
     <div>
       <app-breadcrumb></app-breadcrumb>
       <h1>Emissão Fiscal</h1>
-      <p class="sub">Certificado digital, configuração de NFS-e e credenciamento na SEFAZ deste estabelecimento.</p>
+      <p class="sub">Certificado digital e credenciamento na SEFAZ deste estabelecimento.</p>
     </div>
   </div>
 
@@ -67,49 +67,6 @@
           type="submit"
           [loading]="uploadingCertificado"
           [disabled]="certificadoForm.invalid">
-        </p-button>
-      </div>
-    </form>
-  </div>
-
-  <div class="jb-panel">
-    <div class="jb-panel-head">
-      <h3><i class="pi pi-building"></i> Configuração NFS-e</h3>
-    </div>
-
-    <div class="cert-atual">
-      @if (configuracaoNfse(); as cfg) {
-        <span class="jb-status active">Configurada</span>
-        <span>Município IBGE <strong class="jb-strong">{{ cfg.municipioIbge }}</strong></span>
-        <span>Provedor <strong class="jb-strong">{{ cfg.provedor ?? 'ADN' }}</strong></span>
-      } @else if (!loadingNfse()) {
-        <span class="jb-status inactive">NFS-e ainda não configurada</span>
-      }
-    </div>
-
-    <form [formGroup]="nfseForm" (ngSubmit)="salvarConfiguracaoNfse()" class="flex flex-col gap-4 mt-2">
-      <div class="flex flex-col gap-2">
-        <label for="municipioIbge" class="jb-label">Município de emissão (código IBGE) <span class="text-red-500">*</span></label>
-        <input id="municipioIbge" type="text" pInputText formControlName="municipioIbge" class="w-full"
-               maxlength="7" placeholder="3104205">
-        <small *ngIf="nfseForm.get('municipioIbge')?.touched && nfseForm.get('municipioIbge')?.invalid" class="text-red-500">
-          Informe o código IBGE do município, com 7 dígitos.
-        </small>
-      </div>
-
-      <div class="flex flex-col gap-2">
-        <label for="inscricaoMunicipal" class="jb-label">Inscrição municipal</label>
-        <input id="inscricaoMunicipal" type="text" pInputText formControlName="inscricaoMunicipal" class="w-full"
-               maxlength="15" placeholder="Opcional">
-      </div>
-
-      <div class="flex justify-end gap-2 mt-2 pt-4 border-t border-gray-200">
-        <p-button
-          label="Salvar configuração"
-          icon="pi pi-check"
-          type="submit"
-          [loading]="salvandoNfse"
-          [disabled]="nfseForm.invalid">
         </p-button>
       </div>
     </form>

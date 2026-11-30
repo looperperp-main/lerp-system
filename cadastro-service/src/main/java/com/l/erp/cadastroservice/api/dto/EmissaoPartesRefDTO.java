@@ -19,7 +19,7 @@ public final class EmissaoPartesRefDTO {
 
     /** {@code emitenteId} = id do estabelecimento próprio; é o identificador neutro que a emissão usa pra achar o certificado. */
     public record Emitente(UUID emitenteId, String cnpj, String razaoSocial, String nomeFantasia,
-                           String inscricaoEstadual, String crt, Endereco endereco) {
+                           String inscricaoEstadual, String inscricaoMunicipal, String crt, Endereco endereco) {
     }
 
     public record Destinatario(String documento, String nome, String indicadorIe, String inscricaoEstadual,

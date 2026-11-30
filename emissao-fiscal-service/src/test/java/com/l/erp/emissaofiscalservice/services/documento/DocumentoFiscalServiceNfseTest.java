@@ -5,7 +5,6 @@ import com.l.erp.common.util.Constants;
 import com.l.erp.emissaofiscalservice.api.dto.EnderecoDTO;
 import com.l.erp.emissaofiscalservice.api.dto.NfseRequestDTO;
 import com.l.erp.emissaofiscalservice.domain.CodigoProvedorNfse;
-import com.l.erp.emissaofiscalservice.domain.ConfiguracaoNfse;
 import com.l.erp.emissaofiscalservice.domain.DocumentoFiscal;
 import com.l.erp.emissaofiscalservice.domain.IdempotencyKey;
 import com.l.erp.emissaofiscalservice.domain.StatusDocumentoFiscal;
@@ -40,7 +39,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -86,7 +84,7 @@ class DocumentoFiscalServiceNfseTest {
     }
 
     @Test
-    void criaRascunhoNfseComProvedorDaConfiguracaoNumeroEEventoDeOutbox() {
+    void criaRascunhoNfseComProvedorPadraoNumeroEEventoDeOutbox() {
         prepararCriacao();
 
         DocumentoFiscal documento = service.criarNfse(pedido("100.00"), CHAVE_IDEM);
@@ -147,9 +145,7 @@ class DocumentoFiscalServiceNfseTest {
 
     private void prepararCriacao() {
         when(idempotencias.findByTenantIdAndIdempotencyKey(TENANT, CHAVE_IDEM)).thenReturn(Optional.empty());
-        ConfiguracaoNfse configuracao = mock(ConfiguracaoNfse.class);
-        when(configuracao.getProvedor()).thenReturn(CodigoProvedorNfse.ADN);
-        when(resolver.configuracaoDe(TENANT, EMITENTE)).thenReturn(configuracao);
+        when(resolver.padrao()).thenReturn(CodigoProvedorNfse.ADN);
         when(numeracao.proximoNumero(TENANT, EMITENTE, "NFSE", "1")).thenReturn(7L);
         when(documentos.save(any(DocumentoFiscal.class))).thenAnswer(chamada -> chamada.getArgument(0));
     }

@@ -1,5 +1,6 @@
 package com.l.erp.operacoesservice.services.vendas;
 
+import com.l.erp.common.exception.custom.BusinessException;
 import com.l.erp.common.util.Constants;
 import com.l.erp.operacoesservice.domain.vendas.Pedido;
 import com.l.erp.operacoesservice.domain.vendas.PedidoItem;
@@ -13,6 +14,7 @@ import com.l.erp.operacoesservice.repository.vendas.PedidoRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -179,7 +181,7 @@ public class EmissaoFaturamentoService {
 
         return new EmissaoFiscalClient.NfseRequest(
                 emitente.emitenteId(), ambiente, serie, LocalDate.now(FUSO_BRASIL),
-                new EmissaoFiscalClient.NfsePrestador(emitente.cnpj(), null, emitente.razaoSocial(),
+                new EmissaoFiscalClient.NfsePrestador(emitente.cnpj(), blankParaNull(emitente.inscricaoMunicipal()), emitente.razaoSocial(),
                         endereco(emitente.endereco()), null,
                         meEpp ? Constants.EMISSAO_NFSE_OPCAO_SIMPLES_ME_EPP : Constants.EMISSAO_NFSE_OPCAO_SIMPLES_NAO_OPTANTE,
                         meEpp ? Constants.EMISSAO_NFSE_REGIME_APURACAO_SIMPLES_FEDERAIS_E_MUNICIPAL_PELO_SN : null,
@@ -194,6 +196,10 @@ public class EmissaoFaturamentoService {
                         emitente.endereco().codigoMunicipio()),
                 new EmissaoFiscalClient.NfseValores(valorServico, Constants.EMISSAO_NFSE_ISSQN_TRIBUTAVEL, aliquota,
                         valorIssRetido.signum() > 0 ? Constants.EMISSAO_NFSE_ISS_RETIDO_TOMADOR : Constants.EMISSAO_NFSE_ISS_NAO_RETIDO));
+    }
+
+    private static String blankParaNull(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.strip();
     }
 
     private static BigDecimal ou0(BigDecimal valor) {
@@ -212,8 +218,9 @@ public class EmissaoFaturamentoService {
         Map<UUID, PedidoItemFiscalSnapshot> snapshots = snapshotRepository.findAllByPedidoItemInAndVersao(itens, 1)
                 .stream().collect(Collectors.toMap(s -> s.getPedidoItem().getId(), Function.identity()));
 
+        boolean simples = Constants.EMISSAO_CRT_SIMPLES_NACIONAL.equals(emitente.crt());
         List<EmissaoFiscalClient.Item> itensNota = itens.stream()
-                .map(i -> montarItem(i, snapshots.get(i.getId()), tenantId, userId))
+                .map(i -> montarItem(i, snapshots.get(i.getId()), tenantId, userId, simples))
                 .toList();
         BigDecimal total = itensNota.stream().map(EmissaoFiscalClient.Item::valorTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -227,28 +234,39 @@ public class EmissaoFaturamentoService {
                 Constants.EMISSAO_IND_PRESENCA_OUTROS,
                 new EmissaoFiscalClient.Emitente(emitente.cnpj(), emitente.razaoSocial(), emitente.nomeFantasia(),
                         emitente.inscricaoEstadual(), emitente.crt(), endereco(emitente.endereco())),
-                new EmissaoFiscalClient.Destinatario(destinatario.documento(), destinatario.nome(),
-                        destinatario.indicadorIe(), destinatario.inscricaoEstadual(), null,
+                // O cadastro aceita máscara (CNPJ 40.152.424/0001-96); o emissor só aceita dígitos.
+                new EmissaoFiscalClient.Destinatario(apenasDigitos(destinatario.documento()), destinatario.nome(),
+                        destinatario.indicadorIe(), apenasDigitos(destinatario.inscricaoEstadual()), null,
                         endereco(destinatario.endereco())),
                 total, itensNota);
     }
 
-    private EmissaoFiscalClient.Item montarItem(PedidoItem item, PedidoItemFiscalSnapshot s, Long tenantId, UUID userId) {
+    private EmissaoFiscalClient.Item montarItem(PedidoItem item, PedidoItemFiscalSnapshot s, Long tenantId, UUID userId,
+                                                boolean simples) {
         if (s == null) {
             throw new IllegalStateException("Item " + item.getId() + " sem snapshot fiscal versão 1.");
         }
         CadastroServiceClient.ProdutoNotaRef produto =
                 cadastroServiceClient.buscarProdutoParaNota(item.getProdutoId(), tenantId, userId);
+        // Origem, cClassTrib e CST vêm do cadastro do produto, sem padrão: se faltar, falha com mensagem clara
+        // em vez de emitir nota com dado inventado.
+        exigir(produto.origem(), produto.nome(), "origem");
+        if (simples) {
+            return montarItemSimples(item, s, produto);
+        }
+        exigir(produto.cstIbsCbs(), produto.nome(), "CST do IBS/CBS");
+        String cClassTrib = s.getCClassTrib() != null && !s.getCClassTrib().isBlank() ? s.getCClassTrib() : produto.classTrib();
+        exigir(cClassTrib, produto.nome(), "classificação tributária (cClassTrib)");
         BigDecimal base = item.getValorTotal();
         String unidade = produto.unidade() != null ? produto.unidade() : "UN";
         return new EmissaoFiscalClient.Item(
                 produto.sku() != null ? produto.sku() : item.getProdutoId().toString(),
-                produto.nome(), produto.ncm(),
-                produto.origem() != null ? produto.origem() : Constants.EMISSAO_ORIGEM_PADRAO,
+                produto.nome(), apenasDigitos(produto.ncm()),
+                produto.origem(),
                 unidade.substring(0, Math.min(unidade.length(), TAMANHO_MAX_UNIDADE)),
                 item.getQuantidade(), item.getPrecoUnitario(), base,
                 new EmissaoFiscalClient.SnapshotFiscal(
-                        s.getCfop(), s.getCstIcms(), s.getCst(), s.getCClassTrib(),
+                        s.getCfop(), s.getCstIcms(), produto.cstIbsCbs(), cClassTrib,
                         s.getBaseCalculo(), s.getPercentualIcmsNominal(), s.getValorIcms(),
                         s.getPercentualReducaoBaseIcms(), s.getModalidadeBaseCalculoIcms(),
                         s.getBaseCalculo(), s.getPercentualIbsUf(), s.getPercentualIbsMunicipal(), s.getPercentualCbs(),
@@ -258,7 +276,51 @@ public class EmissaoFaturamentoService {
                         Constants.EMISSAO_CST_PIS_COFINS_PROVISORIO, base,
                         Constants.EMISSAO_ALIQUOTA_COFINS_PROVISORIA, imposto(base, Constants.EMISSAO_ALIQUOTA_COFINS_PROVISORIA),
                         null, null, s.getPercentualFcp(), s.getValorFcp(),
-                        s.getValorIcmsUfDestino(), s.getValorFcpUfDestino()));
+                        s.getValorIcmsUfDestino(), s.getValorFcpUfDestino(), null));
+    }
+
+    /**
+     * Emitente do Simples Nacional: o ICMS sai por CSOSN (do cadastro do produto, sem padrão), PIS/COFINS vão
+     * zerados com CST 49 (o tributo sai no DAS) e IBS/CBS não vai — os valores do motor ficam de fora porque
+     * o motor ainda calcula como Lucro Presumido (spec/modulos/emissao-fiscal/nfe-simples-nacional.md §5, fatia 3).
+     */
+    private EmissaoFiscalClient.Item montarItemSimples(PedidoItem item, PedidoItemFiscalSnapshot s,
+                                                       CadastroServiceClient.ProdutoNotaRef produto) {
+        exigir(produto.csosn(), produto.nome(), "CSOSN");
+        BigDecimal zero = BigDecimal.ZERO;
+        String unidade = produto.unidade() != null ? produto.unidade() : "UN";
+        return new EmissaoFiscalClient.Item(
+                produto.sku() != null ? produto.sku() : item.getProdutoId().toString(),
+                produto.nome(), apenasDigitos(produto.ncm()),
+                produto.origem(),
+                unidade.substring(0, Math.min(unidade.length(), TAMANHO_MAX_UNIDADE)),
+                item.getQuantidade(), item.getPrecoUnitario(), item.getValorTotal(),
+                new EmissaoFiscalClient.SnapshotFiscal(
+                        s.getCfop(), null, null, null,
+                        null, null, null, null, null,
+                        null, null, null, null, null, null, null, null,
+                        Constants.EMISSAO_CST_PIS_COFINS_SIMPLES, zero, zero, zero,
+                        Constants.EMISSAO_CST_PIS_COFINS_SIMPLES, zero, zero, zero,
+                        null, null, s.getPercentualFcp(), s.getValorFcp(),
+                        s.getValorIcmsUfDestino(), s.getValorFcpUfDestino(), produto.csosn()));
+    }
+
+    private static void exigir(String valor, String produto, String campo) {
+        if (valor == null || valor.isBlank()) {
+            throw new BusinessException(
+                    String.format(Constants.EMISSAO_PRODUTO_DADO_FISCAL_FALTANDO, produto, campo),
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    // O validador do emissor exige NCM só com dígitos; o cadastro aceita máscara (8471.60.52).
+    // Vazio vira null: "" não passa no @Pattern do emissor (IE em branco = não informada).
+    private static String apenasDigitos(String valor) {
+        if (valor == null) {
+            return null;
+        }
+        String digitos = valor.replaceAll("\\D", "");
+        return digitos.isEmpty() ? null : digitos;
     }
 
     private static BigDecimal imposto(BigDecimal base, BigDecimal aliquota) {
@@ -267,7 +329,7 @@ public class EmissaoFaturamentoService {
 
     private static EmissaoFiscalClient.Endereco endereco(CadastroServiceClient.EnderecoEmissaoRef e) {
         return new EmissaoFiscalClient.Endereco(e.logradouro(), e.numero(), e.complemento(), e.bairro(),
-                e.codigoMunicipio(), e.municipio(), e.uf(), e.cep(), null);
+                e.codigoMunicipio(), e.municipio(), e.uf(), apenasDigitos(e.cep()), null);
     }
 
     private static String truncar(String mensagem) {

@@ -3,9 +3,7 @@ package com.l.erp.emissaofiscalservice.services.nfse.adn;
 import com.l.erp.common.exception.custom.BusinessException;
 import com.l.erp.emissaofiscalservice.api.dto.EnderecoDTO;
 import com.l.erp.emissaofiscalservice.api.dto.NfseRequestDTO;
-import com.l.erp.emissaofiscalservice.domain.ConfiguracaoNfse;
 import com.l.erp.emissaofiscalservice.domain.DocumentoFiscal;
-import com.l.erp.emissaofiscalservice.repository.ConfiguracaoNfseRepository;
 import com.l.erp.emissaofiscalservice.services.assinatura.XmlSignatureService;
 import com.l.erp.emissaofiscalservice.services.nfse.ProvedorNfse.ResultadoNfse;
 import com.l.erp.emissaofiscalservice.services.nfse.ProvedorNfse.ResultadoNfse.Situacao;
@@ -24,15 +22,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * Adaptador do ADN com um {@link NfseRestClient} falso: prova o que o serviço faz com cada status do
@@ -74,11 +69,6 @@ class ProvedorNfseAdnTest {
         }
         sessao = new SessaoCertificado(keyStore, SENHA);
 
-        ConfiguracaoNfseRepository configuracoes = mock(ConfiguracaoNfseRepository.class);
-        ConfiguracaoNfse configuracao = new ConfiguracaoNfse();
-        configuracao.setMunicipioIbge(MUNICIPIO);
-        when(configuracoes.findByTenantIdAndEmitenteId(7L, EMITENTE)).thenReturn(Optional.of(configuracao));
-
         NfseRestClient falso = (metodo, uri, corpo, ks, senha) -> {
             chamadas.add(new Chamada(metodo, uri, corpo));
             return switch (proxima) {
@@ -86,7 +76,7 @@ class ProvedorNfseAdnTest {
                 case Timeout t -> throw new WebServiceComunicacaoException("timeout");
             };
         };
-        provedor = new ProvedorNfseAdn(configuracoes, new AdnXmlBuilder(), new XmlSignatureService(), falso,
+        provedor = new ProvedorNfseAdn(new AdnXmlBuilder(), new XmlSignatureService(), falso,
                 json, "https://homologacao.exemplo/sefin", "https://producao.exemplo/sefin");
     }
 

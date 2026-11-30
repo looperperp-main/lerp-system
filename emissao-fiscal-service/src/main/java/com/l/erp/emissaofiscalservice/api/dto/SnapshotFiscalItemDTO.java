@@ -14,9 +14,11 @@ import java.math.BigDecimal;
  */
 public record SnapshotFiscalItemDTO(
         @NotBlank @Pattern(regexp = "\\d{4}", message = "CFOP deve ter 4 dígitos") String cfop,
-        @NotBlank String cstIcms,
-        @NotBlank String cstIbsCbs,
-        @NotBlank String cClassTrib,
+        // Regime normal (CRT 3) exige cstIcms/cstIbsCbs/cClassTrib; Simples (CRT 1) exige csosn. Quem exige o quê
+        // depende do CRT do emitente, então a validação mora em DocumentoFiscalGuardaService.
+        String cstIcms,
+        String cstIbsCbs,
+        String cClassTrib,
         BigDecimal baseCalculoIcms,
         BigDecimal percentualIcms,
         BigDecimal valorIcms,
@@ -43,6 +45,7 @@ public record SnapshotFiscalItemDTO(
         BigDecimal percentualFcp,
         BigDecimal valorFcp,
         BigDecimal valorIcmsUfDestino,
-        BigDecimal valorFcpUfDestino
+        BigDecimal valorFcpUfDestino,
+        String csosn
 ) {
 }

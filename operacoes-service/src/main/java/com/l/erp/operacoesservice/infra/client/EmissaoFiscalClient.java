@@ -52,8 +52,9 @@ public class EmissaoFiscalClient {
     }
 
     /**
-     * {@code POST /emissao/documentos/nfse}: mesmo contrato assíncrono (202 + id). O município do prestador
-     * não vai no corpo — o emissao-fiscal-service o lê da configuração de NFS-e do emitente.
+     * {@code POST /emissao/documentos/nfse}: mesmo contrato assíncrono (202 + id). O município do emissor vai
+     * em {@code prestador.endereco.codigoMunicipio} e a inscrição municipal em {@code prestador.inscricaoMunicipal},
+     * ambos do estabelecimento próprio — o emissao-fiscal-service não cadastra nem consulta nada disso.
      *
      * @return id do documento criado na emissão.
      */
@@ -121,7 +122,8 @@ public class EmissaoFiscalClient {
                                  String cstCofins, BigDecimal baseCalculoCofins, BigDecimal percentualCofins,
                                  BigDecimal valorCofins,
                                  BigDecimal valorIcmsSt, BigDecimal valorIpi, BigDecimal percentualFcp,
-                                 BigDecimal valorFcp, BigDecimal valorIcmsUfDestino, BigDecimal valorFcpUfDestino) {
+                                 BigDecimal valorFcp, BigDecimal valorIcmsUfDestino, BigDecimal valorFcpUfDestino,
+                                 String csosn) {
     }
 
     public record Item(String codigo, String descricao, String ncm, String origem, String unidadeComercial,

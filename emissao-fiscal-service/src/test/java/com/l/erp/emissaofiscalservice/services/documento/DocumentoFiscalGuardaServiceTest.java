@@ -71,9 +71,41 @@ class DocumentoFiscalGuardaServiceTest {
     }
 
     @Test
-    void rejeitaEmitenteForaDoRegimeNormal() {
-        assertStatus(HttpStatus.UNPROCESSABLE_ENTITY, montar("NFE", "HOMOLOGACAO", emitente("1", "123456789"),
-                destinatario("1", "RJ"), 0, CEM, fiscalValido()));
+    void rejeitaEmitenteMeiOuSublimite() {
+        for (String crt : List.of("2", "4")) {
+            assertStatus(HttpStatus.UNPROCESSABLE_ENTITY, montar("NFE", "HOMOLOGACAO", emitente(crt, "123456789"),
+                    destinatario("1", "RJ"), 0, CEM, fiscalValido()));
+        }
+    }
+
+    @Test
+    void emitenteSimplesComCsosnSuportadoPassaSemCstNemIbsCbs() {
+        for (String csosn : List.of("102", "103", "300", "400", "500")) {
+            assertDoesNotThrow(() -> guarda.validar(TENANT_ID, simples(fiscalSimples(csosn, null))), csosn);
+        }
+    }
+
+    @Test
+    void emitenteSimplesSemCsosnOuComCsosnNaoSuportadoERejeitado() {
+        for (String csosn : new String[]{null, "101", "201", "900"}) {
+            assertStatus(HttpStatus.UNPROCESSABLE_ENTITY, simples(fiscalSimples(csosn, null)));
+        }
+    }
+
+    @Test
+    void emitenteSimplesComIpiInformadoContinuaBloqueado() {
+        assertStatus(HttpStatus.UNPROCESSABLE_ENTITY, simples(fiscalSimples("102", new BigDecimal("5"))));
+    }
+
+    @Test
+    void regimeNormalSemCstIbsCbsERejeitado() {
+        SnapshotFiscalItemDTO v = fiscalValido();
+        assertStatus(HttpStatus.BAD_REQUEST, comFiscal(new SnapshotFiscalItemDTO(v.cfop(), v.cstIcms(), null,
+                v.cClassTrib(), v.baseCalculoIcms(), v.percentualIcms(), v.valorIcms(), v.percentualReducaoBaseIcms(),
+                v.modalidadeBaseCalculoIcms(), v.baseCalculoIbsCbs(), v.percentualIbsUf(), v.percentualIbsMunicipal(),
+                v.percentualCbs(), v.percentualReducaoAplicado(), v.valorIbsEstadual(), v.valorIbsMunicipal(),
+                v.valorCbs(), v.cstPis(), v.baseCalculoPis(), v.percentualPis(), v.valorPis(), v.cstCofins(),
+                v.baseCalculoCofins(), v.percentualCofins(), v.valorCofins(), null, null, null, null, null, null, null)));
     }
 
     @Test
@@ -237,7 +269,7 @@ class DocumentoFiscalGuardaServiceTest {
                 comPisCofins ? new BigDecimal("1.65") : null,
                 cstPisCofins, comPisCofins ? CEM : null, comPisCofins ? new BigDecimal("7.60") : null,
                 comPisCofins ? new BigDecimal("7.60") : null,
-                null, ipi, null, fcp, difal, null);
+                null, ipi, null, fcp, difal, null, null);
     }
 
     /** Variante do item válido com campos trocados — para os casos de campo faltando/não suportado. */
@@ -250,7 +282,22 @@ class DocumentoFiscalGuardaServiceTest {
                 new BigDecimal("0.10"), new BigDecimal("0.05"), new BigDecimal("0.90"),
                 "01", basePis, new BigDecimal("1.65"), new BigDecimal("1.65"),
                 "01", CEM, new BigDecimal("7.60"), new BigDecimal("7.60"),
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
+    }
+
+    /** Item de Simples Nacional: CSOSN, PIS/COFINS CST 49 zerado, sem CST de ICMS nem IBS/CBS. */
+    private static SnapshotFiscalItemDTO fiscalSimples(String csosn, BigDecimal ipi) {
+        BigDecimal zero = BigDecimal.ZERO;
+        return new SnapshotFiscalItemDTO("5102", null, null, null,
+                null, null, null, null, null,
+                null, null, null, null, null, null, null, null,
+                "49", zero, zero, zero,
+                "49", zero, zero, zero,
+                null, ipi, null, null, null, null, csosn);
+    }
+
+    private static DocumentoFiscalRequestDTO simples(SnapshotFiscalItemDTO fiscal) {
+        return montar("NFE", "HOMOLOGACAO", emitente("1", "123456789"), destinatario("1", "RJ"), 0, CEM, fiscal);
     }
 
     private static DocumentoFiscalRequestDTO valido() {

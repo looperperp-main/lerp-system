@@ -60,7 +60,8 @@ public class FiscalServiceClient {
                 servico ? null : Constants.NATUREZA_OPERACAO_VENDA,
                 servico ? null : produto.ncm(),
                 servico ? produto.codigoServico() : null,
-                servico ? produto.classTrib() : null,
+                // Mercadoria também declara o cClassTrib: o motor o usa sobre o NCM e o devolve no snapshot.
+                produto.classTrib(),
                 // ponytail: local da prestação = endereço do cliente (não há campo dedicado de
                 // "local da prestação" no pedido); sobe pra dado real se serviço prestado alhures.
                 servico ? null : ibge,

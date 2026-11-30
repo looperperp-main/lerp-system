@@ -7,7 +7,6 @@ import com.l.erp.emissaofiscalservice.api.dto.NfseRequestDTO;
 import com.l.erp.emissaofiscalservice.domain.AmbienteEmissao;
 import com.l.erp.emissaofiscalservice.domain.CodigoProvedorNfse;
 import com.l.erp.emissaofiscalservice.domain.DocumentoFiscal;
-import com.l.erp.emissaofiscalservice.repository.ConfiguracaoNfseRepository;
 import com.l.erp.emissaofiscalservice.services.assinatura.XmlSignatureService;
 import com.l.erp.emissaofiscalservice.services.nfse.ProvedorNfse;
 import com.l.erp.emissaofiscalservice.services.nfse.ProvedorNfse.ResultadoNfse.Situacao;
@@ -34,10 +33,9 @@ import java.util.Map;
 @Service
 public class ProvedorNfseAdn implements ProvedorNfse {
 
-    // ponytail: fuso fixo de São Paulo (Arcos/MG); o do município do prestador entra com o cadastro de estabelecimento
+    // ponytail: fuso fixo de São Paulo (Arcos/MG); o do município do prestador entra quando houver emitente fora desse fuso
     private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
 
-    private final ConfiguracaoNfseRepository configuracaoRepository;
     private final AdnXmlBuilder xmlBuilder;
     private final XmlSignatureService assinatura;
     private final NfseRestClient restClient;
@@ -45,11 +43,10 @@ public class ProvedorNfseAdn implements ProvedorNfse {
     private final String urlHomologacao;
     private final String urlProducao;
 
-    public ProvedorNfseAdn(ConfiguracaoNfseRepository configuracaoRepository, AdnXmlBuilder xmlBuilder,
+    public ProvedorNfseAdn(AdnXmlBuilder xmlBuilder,
                            XmlSignatureService assinatura, NfseRestClient restClient, ObjectMapper objectMapper,
                            @Value("${emissao.nfse.adn.sefin-url-homologacao}") String urlHomologacao,
                            @Value("${emissao.nfse.adn.sefin-url-producao}") String urlProducao) {
-        this.configuracaoRepository = configuracaoRepository;
         this.xmlBuilder = xmlBuilder;
         this.assinatura = assinatura;
         this.restClient = restClient;
@@ -156,11 +153,13 @@ public class ProvedorNfseAdn implements ProvedorNfse {
         return producao ? urlProducao : urlHomologacao;
     }
 
+    /** Município do emissor (cLocEmi) = o do endereço do prestador no pedido; quem chama manda, nada é cadastrado aqui. */
     private String municipioEmissor(DocumentoFiscal documento) {
-        return configuracaoRepository.findByTenantIdAndEmitenteId(documento.getTenantId(), documento.getEmitenteId())
-                .orElseThrow(() -> new BusinessException(
-                        Constants.EMISSAO_ERRO_NFSE_SEM_CONFIGURACAO, HttpStatus.UNPROCESSABLE_ENTITY))
-                .getMunicipioIbge();
+        String municipio = lerPedido(documento).prestador().endereco().codigoMunicipio();
+        if (municipio == null || municipio.isBlank()) {
+            throw new BusinessException(Constants.EMISSAO_ERRO_NFSE_SEM_MUNICIPIO, HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        return municipio;
     }
 
     private NfseRequestDTO lerPedido(DocumentoFiscal documento) {

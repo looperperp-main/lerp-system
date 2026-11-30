@@ -65,6 +65,22 @@ class NfeXmlBuilderTest {
     }
 
     @Test
+    void emitenteSimplesNacionalValidaNoXsdSemIbsCbsEComIcmsSnPorCsosn() throws Exception {
+        for (String csosn : List.of("102", "103", "300", "400", "500")) {
+            DocumentoFiscalRequestDTO r = requestSimples(csosn);
+            String xml = builder.montar(r, 123L, chave(), emissao());
+            Document assinado = montarEAssinar(r);
+
+            assertDoesNotThrow(() -> validarContraXsd(assinado), "CSOSN " + csosn + " deveria validar no XSD");
+            assertTrue(xml.contains("<CRT>1</CRT>"));
+            assertTrue(xml.contains("<CSOSN>" + csosn + "</CSOSN>"));
+            assertTrue(xml.contains("500".equals(csosn) ? "<ICMSSN500>" : "<ICMSSN102>"));
+            assertTrue(xml.contains("<PISOutr><CST>49</CST>"));
+            assertFalse(xml.contains("IBSCBS"), "emitente do Simples não leva IBS/CBS (item nem totais)");
+        }
+    }
+
+    @Test
     void cnpjDoDestinatarioAlfanumericoValidaNoXsd() throws Exception {
         DocumentoFiscalRequestDTO base = request("HOMOLOGACAO", "00");
         DestinatarioDTO alfa = new DestinatarioDTO("12ABC34501DE35", "Cliente Alfa", "1", "123456789", null,
@@ -109,6 +125,37 @@ class NfeXmlBuilderTest {
                 new DestinatarioDTO("12345678909", "Cliente SP", "1", "123456789", null, sp));
 
         assertTrue(builder.montar(r, 1L, chave(), emissao()).contains("<idDest>2</idDest>"));
+    }
+
+    @Test
+    void indicadorDeIntermediadorSaiSoQuandoAPresencaExige() throws Exception {
+        DocumentoFiscalRequestDTO base = request("HOMOLOGACAO", "00");
+
+        for (int presenca : List.of(2, 3, 4, 9)) {
+            String xml = builder.montar(comPresenca(base, presenca), 1L, chave(), emissao());
+            assertTrue(xml.contains("<indPres>" + presenca + "</indPres><indIntermed>0</indIntermed>"),
+                    "indPres " + presenca + " exige indIntermed logo após (rejeição 434)");
+        }
+        for (int presenca : List.of(0, 1, 5)) {
+            assertFalse(builder.montar(comPresenca(base, presenca), 1L, chave(), emissao()).contains("indIntermed"));
+        }
+        assertDoesNotThrow(() -> validarContraXsd(montarEAssinar(comPresenca(base, 9))));
+    }
+
+    @Test
+    void textosOpcionaisVaziosNaoViramElementoVazioNoXml() throws Exception {
+        DocumentoFiscalRequestDTO base = request("HOMOLOGACAO", "00");
+        EnderecoDTO semComplemento = new EnderecoDTO("Rua E", "19", "", "Vila Calcita", "3304557", "Rio de Janeiro",
+                "RJ", "20040020", "");
+        DocumentoFiscalRequestDTO r = comDestinatario(base,
+                new DestinatarioDTO("12345678909", "Cliente", "9", "", "", semComplemento));
+
+        Document assinado = montarEAssinar(r);
+
+        assertDoesNotThrow(() -> validarContraXsd(assinado));
+        String xml = serializar(assinado);
+        assertFalse(xml.contains("<xCpl/>") || xml.contains("<xFant/>") || xml.contains("<IE/>")
+                || xml.contains("<email/>") || xml.contains("<fone/>"), "elemento opcional vazio reprova o schema (225)");
     }
 
     @Test
@@ -180,7 +227,7 @@ class NfeXmlBuilderTest {
                 new BigDecimal("0.10"), new BigDecimal("0.05"), new BigDecimal("0.90"),
                 "01", CEM, new BigDecimal("1.65"), new BigDecimal("1.65"),
                 "01", CEM, new BigDecimal("7.60"), new BigDecimal("7.60"),
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
         ItemDocumentoDTO item = new ItemDocumentoDTO("P1", "Produto teste", "12345678", "0", "UN",
                 new BigDecimal("1.0000"), CEM, CEM, fiscal);
         return new DocumentoFiscalRequestDTO(UUID.randomUUID(), "NFE", "55", "1", ambiente, "Venda de mercadoria",
@@ -188,6 +235,30 @@ class NfeXmlBuilderTest {
                 new EmitenteDTO(CNPJ, "Empresa Teste Ltda", null, "123456789", "3", enderecoRj()),
                 new DestinatarioDTO("12345678909", "Cliente Teste", "1", "123456789", "cliente@teste.com", enderecoRj()),
                 CEM, List.of(item));
+    }
+
+    /** Emitente do Simples Nacional: CSOSN no lugar do CST, PIS/COFINS CST 49 zerado, sem IBS/CBS. */
+    private static DocumentoFiscalRequestDTO requestSimples(String csosn) {
+        BigDecimal zero = BigDecimal.ZERO;
+        SnapshotFiscalItemDTO fiscal = new SnapshotFiscalItemDTO("5102", null, null, null,
+                null, null, null, null, null,
+                null, null, null, null, null, null, null, null,
+                "49", zero, zero, zero,
+                "49", zero, zero, zero,
+                null, null, null, null, null, null, csosn);
+        ItemDocumentoDTO item = new ItemDocumentoDTO("P1", "Produto teste", "12345678", "0", "UN",
+                new BigDecimal("1.0000"), CEM, CEM, fiscal);
+        return new DocumentoFiscalRequestDTO(UUID.randomUUID(), "NFE", "55", "1", "HOMOLOGACAO", "Venda de mercadoria",
+                1, 0, 1,
+                new EmitenteDTO(CNPJ, "Empresa Teste Ltda", null, "123456789", "1", enderecoRj()),
+                new DestinatarioDTO("12345678909", "Cliente Teste", "1", "123456789", "cliente@teste.com", enderecoRj()),
+                CEM, List.of(item));
+    }
+
+    private static DocumentoFiscalRequestDTO comPresenca(DocumentoFiscalRequestDTO r, int presenca) {
+        return new DocumentoFiscalRequestDTO(r.emitenteId(), r.documento(), r.modelo(), r.serie(), r.ambiente(),
+                r.naturezaOperacao(), r.tipoOperacao(), r.indicadorFinal(), presenca,
+                r.emitente(), r.destinatario(), r.valorTotal(), r.itens());
     }
 
     private static DocumentoFiscalRequestDTO comDestinatario(DocumentoFiscalRequestDTO r, DestinatarioDTO d) {

@@ -55,6 +55,7 @@ public class EmissaoPartesInternoController {
                 pessoa.getNomeRazao(),
                 pessoa.getApelidoFantasia(),
                 estabelecimento.getIe(),
+                estabelecimento.getIm(),
                 estabelecimento.getCrt() != null ? String.valueOf(estabelecimento.getCrt().getCodigo()) : null,
                 endereco(pessoa.getId(), tenantId));
     }

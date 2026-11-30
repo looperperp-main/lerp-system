@@ -1,5 +1,6 @@
 package com.l.erp.operacoesservice.services.vendas;
 
+import com.l.erp.common.exception.custom.BusinessException;
 import com.l.erp.common.util.Constants;
 import com.l.erp.operacoesservice.domain.vendas.Pedido;
 import com.l.erp.operacoesservice.domain.vendas.PedidoItem;
@@ -178,6 +179,8 @@ class EmissaoFaturamentoServiceTest {
         assertThat(req.servico().codigoTributacaoNacional()).isEqualTo("010101");
         assertThat(req.servico().descricao()).isEqualTo("Consultoria; Suporte");
         assertThat(req.servico().municipioPrestacao()).isEqualTo("3104007");
+        assertThat(req.prestador().endereco().codigoMunicipio()).isEqualTo("3104007");
+        assertThat(req.prestador().inscricaoMunicipal()).isEqualTo("12345");
         assertThat(req.tomador().documento()).isEqualTo("11222333000181");
         assertThat(req.ambiente()).isEqualTo("HOMOLOGACAO");
         assertThat(req.serie()).isEqualTo("1");
@@ -250,7 +253,7 @@ class EmissaoFaturamentoServiceTest {
         var endereco = new CadastroServiceClient.EnderecoEmissaoRef("Rua das Flores", "100", null, "Centro",
                 "3104007", "Arcos", "MG", "35588000");
         when(cadastroServiceClient.buscarEmitenteEmissao(any(), any())).thenReturn(new CadastroServiceClient.EmitenteEmissaoRef(
-                UUID.randomUUID(), "40152424000196", "ARCOS TECNOLOGIA LTDA", null, null, crt, endereco));
+                UUID.randomUUID(), "40152424000196", "ARCOS TECNOLOGIA LTDA", null, null, " 12345 ", crt, endereco));
         lenient().when(cadastroServiceClient.buscarClientePessoaId(any(), any(), any())).thenReturn(UUID.randomUUID());
         lenient().when(cadastroServiceClient.buscarDestinatarioEmissao(any(), any(), any())).thenReturn(
                 new CadastroServiceClient.DestinatarioEmissaoRef("11222333000181", "CLIENTE EXEMPLO LTDA", "1", null, endereco));
@@ -269,6 +272,93 @@ class EmissaoFaturamentoServiceTest {
         snapshot.setValorIssRetido(valorIssRetido);
         snapshots.add(snapshot);
         lenient().when(cadastroServiceClient.buscarProdutoParaNota(eq(item.getProdutoId()), any(), any())).thenReturn(
-                new CadastroServiceClient.ProdutoNotaRef("SKU", nome, "UN", null, null, codigoTributacao));
+                new CadastroServiceClient.ProdutoNotaRef("SKU", nome, "UN", null, null, codigoTributacao, null, null, null));
+    }
+
+    /** Mercadoria com snapshot v1 e produto com os dados fiscais dados (origem, cClassTrib, CST). */
+    private PedidoItem prepararMercadoria(String ncm, String origem, String classTrib, String cst) {
+        return prepararMercadoria(ncm, origem, classTrib, cst, null);
+    }
+
+    private PedidoItem prepararMercadoria(String ncm, String origem, String classTrib, String cst, String csosn) {
+        PedidoItem item = new PedidoItem();
+        item.setId(UUID.randomUUID());
+        item.setProdutoId(UUID.randomUUID());
+        item.setTipoItem(TipoItemPedido.MERCADORIA);
+        item.setQuantidade(BigDecimal.ONE);
+        item.setPrecoUnitario(new BigDecimal("100.00"));
+        item.setValorTotal(new BigDecimal("100.00"));
+        PedidoItemFiscalSnapshot snapshot = new PedidoItemFiscalSnapshot();
+        snapshot.setPedidoItem(item);
+        snapshots.add(snapshot);
+        lenient().when(cadastroServiceClient.buscarProdutoParaNota(eq(item.getProdutoId()), any(), any())).thenReturn(
+                new CadastroServiceClient.ProdutoNotaRef("SKU", "Teclado", "UN", ncm, origem, null, classTrib, cst, csosn));
+        return item;
+    }
+
+    @Test
+    void emitenteSimplesMontaCsosnEPisCofinsZeradosSemIbsCbsNemExigirCst() {
+        prepararMontagem("1");
+        PedidoItem item = prepararMercadoria("84716052", "0", null, null, "102");
+
+        var fiscal = service.montarRequest(pedido, List.of(item)).itens().get(0).fiscal();
+
+        assertThat(fiscal.csosn()).isEqualTo("102");
+        assertThat(fiscal.cstIcms()).isNull();
+        assertThat(fiscal.cstIbsCbs()).isNull();
+        assertThat(fiscal.cstPis()).isEqualTo(Constants.EMISSAO_CST_PIS_COFINS_SIMPLES);
+        assertThat(fiscal.valorPis()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(fiscal.valorCofins()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void emitenteSimplesComProdutoSemCsosnFalhaComONomeDoProduto() {
+        prepararMontagem("1");
+        PedidoItem item = prepararMercadoria("84716052", "0", "000001", "000", null);
+
+        assertThatThrownBy(() -> service.montarRequest(pedido, List.of(item)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Teclado")
+                .hasMessageContaining("CSOSN");
+    }
+
+    @Test
+    void montaANfeComOsDadosFiscaisDoProdutoESemMascaraNoNcmENoDestinatario() {
+        prepararMontagem("3");
+        lenient().when(cadastroServiceClient.buscarDestinatarioEmissao(any(), any(), any())).thenReturn(
+                new CadastroServiceClient.DestinatarioEmissaoRef("40.152.424/0001-96", "CLIENTE", "9", "123.456.789", null));
+        PedidoItem item = prepararMercadoria("8471.60.52", "0", "000001", "000");
+
+        var req = service.montarRequest(pedido, List.of(item));
+
+        assertThat(req.itens().get(0).ncm()).isEqualTo("84716052");
+        assertThat(req.itens().get(0).origem()).isEqualTo("0");
+        assertThat(req.itens().get(0).fiscal().cstIbsCbs()).isEqualTo("000");
+        assertThat(req.itens().get(0).fiscal().cClassTrib()).isEqualTo("000001");
+        assertThat(req.destinatario().documento()).isEqualTo("40152424000196");
+        assertThat(req.destinatario().inscricaoEstadual()).isEqualTo("123456789");
+    }
+
+    @Test
+    void produtoSemOrigemNaoEmiteComOrigemPadraoEFalhaComONomeDoProduto() {
+        prepararMontagem("3");
+        PedidoItem item = prepararMercadoria("84716052", "", "000001", "000");
+
+        assertThatThrownBy(() -> service.montarRequest(pedido, List.of(item)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Teclado")
+                .hasMessageContaining("origem");
+    }
+
+    @Test
+    void produtoSemCstOuClassTribFalhaAntesDeEmitir() {
+        prepararMontagem("3");
+        PedidoItem semCst = prepararMercadoria("84716052", "0", "000001", null);
+        PedidoItem semClassTrib = prepararMercadoria("84716052", "0", null, "000");
+
+        assertThatThrownBy(() -> service.montarRequest(pedido, List.of(semCst)))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("CST do IBS/CBS");
+        assertThatThrownBy(() -> service.montarRequest(pedido, List.of(semClassTrib)))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("cClassTrib");
     }
 }

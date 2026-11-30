@@ -41,8 +41,8 @@ public final class NfeXml {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Ide(String cUF, String cNF, String natOp, String mod, String serie, String nNF, String dhEmi,
                       String tpNF, String idDest, String cMunFG, String tpImp, String tpEmis, String cDV,
-                      String tpAmb, String finNFe, String indFinal, String indPres, String procEmi,
-                      String verProc) {
+                      String tpAmb, String finNFe, String indFinal, String indPres,
+                      String indIntermed, String procEmi, String verProc) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -101,7 +101,14 @@ public final class NfeXml {
     public record Icms(
             @JsonProperty("ICMS00") Icms00 icms00,
             @JsonProperty("ICMS20") Icms20 icms20,
-            @JsonProperty("ICMS40") Icms40 icms40) {
+            @JsonProperty("ICMS40") Icms40 icms40,
+            @JsonProperty("ICMSSN102") IcmsSn icmsSn102,
+            @JsonProperty("ICMSSN500") IcmsSn icmsSn500) {
+    }
+
+    /** ICMSSN102 (CSOSN 102/103/300/400) e ICMSSN500 (ST já retida): só origem + CSOSN, sem valores. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record IcmsSn(String orig, @JsonProperty("CSOSN") String csosn) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -185,6 +192,7 @@ public final class NfeXml {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Total(
             @JsonProperty("ICMSTot") IcmsTot icmsTot,
+            // null (omitido) para emitente do Simples Nacional.
             @JsonProperty("IBSCBSTot") IbsCbsTot ibsCbsTot) {
     }
 

@@ -6,7 +6,6 @@ import com.l.erp.emissaofiscalservice.api.dto.NfseRequestDTO;
 import com.l.erp.emissaofiscalservice.domain.AmbienteEmissao;
 import com.l.erp.emissaofiscalservice.domain.CertificadoDigital;
 import com.l.erp.emissaofiscalservice.repository.CertificadoDigitalRepository;
-import com.l.erp.emissaofiscalservice.services.nfse.ProvedorNfseResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -31,12 +30,9 @@ public class GuardaNfseService {
     private static final String ISSQN_TRIBUTAVEL = "1";
 
     private final CertificadoDigitalRepository certificadoDigitalRepository;
-    private final ProvedorNfseResolver provedorResolver;
 
-    public GuardaNfseService(CertificadoDigitalRepository certificadoDigitalRepository,
-                             ProvedorNfseResolver provedorResolver) {
+    public GuardaNfseService(CertificadoDigitalRepository certificadoDigitalRepository) {
         this.certificadoDigitalRepository = certificadoDigitalRepository;
-        this.provedorResolver = provedorResolver;
     }
 
     public void validar(Long tenantId, NfseRequestDTO pedido) {
@@ -47,7 +43,6 @@ public class GuardaNfseService {
         }
         validarCompetencia(pedido);
         validarRegime(pedido);
-        provedorResolver.configuracaoDe(tenantId, pedido.emitenteId()); // 422 se o emitente não foi configurado
         validarCertificado(tenantId, pedido);
     }
 

@@ -99,7 +99,7 @@ public class DocumentoFiscalService {
                 .orElseThrow(() -> new BusinessException("Tenant não identificado.", HttpStatus.UNAUTHORIZED));
         return registrar(tenantId, idempotencyKey, calcularFingerprint(pedido), pedido, pedido.emitenteId(),
                 TipoDocumentoFiscal.NFSE.name(), null, pedido.serie(), pedido.ambiente(),
-                () -> provedorNfseResolver.configuracaoDe(tenantId, pedido.emitenteId()).getProvedor(),
+                provedorNfseResolver::padrao,
                 () -> guardaNfseService.validar(tenantId, pedido));
     }
 

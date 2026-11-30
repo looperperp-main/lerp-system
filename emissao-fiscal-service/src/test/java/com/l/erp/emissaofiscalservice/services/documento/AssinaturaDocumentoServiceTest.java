@@ -221,7 +221,7 @@ class AssinaturaDocumentoServiceTest {
                 new BigDecimal("0.10"), new BigDecimal("0.05"), new BigDecimal("0.90"),
                 "01", CEM, new BigDecimal("1.65"), new BigDecimal("1.65"),
                 "01", CEM, new BigDecimal("7.60"), new BigDecimal("7.60"),
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
         ItemDocumentoDTO item = new ItemDocumentoDTO("P1", "Produto teste", "12345678", "0", "UN",
                 new BigDecimal("1.0000"), CEM, CEM, fiscal);
         return new DocumentoFiscalRequestDTO(EMITENTE_ID, "NFE", "55", "1", "HOMOLOGACAO", "Venda de mercadoria",

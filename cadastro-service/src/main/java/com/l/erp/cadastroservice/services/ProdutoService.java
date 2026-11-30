@@ -174,6 +174,12 @@ public class ProdutoService {
             if (temCodigoServico) {
                 throw new BusinessException(Constants.PRODUTO_CODIGO_SERVICO_APENAS_SERVICO, HttpStatus.BAD_REQUEST);
             }
+            if (produto.getOrigem() == null || !produto.getOrigem().matches("[0-8]")) {
+                throw new BusinessException(Constants.PRODUTO_ORIGEM_OBRIGATORIA_MERCADORIA, HttpStatus.BAD_REQUEST);
+            }
+            if (produto.getClassTrib() == null || produto.getClassTrib().isBlank()) {
+                throw new BusinessException(Constants.PRODUTO_CLASS_TRIB_OBRIGATORIO_MERCADORIA, HttpStatus.BAD_REQUEST);
+            }
         } else if (!temCodigoServico) {
             throw new BusinessException(Constants.PRODUTO_CODIGO_SERVICO_OBRIGATORIO, HttpStatus.BAD_REQUEST);
         } else if (produto.getClassTrib() == null || produto.getClassTrib().isBlank()) {
@@ -181,6 +187,14 @@ public class ProdutoService {
         } else if (produto.getCodigoTributacaoNacional() == null
                 || !produto.getCodigoTributacaoNacional().matches("\\d{6}")) {
             throw new BusinessException(Constants.PRODUTO_CODIGO_TRIBUTACAO_NACIONAL_INVALIDO, HttpStatus.BAD_REQUEST);
+        }
+        // CST do IBS/CBS vale para os dois tipos (NF-e de mercadoria e documento de serviço).
+        if (produto.getCstIbsCbs() == null || !produto.getCstIbsCbs().matches("\\d{3}")) {
+            throw new BusinessException(Constants.PRODUTO_CST_IBS_CBS_OBRIGATORIO, HttpStatus.BAD_REQUEST);
+        }
+        // CSOSN é opcional (só o emitente do Simples usa), mas se vier tem que ter 3 dígitos.
+        if (produto.getCsosn() != null && !produto.getCsosn().isBlank() && !produto.getCsosn().matches("\\d{3}")) {
+            throw new BusinessException(Constants.PRODUTO_CSOSN_INVALIDO, HttpStatus.BAD_REQUEST);
         }
     }
 

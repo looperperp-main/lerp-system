@@ -54,6 +54,9 @@ public class Constants {
     public static final String TENANT_CREATION = TENANT + "_" + INSERT;
     public static final String TENANT_UPDATE = TENANT + "_" + UPDATE;
     public static final String TENANT_CANCEL= "TENANT" + "_" + CANCEL;
+    public static final String TENANT_ACTIVATE = TENANT + "_ACTIVATE";
+    public static final String TENANT_ATIVACAO_APENAS_PENDENTE =
+            "Só é possível ativar manualmente um tenant com status Pendente.";
     public static final String TENANT_SUBSCRIPTION_ACTIVATED = TENANT + "_SUBSCRIPTION_ACTIVATED";
 
     public static final String ASSINATURA = "ASSINATURA";
@@ -199,9 +202,14 @@ public class Constants {
     public static final String EMISSAO_MODELO_NFE = "55";
     public static final int EMISSAO_TIPO_OPERACAO_SAIDA = 1;
     public static final int EMISSAO_IND_PRESENCA_OUTROS = 9;
-    public static final String EMISSAO_ORIGEM_PADRAO = "0";
-    // PIS/COFINS provisórios (regime normal, não cumulativo): a venda ainda não resolve PIS/COFINS no motor fiscal.
+    // Sem padrão de origem: emitir "0" para produto que não informou esconde dado faltando (NF-e errada).
+    public static final String EMISSAO_PRODUTO_DADO_FISCAL_FALTANDO =
+            "Produto %s sem %s no cadastro. Complete o cadastro do produto antes de emitir a nota.";
+    // PIS/COFINS provisórios (só regime normal; Simples usa EMISSAO_CST_PIS_COFINS_SIMPLES, sem valor). Alíquotas
+    // 0,65%/3,00% são as do regime CUMULATIVO — o CST 01 é o do não cumulativo; inconsistência até o motor resolver.
     public static final String EMISSAO_CST_PIS_COFINS_PROVISORIO = "01";
+    // CST 49 = outras operações de saída; no Simples Nacional PIS/COFINS vão com esse CST e valor zero (PISOutr/COFINSOutr).
+    public static final String EMISSAO_CST_PIS_COFINS_SIMPLES = "49";
     public static final java.math.BigDecimal EMISSAO_ALIQUOTA_PIS_PROVISORIA = new java.math.BigDecimal("0.65");
     public static final java.math.BigDecimal EMISSAO_ALIQUOTA_COFINS_PROVISORIA = new java.math.BigDecimal("3.00");
     public static final String EMISSAO_DADOS_PARTE_INDISPONIVEIS ="Não foi possível obter os dados do emitente ou do destinatário para emitir o documento fiscal.";
@@ -267,6 +275,15 @@ public class Constants {
     // exigida pelo fiscal-service (MotorFiscalService) sempre que codigoServico vem preenchido.
     public static final String PRODUTO_CLASS_TRIB_OBRIGATORIO_SERVICO =
             "Classificação tributária (cClassTrib) é obrigatória para produto do tipo SERVICO";
+    // NF-e (grupo UB12) exige CST e cClassTrib do IBS/CBS em todo item; origem (orig) só em mercadoria.
+    public static final String PRODUTO_CLASS_TRIB_OBRIGATORIO_MERCADORIA =
+            "Classificação tributária (cClassTrib) é obrigatória para produto do tipo MERCADORIA";
+    public static final String PRODUTO_CST_IBS_CBS_OBRIGATORIO =
+            "CST do IBS/CBS é obrigatório e deve ter 3 dígitos";
+    public static final String PRODUTO_CSOSN_INVALIDO =
+            "CSOSN deve ter 3 dígitos (ex.: 102)";
+    public static final String PRODUTO_ORIGEM_OBRIGATORIA_MERCADORIA =
+            "Origem da mercadoria é obrigatória para produto do tipo MERCADORIA e deve ser de 0 a 8";
     public static final String PRODUTO_CODIGO_TRIBUTACAO_NACIONAL_INVALIDO =
             "Código de tributação nacional (cTribNac) é obrigatório para produto do tipo SERVICO e deve ter 6 dígitos";
     public static final String PRODUTO_PRECO_VIGENCIA_INVALIDA =
@@ -424,6 +441,10 @@ public class Constants {
     // (spec/modulos/emissao-fiscal/emissao-fiscal.md §3 itens 9 e 11; NT 2025.002 v1.51, cronograma CRT 3)
     public static final String EMISSAO_CRT_REGIME_NORMAL = "3";
     public static final String EMISSAO_CRT_SIMPLES_NACIONAL = "1";
+    // NF-e de emitente do Simples Nacional (spec/modulos/emissao-fiscal/nfe-simples-nacional.md): ICMS por CSOSN.
+    // 102/103/300/400 saem como ICMSSN102 (sem crédito, sem destaque); 500 (ST já retida) como ICMSSN500.
+    public static final java.util.Set<String> EMISSAO_CSOSN_SEM_CREDITO = java.util.Set.of("102", "103", "300", "400");
+    public static final String EMISSAO_CSOSN_ST_RETIDO = "500";
     public static final String EMISSAO_IND_IE_DEST_NAO_CONTRIBUINTE = "9";
     public static final int EMISSAO_IND_FINAL_CONSUMIDOR_FINAL = 1;
     public static final String EMISSAO_TRIBUTO_ICMS_ST = "ICMS-ST";
@@ -432,8 +453,8 @@ public class Constants {
     public static final String EMISSAO_TRIBUTO_DIFAL = "DIFAL";
     public static final String EMISSAO_ERRO_DOCUMENTO_NAO_SUPORTADO =
             "Tipo de documento '%s' inválido ou ainda não suportado. Por ora só a NF-e (NFE) é emitida.";
-    public static final String EMISSAO_ERRO_NFSE_SEM_CONFIGURACAO =
-            "Emitente sem configuração de NFS-e (município e provedor). Cadastre a configuração antes de emitir.";
+    public static final String EMISSAO_ERRO_NFSE_SEM_MUNICIPIO =
+            "Pedido de NFS-e sem o município do emissor. Informe o código IBGE no endereço do prestador.";
     public static final String EMISSAO_ERRO_NFSE_PROVEDOR_INDISPONIVEL =
             "Provedor de NFS-e '%s' não está disponível neste serviço.";
     /** Tipo de inscrição federal no id da DPS (1 = CPF, 2 = CNPJ). A CONFIRMAR em homologação: não consta nas planilhas. */
@@ -475,8 +496,10 @@ public class Constants {
     public static final String EMISSAO_ERRO_AMBIENTE_INVALIDO =
             "Ambiente '%s' inválido. Use HOMOLOGACAO ou PRODUCAO.";
     public static final String EMISSAO_ERRO_CRT_NAO_SUPORTADO =
-            "Emitente com CRT %s ainda não é suportado: as regras de IBS/CBS para Simples Nacional e MEI "
-                    + "dependem de nota técnica futura. Por ora só o Regime Normal (CRT 3) é emitido.";
+            "Emitente com CRT %s ainda não é suportado. Por ora só o Regime Normal (CRT 3) e o "
+                    + "Simples Nacional (CRT 1) emitem NF-e; Simples com excesso de sublimite (CRT 2) e MEI (CRT 4) não.";
+    public static final String EMISSAO_ERRO_CSOSN_NAO_SUPORTADO =
+            "Item %d: CSOSN %s não é suportado na NF-e. Informe 102, 103, 300, 400 ou 500 no cadastro do produto.";
     public static final String EMISSAO_ERRO_EMITENTE_SEM_IE =
             "Emitente sem Inscrição Estadual (contribuinte exclusivo de IBS/CBS) ainda não é suportado na emissão.";
     public static final String EMISSAO_ERRO_TOTAL_DIVERGENTE =
@@ -556,6 +579,8 @@ public class Constants {
     public static final String NFE_MODELO_55 = "55";
     public static final String NFE_VER_PROC = "erp-vsd-emissao-1.0";
     public static final String NFE_SEM_GTIN = "SEM GTIN";
+    /** indIntermed 0 = operação sem intermediador (site ou plataforma própria). */
+    public static final String NFE_SEM_INTERMEDIADOR = "0";
     public static final String NFE_MOD_BC_VALOR_OPERACAO = "3";
     public static final String NFE_PAGAMENTO_SEM_PAGAMENTO = "90";
     public static final String NFE_FRETE_SEM_OCORRENCIA = "9";

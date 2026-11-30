@@ -6,13 +6,6 @@ export interface CertificadoDigital {
   ativo: boolean;
 }
 
-export interface ConfiguracaoNfse {
-  emitenteId?: string;
-  municipioIbge: string;
-  provedor?: string;
-  inscricaoMunicipal?: string | null;
-}
-
 export type ModeloDocumentoFiscal = 'NFE' | 'NFCE' | 'CTE' | 'NFSE' | 'NFCOM' | 'NF3E';
 export type StatusCredenciamento = 'PENDENTE' | 'CREDENCIADO' | 'BLOQUEADO';
 

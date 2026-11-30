@@ -54,6 +54,8 @@ export interface Produto {
   tipo: TipoProduto;
   codigoServico?: string;
   classTrib?: string;
+  cstIbsCbs?: string;
+  csosn?: string;
   codigoTributacaoNacional?: string;
   unidade: string;
   unidadeSecundaria?: string;

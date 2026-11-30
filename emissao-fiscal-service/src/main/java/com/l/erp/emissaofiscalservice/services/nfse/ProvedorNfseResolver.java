@@ -3,36 +3,29 @@ package com.l.erp.emissaofiscalservice.services.nfse;
 import com.l.erp.common.exception.custom.BusinessException;
 import com.l.erp.common.util.Constants;
 import com.l.erp.emissaofiscalservice.domain.CodigoProvedorNfse;
-import com.l.erp.emissaofiscalservice.domain.ConfiguracaoNfse;
-import com.l.erp.emissaofiscalservice.repository.ConfiguracaoNfseRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
- * Escolhe o {@link ProvedorNfse}: nota nova segue a configuração do emitente
- * ({@code emissao.configuracao_nfse}); nota existente segue o provedor gravado nela.
+ * Escolhe o {@link ProvedorNfse}: nota nova usa o provedor padrão (ADN, sem configuração); nota
+ * existente segue o provedor gravado nela.
  */
 @Service
 public class ProvedorNfseResolver {
 
-    private final ConfiguracaoNfseRepository configuracaoRepository;
     private final Map<CodigoProvedorNfse, ProvedorNfse> provedores = new EnumMap<>(CodigoProvedorNfse.class);
 
-    public ProvedorNfseResolver(ConfiguracaoNfseRepository configuracaoRepository, List<ProvedorNfse> adaptadores) {
-        this.configuracaoRepository = configuracaoRepository;
+    public ProvedorNfseResolver(List<ProvedorNfse> adaptadores) {
         adaptadores.forEach(adaptador -> provedores.put(adaptador.codigo(), adaptador));
     }
 
-    /** Configuração de NFS-e do emitente; 422 se ele ainda não foi configurado. */
-    public ConfiguracaoNfse configuracaoDe(Long tenantId, UUID emitenteId) {
-        return configuracaoRepository.findByTenantIdAndEmitenteId(tenantId, emitenteId)
-                .orElseThrow(() -> new BusinessException(
-                        Constants.EMISSAO_ERRO_NFSE_SEM_CONFIGURACAO, HttpStatus.UNPROCESSABLE_ENTITY));
+    /** Provedor de uma nota nova. ponytail: fixo no ADN; vira configuração quando existir um segundo provedor. */
+    public CodigoProvedorNfse padrao() {
+        return CodigoProvedorNfse.ADN;
     }
 
     public ProvedorNfse porCodigo(CodigoProvedorNfse codigo) {

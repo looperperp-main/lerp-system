@@ -45,11 +45,15 @@ public class NfeXmlBuilder {
                 ide(request, numero, chave, emissao, homologacao),
                 emit(request.emitente()),
                 dest(request.destinatario(), homologacao),
-                itens(request.itens(), homologacao),
-                total(request.itens()),
+                itens(request.itens(), homologacao, simples(request)),
+                total(request.itens(), simples(request)),
                 new NfeXml.Transp(Constants.NFE_FRETE_SEM_OCORRENCIA),
                 new NfeXml.Pag(new NfeXml.DetPag(Constants.NFE_PAGAMENTO_SEM_PAGAMENTO, dinheiro(BigDecimal.ZERO))));
         return "<NFe xmlns=\"" + NAMESPACE_NFE + "\">" + XML.writeValueAsString(infNFe) + "</NFe>";
+    }
+
+    private static boolean simples(DocumentoFiscalRequestDTO request) {
+        return Constants.EMISSAO_CRT_SIMPLES_NACIONAL.equals(request.emitente().crt());
     }
 
     private NfeXml.Ide ide(DocumentoFiscalRequestDTO request, long numero, ChaveAcesso.Resultado chave,
@@ -73,12 +77,18 @@ public class NfeXmlBuilder {
                 "1",
                 String.valueOf(request.indicadorFinal()),
                 String.valueOf(request.indicadorPresenca()),
+                exigeIntermediador(request.indicadorPresenca()) ? Constants.NFE_SEM_INTERMEDIADOR : null,
                 "0",
                 Constants.NFE_VER_PROC);
     }
 
+    // Regra B25b (rejeição 434): indIntermed é obrigatório quando indPres é 2, 3, 4 ou 9.
+    private static boolean exigeIntermediador(int indicadorPresenca) {
+        return indicadorPresenca == 2 || indicadorPresenca == 3 || indicadorPresenca == 4 || indicadorPresenca == 9;
+    }
+
     private NfeXml.Emit emit(EmitenteDTO emitente) {
-        return new NfeXml.Emit(emitente.cnpj(), emitente.razaoSocial(), emitente.nomeFantasia(),
+        return new NfeXml.Emit(emitente.cnpj(), emitente.razaoSocial(), vazioParaNulo(emitente.nomeFantasia()),
                 endereco(emitente.endereco()), emitente.inscricaoEstadual(), emitente.crt());
     }
 
@@ -90,16 +100,21 @@ public class NfeXmlBuilder {
                 homologacao ? Constants.NFE_TEXTO_HOMOLOGACAO_DESTINATARIO : destinatario.nome(),
                 endereco(destinatario.endereco()),
                 destinatario.indicadorIe(),
-                destinatario.inscricaoEstadual(),
-                destinatario.email());
+                vazioParaNulo(destinatario.inscricaoEstadual()),
+                vazioParaNulo(destinatario.email()));
     }
 
     private NfeXml.Endereco endereco(EnderecoDTO e) {
-        return new NfeXml.Endereco(e.logradouro(), e.numero(), e.complemento(), e.bairro(), e.codigoMunicipio(),
-                e.municipio(), e.uf(), e.cep(), e.telefone());
+        return new NfeXml.Endereco(e.logradouro(), e.numero(), vazioParaNulo(e.complemento()), e.bairro(),
+                e.codigoMunicipio(), e.municipio(), e.uf(), e.cep(), vazioParaNulo(e.telefone()));
     }
 
-    private List<NfeXml.Det> itens(List<ItemDocumentoDTO> itens, boolean homologacao) {
+    // Elemento opcional vazio reprova o schema da NF-e (225): string em branco vira null e sai omitido.
+    private static String vazioParaNulo(String texto) {
+        return texto == null || texto.isBlank() ? null : texto;
+    }
+
+    private List<NfeXml.Det> itens(List<ItemDocumentoDTO> itens, boolean homologacao, boolean simples) {
         List<NfeXml.Det> dets = new ArrayList<>();
         for (int i = 0; i < itens.size(); i++) {
             ItemDocumentoDTO item = itens.get(i);
@@ -109,7 +124,9 @@ public class NfeXmlBuilder {
                     item.unidadeComercial(), quantidade(item.quantidade()), valorUnitario(item.valorUnitario()),
                     dinheiro(item.valorTotal()), Constants.NFE_SEM_GTIN, item.unidadeComercial(),
                     quantidade(item.quantidade()), valorUnitario(item.valorUnitario()), "1");
-            NfeXml.Imposto imposto = new NfeXml.Imposto(icms(item), pis(f), cofins(f), ibsCbs(f));
+            // Simples Nacional: ICMS por CSOSN e sem IBS/CBS (emitente fora do regime regular — a confirmar, spec §6.4).
+            NfeXml.Imposto imposto = new NfeXml.Imposto(simples ? icmsSimples(item) : icms(item), pis(f), cofins(f),
+                    simples ? null : ibsCbs(f));
             dets.add(new NfeXml.Det(String.valueOf(i + 1), prod, imposto));
         }
         return dets;
@@ -120,12 +137,22 @@ public class NfeXmlBuilder {
         String modBc = f.modalidadeBaseCalculoIcms() == null ? Constants.NFE_MOD_BC_VALOR_OPERACAO : f.modalidadeBaseCalculoIcms();
         return switch (f.cstIcms()) {
             case CST_ICMS_00 -> new NfeXml.Icms(new NfeXml.Icms00(item.origem(), f.cstIcms(), modBc,
-                    dinheiro(f.baseCalculoIcms()), percentual(f.percentualIcms()), dinheiro(f.valorIcms())), null, null);
+                    dinheiro(f.baseCalculoIcms()), percentual(f.percentualIcms()), dinheiro(f.valorIcms())),
+                    null, null, null, null);
             case CST_ICMS_20 -> new NfeXml.Icms(null, new NfeXml.Icms20(item.origem(), f.cstIcms(), modBc,
                     percentual(f.percentualReducaoBaseIcms()), dinheiro(f.baseCalculoIcms()),
-                    percentual(f.percentualIcms()), dinheiro(f.valorIcms())), null);
-            default -> new NfeXml.Icms(null, null, new NfeXml.Icms40(item.origem(), f.cstIcms()));
+                    percentual(f.percentualIcms()), dinheiro(f.valorIcms())), null, null, null);
+            default -> new NfeXml.Icms(null, null, new NfeXml.Icms40(item.origem(), f.cstIcms()), null, null);
         };
+    }
+
+    /** CSOSN 500 → ICMSSN500; 102/103/300/400 → ICMSSN102 (a guarda já recusou qualquer outro). */
+    private NfeXml.Icms icmsSimples(ItemDocumentoDTO item) {
+        String csosn = item.fiscal().csosn();
+        NfeXml.IcmsSn grupo = new NfeXml.IcmsSn(item.origem(), csosn);
+        return Constants.EMISSAO_CSOSN_ST_RETIDO.equals(csosn)
+                ? new NfeXml.Icms(null, null, null, null, grupo)
+                : new NfeXml.Icms(null, null, null, grupo, null);
     }
 
     /** CST 01/02 → PISAliq; 04 a 09 → PISNT; demais → PISOutr (mesmo critério de COFINS). */
@@ -166,7 +193,7 @@ public class NfeXmlBuilder {
                 new NfeXml.GCbs(percentual(f.percentualCbs()), dinheiro(f.valorCbs()))));
     }
 
-    private NfeXml.Total total(List<ItemDocumentoDTO> itens) {
+    private NfeXml.Total total(List<ItemDocumentoDTO> itens, boolean simples) {
         BigDecimal vBcIcms = BigDecimal.ZERO;
         BigDecimal vIcms = BigDecimal.ZERO;
         BigDecimal vProd = BigDecimal.ZERO;
@@ -192,7 +219,7 @@ public class NfeXmlBuilder {
         NfeXml.IcmsTot icmsTot = new NfeXml.IcmsTot(dinheiro(vBcIcms), dinheiro(vIcms), zero, zero, zero, zero, zero,
                 zero, dinheiro(vProd), zero, zero, zero, zero, zero, zero, dinheiro(vPis), dinheiro(vCofins), zero,
                 dinheiro(vProd));
-        NfeXml.IbsCbsTot ibsCbsTot = new NfeXml.IbsCbsTot(dinheiro(vBcIbsCbs),
+        NfeXml.IbsCbsTot ibsCbsTot = simples ? null : new NfeXml.IbsCbsTot(dinheiro(vBcIbsCbs),
                 new NfeXml.TotIbs(new NfeXml.TotIbsUf(zero, zero, dinheiro(vIbsUf)),
                         new NfeXml.TotIbsMun(zero, zero, dinheiro(vIbsMun)),
                         dinheiro(vIbsUf.add(vIbsMun)), zero, zero),

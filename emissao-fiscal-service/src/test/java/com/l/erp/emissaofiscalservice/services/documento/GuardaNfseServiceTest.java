@@ -6,7 +6,6 @@ import com.l.erp.emissaofiscalservice.api.dto.EnderecoDTO;
 import com.l.erp.emissaofiscalservice.api.dto.NfseRequestDTO;
 import com.l.erp.emissaofiscalservice.domain.CertificadoDigital;
 import com.l.erp.emissaofiscalservice.repository.CertificadoDigitalRepository;
-import com.l.erp.emissaofiscalservice.services.nfse.ProvedorNfseResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Guarda da NFS-e: o que é recusado na criação (4xx) em vez de virar nota rejeitada depois de gastar número. */
@@ -40,23 +38,19 @@ class GuardaNfseServiceTest {
 
     @Mock
     private CertificadoDigitalRepository certificados;
-    @Mock
-    private ProvedorNfseResolver resolver;
 
     private GuardaNfseService guarda;
 
     @BeforeEach
     void setUp() {
-        guarda = new GuardaNfseService(certificados, resolver);
+        guarda = new GuardaNfseService(certificados);
     }
 
     @Test
-    void pedidoValidoDeMeEppPassaEConfereAConfiguracaoDoEmitente() {
+    void pedidoValidoDeMeEppPassa() {
         certificadoAtivo(CNPJ, 90);
 
         assertDoesNotThrow(() -> guarda.validar(TENANT, pedido("HOMOLOGACAO", "3", "1", "1", null, LocalDate.now())));
-
-        verify(resolver).configuracaoDe(TENANT, EMITENTE);
     }
 
     @Test

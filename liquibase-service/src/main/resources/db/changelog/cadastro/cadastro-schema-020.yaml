@@ -1,0 +1,24 @@
+databaseChangeLog:
+
+  # ──────────────────────────────────────────
+  # Emissão fiscal — CSOSN do ICMS no cadastro do produto, usado na NF-e de emitente do Simples Nacional
+  # (spec/modulos/emissao-fiscal/nfe-simples-nacional.md). Opcional: só quem emite com CRT 1 precisa;
+  # a emissão recusa o item sem CSOSN quando o emitente é do Simples.
+  # ──────────────────────────────────────────
+  - changeSet:
+      id: cad-058-add-csosn-produto
+      author: vitor-fernandes
+      changes:
+        - addColumn:
+            schemaName: cadastros
+            tableName: produto
+            columns:
+              - column:
+                  name: csosn
+                  type: varchar(3)
+                  remarks: "CSOSN do ICMS (3 dígitos) para NF-e de emitente do Simples Nacional. Opcional."
+      rollback:
+        - dropColumn:
+            schemaName: cadastros
+            tableName: produto
+            columnName: csosn

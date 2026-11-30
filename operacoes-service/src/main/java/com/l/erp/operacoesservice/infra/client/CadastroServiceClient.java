@@ -229,7 +229,8 @@ public class CadastroServiceClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record EmitenteEmissaoRef(UUID emitenteId, String cnpj, String razaoSocial, String nomeFantasia,
-                                     String inscricaoEstadual, String crt, EnderecoEmissaoRef endereco) {
+                                     String inscricaoEstadual, String inscricaoMunicipal, String crt,
+                                     EnderecoEmissaoRef endereco) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -239,7 +240,7 @@ public class CadastroServiceClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ProdutoNotaRef(String sku, String nome, String unidade, String ncm, String origem,
-                                 String codigoTributacaoNacional) {
+                                 String codigoTributacaoNacional, String classTrib, String cstIbsCbs, String csosn) {
     }
 
     private void headersInternos(HttpHeaders headers, Long tenantId, UUID userId) {

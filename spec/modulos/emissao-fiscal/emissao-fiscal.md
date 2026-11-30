@@ -1,6 +1,6 @@
 # Emissão Fiscal — NF-e, CT-e, NFS-e, NFCom, NF3e (plano)
 
-> Última atualização: 5 de outubro de 2026 (NFS-e/ADN: pendências respondidas e fatias 3.1–3.6 no §4.4; antes: 2 de outubro de 2026 — NFS-e antes da etapa 3, provedor atrás de porta com ADN primeiro — §4.4/§5; Etapa 2, Fatia 6 — primeira homologação real, ver nota no §5)
+> Última atualização: 28 de novembro de 2026 (NFS-e: removida a configuração por emitente — município/IM vêm do estabelecimento no pedido e o provedor é sempre ADN, §4.4; antes: 5 de outubro de 2026 (NFS-e/ADN: pendências respondidas e fatias 3.1–3.6 no §4.4; antes: 2 de outubro de 2026 — NFS-e antes da etapa 3, provedor atrás de porta com ADN primeiro — §4.4/§5; Etapa 2, Fatia 6 — primeira homologação real, ver nota no §5))
 
 Escrito para ser lido do zero. Nada aqui foi implementado — é planejamento.
 
@@ -796,9 +796,20 @@ Simples num município com provedor próprio) — não se constrói agora.
 - **O provedor é gravado em cada documento** (`documento_fiscal.provedor`).
   Cancelar/consultar nota antiga vai sempre pelo provedor que a emitiu, mesmo
   depois de uma troca.
-- **A escolha do provedor é configuração por emitente/município, não feature
-  flag global** (uma flag global obrigaria todos os emitentes a trocar
-  juntos). Padrão: `ADN`.
+- **Provedor: `ADN`, sem configuração e sem tela.** Não existe cadastro de NFS-e
+  por emitente (a tabela `configuracao_nfse` foi removida no changeset
+  `emissao-029`). Só vira configuração — por emitente/município, nunca feature
+  flag global (uma flag global obrigaria todos os emitentes a trocar juntos) —
+  quando existir um segundo provedor.
+- **Município e inscrição municipal vêm no pedido, não de cadastro da emissão.**
+  Certificado A1, município e IM pertencem ao CNPJ (estabelecimento): o
+  faturamento (`operacoes-service`) pega o estabelecimento próprio do tenant e
+  manda ao `emissao-fiscal-service` o CNPJ, a IM (`prestador.inscricaoMunicipal`),
+  o município do emissor (IBGE do endereço FISCAL/principal, em
+  `prestador.endereco.codigoMunicipio`, que vira o `cLocEmi` da DPS) e os itens.
+  Sem município no pedido → 422. O serviço nunca consulta o cadastro do ERP
+  (vendável separadamente): quem chama manda os dados. A guarda "CNPJ do
+  certificado = CNPJ do emitente" continua.
 - **Guarda própria da NFS-e**, separada da da NF-e (que exige CRT 3, IE, ICMS e
   PIS/COFINS e não serve para serviço): aceita ME/EPP/Simples, não exige IE,
   exige item LC 116, município de incidência e — **a confirmar** — inscrição
@@ -845,10 +856,10 @@ Simples passa ao Emissor Nacional obrigatório a partir de 1º/11/2026); validar
 | Fatia | O quê | Estado |
 |---|---|---|
 | 3.1 | spec | ✅ |
-| 3.2 | núcleo: `provedor`, chave de 60, `configuracao_nfse` | ✅ |
-| 3.3 | porta `ProvedorNfse` + resolver | ✅ |
+| 3.2 | núcleo: `provedor`, chave de 60 (a `configuracao_nfse` criada aqui foi removida depois, ver §4.4) | ✅ |
+| 3.3 | porta `ProvedorNfse` + resolver (provedor padrão ADN) | ✅ |
 | 3.4 / 3.4b | adaptador ADN (DPS, assinatura, REST, parser) + fluxo `RASCUNHO → TRANSMITIDO → AUTORIZADO` (pula `ASSINADO`; consulta antes de reenviar) | ✅ |
-| 3.5 / 3.5b | guarda da NFS-e, `POST /emissao/documentos/nfse`, `PUT/GET /emissao/configuracoes-nfse/{emitenteId}` | ✅ |
+| 3.5 / 3.5b | guarda da NFS-e, `POST /emissao/documentos/nfse` (o `PUT/GET /emissao/configuracoes-nfse/{emitenteId}` da 3.5b foi removido) | ✅ |
 | 3.6 | cancelamento assíncrono (`POST .../{id}/cancelamento`) + `GET .../{id}/danfse` (503 até o ADN ter DANFS-e); **`PRODUCAO` recusada (422) até a DANFS-e existir** | ✅ (nada rodado contra o ADN real) |
 | 3.7 | faturamento de pedido só-serviço no `operacoes-service` | ⏳ |
 

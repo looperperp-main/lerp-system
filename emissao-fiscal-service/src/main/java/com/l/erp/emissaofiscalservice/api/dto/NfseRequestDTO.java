@@ -33,7 +33,7 @@ public record NfseRequestDTO(
     /** {@code opcaoSimplesNacional}: 1=não optante, 2=MEI, 3=ME/EPP. {@code regimeEspecialTributacao}: 0 a 6. */
     public record Prestador(
             @NotBlank @Pattern(regexp = "\\d{14}", message = "CNPJ do prestador deve ter 14 dígitos") String cnpj,
-            @Size(min = 1, max = 15) String inscricaoMunicipal,
+            @Size(min = 1, max = 20) String inscricaoMunicipal,
             @NotBlank @Size(max = 150) String razaoSocial,
             @NotNull @Valid EnderecoDTO endereco,
             @Email @Size(max = 80) String email,

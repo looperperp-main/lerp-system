@@ -1,6 +1,7 @@
 <div>
 
   <p-toast></p-toast>
+  <p-confirmDialog></p-confirmDialog>
 
   <div class="jb-page-head">
     <div>
@@ -105,6 +106,18 @@
                   pTooltip="Alterar Status"
                   tooltipPosition="top"
                   (click)="$event.stopPropagation(); toggleTenantStatus(rowData)">
+                </button>
+
+                <!-- Ativar manualmente (PENDENTE → ATIVO): só owner do sistema -->
+                <button
+                  *ngIf="ehOwnerDoSistema && rowData.status === 'PENDENTE'"
+                  pButton
+                  pRipple
+                  icon="pi pi-check-circle"
+                  class="p-button-rounded p-button-text p-button-success p-button-sm w-8 h-8"
+                  pTooltip="Ativar tenant"
+                  tooltipPosition="top"
+                  (click)="$event.stopPropagation(); ativarTenant(rowData)">
                 </button>
 
                 <button

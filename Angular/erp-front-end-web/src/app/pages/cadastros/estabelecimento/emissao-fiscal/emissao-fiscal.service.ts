@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../../environments/environment';
-import { CertificadoDigital, ConfiguracaoNfse, CredenciamentoSefaz } from './emissao-fiscal.model';
+import { CertificadoDigital, CredenciamentoSefaz } from './emissao-fiscal.model';
 
 @Injectable({ providedIn: 'root' })
 export class EmissaoFiscalService {
@@ -31,24 +31,6 @@ export class EmissaoFiscalService {
   buscarCertificado(emitenteId: string): Observable<CertificadoDigital | null> {
     return this.http.get<CertificadoDigital | null>(
       `${environment.apiUrl}/emissao/certificados/${emitenteId}`,
-    );
-  }
-
-  // 404 = emitente ainda sem configuração de NFS-e (o componente trata como estado vazio)
-  buscarConfiguracaoNfse(emitenteId: string): Observable<ConfiguracaoNfse> {
-    return this.http.get<ConfiguracaoNfse>(
-      `${environment.apiUrl}/emissao/configuracoes-nfse/${emitenteId}`,
-    );
-  }
-
-  // provedor omitido = ADN (padrão do serviço)
-  salvarConfiguracaoNfse(
-    emitenteId: string,
-    configuracao: ConfiguracaoNfse,
-  ): Observable<ConfiguracaoNfse> {
-    return this.http.put<ConfiguracaoNfse>(
-      `${environment.apiUrl}/emissao/configuracoes-nfse/${emitenteId}`,
-      configuracao,
     );
   }
 

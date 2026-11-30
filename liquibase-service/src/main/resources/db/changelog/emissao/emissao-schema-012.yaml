@@ -24,3 +24,71 @@ databaseChangeLog:
             schemaName: emissao
             tableName: documento_fiscal
             columnName: motivo_cancelamento
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Remove emissao.configuracao_nfse: município e inscrição municipal passam a vir no pedido de
+  # NFS-e (o faturamento os lê do estabelecimento próprio) e o provedor é sempre o ADN, sem tela.
+  # A coluna inscricao_municipal nunca foi lida (o DPS usa a do pedido), então nada se perde de útil.
+  # O rollback recria a estrutura (as linhas não voltam).
+  # ──────────────────────────────────────────────────────────────────────────
+  - changeSet:
+      id: "emissao-029-drop-configuracao-nfse"
+      author: vitor fernandes ferreira
+      changes:
+        - dropTable:
+            schemaName: emissao
+            tableName: configuracao_nfse
+      rollback:
+        - createTable:
+            schemaName: emissao
+            tableName: configuracao_nfse
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: tenant_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+              - column:
+                  name: emitente_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: municipio_ibge
+                  type: varchar(7)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: provedor
+                  type: varchar(20)
+                  defaultValue: ADN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: inscricao_municipal
+                  type: varchar(20)
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+              - column:
+                  name: created_by
+                  type: uuid
+              - column:
+                  name: last_updated_by
+                  type: uuid
+        - addUniqueConstraint:
+            schemaName: emissao
+            tableName: configuracao_nfse
+            columnNames: tenant_id, emitente_id
+            constraintName: uq_configuracao_nfse_emitente
