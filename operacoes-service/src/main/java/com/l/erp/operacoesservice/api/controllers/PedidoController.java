@@ -152,7 +152,10 @@ public class PedidoController {
     @PreAuthorize("hasAuthority('PEDIDO_FATURAMENTO')")
     public ResponseEntity<PedidoResponseDTO> reenviarNota(@PathVariable UUID id) {
         logger.info("Reenviando nota fiscal do pedido ID: {}", id);
+        // fallback: snapshot sem PIS/COFINS em regime normal ganha versão nova antes do envio (rastreável, auditada)
+        service.recalcularSnapshotsSemPisCofins(id, tenantId(), userId());
         Pedido pedido = emissaoFaturamentoService.reenviar(id, tenantId(), userId(), service.listarItens(id));
+        service.registrarReenvioNota(pedido);
         return ResponseEntity.ok(mapper.toResponseDto(pedido));
     }
 

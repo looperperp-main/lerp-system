@@ -306,7 +306,7 @@ class EmissaoFaturamentoServiceTest {
         lenient().when(cadastroServiceClient.buscarClientePessoaId(any(), any(), any())).thenReturn(UUID.randomUUID());
         lenient().when(cadastroServiceClient.buscarDestinatarioEmissao(any(), any(), any())).thenReturn(
                 new CadastroServiceClient.DestinatarioEmissaoRef("11222333000181", "CLIENTE EXEMPLO LTDA", "1", null, endereco));
-        lenient().when(snapshotRepository.findAllByPedidoItemInAndVersao(any(), eq(1))).thenAnswer(inv -> {
+        lenient().when(snapshotRepository.findAllByPedidoItemIn(any())).thenAnswer(inv -> {
             List<PedidoItem> pedidos = inv.getArgument(0);
             return snapshots.stream().filter(s -> pedidos.contains(s.getPedidoItem())).toList();
         });

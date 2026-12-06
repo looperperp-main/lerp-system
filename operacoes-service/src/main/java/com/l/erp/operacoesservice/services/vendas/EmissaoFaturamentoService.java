@@ -177,8 +177,7 @@ public class EmissaoFaturamentoService {
         CadastroServiceClient.DestinatarioEmissaoRef tomador =
                 cadastroServiceClient.buscarDestinatarioEmissao(pessoaId, tenantId, userId);
 
-        Map<UUID, PedidoItemFiscalSnapshot> snapshots = snapshotRepository.findAllByPedidoItemInAndVersao(servicos, 1)
-                .stream().collect(Collectors.toMap(s -> s.getPedidoItem().getId(), Function.identity()));
+        Map<UUID, PedidoItemFiscalSnapshot> snapshots = ultimosSnapshots(servicos);
 
         Set<String> codigos = new LinkedHashSet<>();
         Set<String> descricoes = new LinkedHashSet<>();
@@ -228,6 +227,20 @@ public class EmissaoFaturamentoService {
                         valorIssRetido.signum() > 0 ? Constants.EMISSAO_NFSE_ISS_RETIDO_TOMADOR : Constants.EMISSAO_NFSE_ISS_NAO_RETIDO));
     }
 
+    /**
+     * Snapshot mais recente de cada item: v1 do faturamento, ou v2+ se o reenvio recalculou (ver
+     * {@code PedidoService.recalcularSnapshotsSemPisCofins}). Versão nula conta como 1.
+     */
+    private Map<UUID, PedidoItemFiscalSnapshot> ultimosSnapshots(List<PedidoItem> itens) {
+        return snapshotRepository.findAllByPedidoItemIn(itens).stream().collect(Collectors.toMap(
+                s -> s.getPedidoItem().getId(), Function.identity(),
+                (a, b) -> versaoDe(a) >= versaoDe(b) ? a : b));
+    }
+
+    private static int versaoDe(PedidoItemFiscalSnapshot s) {
+        return s.getVersao() == null ? 1 : s.getVersao();
+    }
+
     private static String blankParaNull(String valor) {
         return valor == null || valor.isBlank() ? null : valor.strip();
     }
@@ -246,8 +259,7 @@ public class EmissaoFaturamentoService {
         CadastroServiceClient.DestinatarioEmissaoRef destinatario =
                 cadastroServiceClient.buscarDestinatarioEmissao(pessoaId, tenantId, userId);
 
-        Map<UUID, PedidoItemFiscalSnapshot> snapshots = snapshotRepository.findAllByPedidoItemInAndVersao(itens, 1)
-                .stream().collect(Collectors.toMap(s -> s.getPedidoItem().getId(), Function.identity()));
+        Map<UUID, PedidoItemFiscalSnapshot> snapshots = ultimosSnapshots(itens);
 
         boolean simples = Constants.EMISSAO_CRT_SIMPLES_NACIONAL.equals(emitente.crt());
         List<EmissaoFiscalClient.Item> itensNota = itens.stream()

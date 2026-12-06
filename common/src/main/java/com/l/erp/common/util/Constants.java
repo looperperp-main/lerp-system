@@ -896,6 +896,11 @@ public class Constants {
     public static final String AUDIT_ACAO_PEDIDO_CONFIRMADO = "PEDIDO_CONFIRMADO";
     public static final String AUDIT_ACAO_PEDIDO_FATURADO = "PEDIDO_FATURADO";
     public static final String AUDIT_ACAO_PEDIDO_CANCELADO = "PEDIDO_CANCELADO";
+    public static final String AUDIT_ACAO_PEDIDO_SNAPSHOT_FISCAL_RECALCULADO = "PEDIDO_SNAPSHOT_FISCAL_RECALCULADO";
+    public static final String AUDIT_ACAO_PEDIDO_NOTA_REENVIADA = "PEDIDO_NOTA_REENVIADA";
+    /** Motivo gravado na versão 2+ do snapshot fiscal criada no reenvio (%s = data da competência). */
+    public static final String FISCAL_MOTIVO_RECALCULO_PIS_COFINS =
+            "Recálculo no reenvio: snapshot anterior sem PIS/COFINS; competência %s";
 
     // Estoque — saldo e movimento (operacoes-service, schema estoque — spec/modulos/estoque/estoque.md §4/§6, Fase E3)
     public static final String ESTOQUE_DEPOSITO_OBRIGATORIO =

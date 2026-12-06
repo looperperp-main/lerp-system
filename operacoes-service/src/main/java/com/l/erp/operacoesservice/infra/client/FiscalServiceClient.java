@@ -98,7 +98,7 @@ public class FiscalServiceClient {
      * têm o mesmo nome nos dois lados (Constants.REGIME_*); o resto (inclusive CRT ausente) vai pro
      * LUCRO_PRESUMIDO, o default de antes — o mais conservador (tributa cheio).
      */
-    static String regimeDoMotor(String crt) {
+    public static String regimeDoMotor(String crt) {
         if (Constants.REGIME_SIMPLES_NACIONAL.equals(crt) || Constants.REGIME_MEI.equals(crt)) {
             return crt;
         }

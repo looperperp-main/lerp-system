@@ -96,7 +96,7 @@ public class PedidoEventProducer {
         }
     }
 
-    private void auditar(String acao, Pedido pedido) {
+    public void auditar(String acao, Pedido pedido) {
         try {
             UUID correlationId = SecurityUtils.getCorrelationIdFromRequest(log);
             AuditEventDTO evento = new AuditEventDTO(acao, pedido.getLastUpdatedBy(), Constants.PEDIDO,

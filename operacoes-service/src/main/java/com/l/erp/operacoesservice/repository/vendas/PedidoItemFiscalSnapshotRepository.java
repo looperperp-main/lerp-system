@@ -11,6 +11,6 @@ import java.util.UUID;
 @Repository
 public interface PedidoItemFiscalSnapshotRepository extends JpaRepository<PedidoItemFiscalSnapshot, UUID> {
 
-    /** Versão 1 = a gravada no faturamento; correções pós-rejeição (versão 2+) ficam pra Etapa 3. */
-    List<PedidoItemFiscalSnapshot> findAllByPedidoItemInAndVersao(List<PedidoItem> itens, Integer versao);
+    /** Todas as versões dos itens; quem emite fica com a mais recente de cada item (v1 = faturamento, v2+ = recálculo). */
+    List<PedidoItemFiscalSnapshot> findAllByPedidoItemIn(List<PedidoItem> itens);
 }

@@ -400,20 +400,10 @@ public class PedidoService {
      */
     private ResultadoFiscalAgregado calcularFiscal(Pedido pedido, Long tenantId, UUID userId, Instant agora) {
         LocalDate dataCompetencia = LocalDate.now();
-        UUID pessoaId = cadastroServiceClient.buscarClientePessoaId(pedido.getClienteId(), tenantId, userId);
-        CadastroServiceClient.EnderecoFiscalRef endereco = pessoaId != null
-                ? cadastroServiceClient.buscarEnderecoFiscal(pessoaId, tenantId, userId) : null;
-        // emitente do pedido: o escolhido no faturamento, senão o do depósito, senão o próprio (matriz)
-        CadastroServiceClient.EstabelecimentoProprioRef proprio = cadastroServiceClient.buscarEstabelecimentoEmitente(
-                tenantId, userId, pedido.getEstabelecimentoId(), pedido.getDepositoId());
-        UUID pessoaIdProprio = proprio != null ? proprio.pessoaId() : null;
-        String crt = proprio != null ? proprio.crt() : null;
-        String ufOrigem = proprio != null ? proprio.uf() : null;
-        if (ufOrigem == null && pessoaIdProprio != null) {
-            CadastroServiceClient.EnderecoFiscalRef enderecoOrigem =
-                    cadastroServiceClient.buscarEnderecoFiscal(pessoaIdProprio, tenantId, userId);
-            ufOrigem = enderecoOrigem != null ? enderecoOrigem.uf() : null;
-        }
+        ContextoFiscal ctx = contextoFiscal(pedido, tenantId, userId);
+        CadastroServiceClient.EnderecoFiscalRef endereco = ctx.endereco();
+        String crt = ctx.crt();
+        String ufOrigem = ctx.ufOrigem();
         BigDecimal ibs = BigDecimal.ZERO, cbs = BigDecimal.ZERO, is = BigDecimal.ZERO,
                 iss = BigDecimal.ZERO, retencoes = BigDecimal.ZERO;
         List<PedidoItemFiscalSnapshot> snapshots = new ArrayList<>();
@@ -421,7 +411,7 @@ public class PedidoService {
             CadastroServiceClient.ProdutoRef produto = cadastroServiceClient.buscarProduto(item.getProdutoId(), tenantId, userId);
             FiscalServiceClient.ResultadoFiscalItem r =
                     fiscalServiceClient.calcularItem(item, produto, dataCompetencia, tenantId, endereco, ufOrigem, crt);
-            snapshots.add(criarSnapshot(item, r, tenantId, userId, agora));
+            snapshots.add(criarSnapshot(item, r, tenantId, userId, agora, 1, null));
             ibs = ibs.add(r.valorIbs());
             cbs = cbs.add(r.valorCbs());
             is = is.add(r.valorIs());
@@ -432,12 +422,96 @@ public class PedidoService {
         return new ResultadoFiscalAgregado(ibs, cbs, is, iss, retencoes);
     }
 
-    /** Versão 1 sempre — correção pós-rejeição (versão 2+) é ação manual fora do escopo desta mudança. */
+    /** Dados de contexto do cálculo fiscal do pedido: endereço do cliente e UF/CRT do emitente. */
+    private record ContextoFiscal(CadastroServiceClient.EnderecoFiscalRef endereco, String ufOrigem, String crt) {
+    }
+
+    private ContextoFiscal contextoFiscal(Pedido pedido, Long tenantId, UUID userId) {
+        UUID pessoaId = cadastroServiceClient.buscarClientePessoaId(pedido.getClienteId(), tenantId, userId);
+        CadastroServiceClient.EnderecoFiscalRef endereco = pessoaId != null
+                ? cadastroServiceClient.buscarEnderecoFiscal(pessoaId, tenantId, userId) : null;
+        // emitente do pedido: o escolhido no faturamento, senão o do depósito, senão o próprio (matriz)
+        CadastroServiceClient.EstabelecimentoProprioRef proprio = cadastroServiceClient.buscarEstabelecimentoEmitente(
+                tenantId, userId, pedido.getEstabelecimentoId(), pedido.getDepositoId());
+        UUID pessoaIdProprio = proprio != null ? proprio.pessoaId() : null;
+        String ufOrigem = proprio != null ? proprio.uf() : null;
+        if (ufOrigem == null && pessoaIdProprio != null) {
+            CadastroServiceClient.EnderecoFiscalRef enderecoOrigem =
+                    cadastroServiceClient.buscarEnderecoFiscal(pessoaIdProprio, tenantId, userId);
+            ufOrigem = enderecoOrigem != null ? enderecoOrigem.uf() : null;
+        }
+        return new ContextoFiscal(endereco, ufOrigem, proprio != null ? proprio.crt() : null);
+    }
+
+    /**
+     * Fallback do reenvio da nota: item de mercadoria em regime normal (Lucro Presumido) cujo snapshot mais
+     * recente não tem PIS/COFINS é recalculado com a competência de hoje e grava uma <b>nova versão</b> do snapshot
+     * (append-only; a anterior continua no banco) com o motivo em {@code motivo_correcao} e auditoria. A emissão
+     * passa a usar a versão mais recente. Se o motor também não calcular PIS/COFINS (Lucro Real, regime especial,
+     * competência após 2026), nada é gravado e a guarda 422 do {@code EmissaoFaturamentoService} segue valendo.
+     * Simples/MEI ficam de fora: PIS/COFINS deles não vem do motor. Os totais do pedido não são alterados.
+     */
+    @Transactional
+    public void recalcularSnapshotsSemPisCofins(UUID pedidoId, Long tenantId, UUID userId) {
+        Pedido pedido = buscarPedido(pedidoId, tenantId);
+        List<PedidoItem> mercadorias = pedidoItemRepository.findAllByPedidoId(pedidoId).stream()
+                .filter(i -> i.getTipoItem() == TipoItemPedido.MERCADORIA).toList();
+        if (mercadorias.isEmpty()) {
+            return;
+        }
+        ContextoFiscal ctx = contextoFiscal(pedido, tenantId, userId);
+        if (!Constants.REGIME_LUCRO_PRESUMIDO.equals(FiscalServiceClient.regimeDoMotor(ctx.crt()))) {
+            return;
+        }
+        Map<UUID, PedidoItemFiscalSnapshot> ultimos = new java.util.HashMap<>();
+        for (PedidoItemFiscalSnapshot s : pedidoItemFiscalSnapshotRepository.findAllByPedidoItemIn(mercadorias)) {
+            ultimos.merge(s.getPedidoItem().getId(), s, (a, b) -> versaoDe(a) >= versaoDe(b) ? a : b);
+        }
+        LocalDate competencia = LocalDate.now();
+        Instant agora = Instant.now();
+        List<PedidoItemFiscalSnapshot> novos = new ArrayList<>();
+        for (PedidoItem item : mercadorias) {
+            PedidoItemFiscalSnapshot atual = ultimos.get(item.getId());
+            if (atual == null || atual.getCstPisCofins() != null) {
+                continue;
+            }
+            CadastroServiceClient.ProdutoRef produto =
+                    cadastroServiceClient.buscarProduto(item.getProdutoId(), tenantId, userId);
+            FiscalServiceClient.ResultadoFiscalItem r = fiscalServiceClient.calcularItem(
+                    item, produto, competencia, tenantId, ctx.endereco(), ctx.ufOrigem(), ctx.crt());
+            if (r.cstPisCofins() == null) {
+                continue;
+            }
+            novos.add(criarSnapshot(item, r, tenantId, userId, agora, versaoDe(atual) + 1,
+                    String.format(Constants.FISCAL_MOTIVO_RECALCULO_PIS_COFINS, competencia)));
+        }
+        if (novos.isEmpty()) {
+            return;
+        }
+        pedidoItemFiscalSnapshotRepository.saveAll(novos);
+        pedido.setLastUpdatedBy(userId);
+        eventPublisher.publishEvent(
+                new PedidoAuditoriaEvent(Constants.AUDIT_ACAO_PEDIDO_SNAPSHOT_FISCAL_RECALCULADO, pedido));
+    }
+
+    /** Registra em audit.events que o usuário pediu o reenvio da nota (só chamar depois de o reenvio aceito). */
+    @Transactional
+    public void registrarReenvioNota(Pedido pedido) {
+        eventPublisher.publishEvent(new PedidoAuditoriaEvent(Constants.AUDIT_ACAO_PEDIDO_NOTA_REENVIADA, pedido));
+    }
+
+    private static int versaoDe(PedidoItemFiscalSnapshot s) {
+        return s.getVersao() == null ? 1 : s.getVersao();
+    }
+
+    /** Versão 1 no faturamento; versão 2+ (com motivo) só no recálculo do reenvio. */
     private PedidoItemFiscalSnapshot criarSnapshot(PedidoItem item, FiscalServiceClient.ResultadoFiscalItem r,
-                                                    Long tenantId, UUID userId, Instant agora) {
+                                                    Long tenantId, UUID userId, Instant agora, int versao,
+                                                    String motivoCorrecao) {
         PedidoItemFiscalSnapshot snapshot = PedidoItemFiscalSnapshot.builder()
                 .pedidoItem(item)
-                .versao(1)
+                .versao(versao)
+                .motivoCorrecao(motivoCorrecao)
                 .baseCalculo(r.baseCalculo())
                 .valorIbsEstadual(r.valorIbsEstadual())
                 .valorIbsMunicipal(r.valorIbsMunicipal())
