@@ -5,6 +5,13 @@ import { MessageService } from 'primeng/api';
 
 import { ProdutosForm } from './produtos-form';
 
+// jsdom não tem ResizeObserver e o PrimeNG (Tabs) usa
+(globalThis as any).ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 describe('ProdutosForm', () => {
   let component: ProdutosForm;
   let fixture: ComponentFixture<ProdutosForm>;

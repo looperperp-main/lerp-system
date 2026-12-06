@@ -37,6 +37,13 @@ function pedidoBase(extra: Partial<Pedido> = {}): Pedido {
   return { id: 'p1', status: 'FATURADO', itens: [], ...extra } as Pedido;
 }
 
+// jsdom não tem ResizeObserver e o PrimeNG (Select/Dialog) usa
+(globalThis as any).ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 describe('PedidoDetalhe', () => {
   let fixture: ComponentFixture<PedidoDetalhe>;
   let component: PedidoDetalhe;
@@ -63,7 +70,14 @@ describe('PedidoDetalhe', () => {
       providers: [
         provideRouter([]),
         MessageService,
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'p1' } } } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { paramMap: { get: () => 'p1' } },
+            // o Breadcrumb do layout lê route.root.firstChild.snapshot.data
+            root: { firstChild: null, snapshot: { data: {} } },
+          },
+        },
         { provide: PedidoService, useValue: pedidoService },
         { provide: ClientesService, useValue: { getAll: vazio } },
         { provide: VendedorService, useValue: { getAll: vazio } },
