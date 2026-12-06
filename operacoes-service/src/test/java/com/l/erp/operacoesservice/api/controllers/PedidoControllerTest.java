@@ -9,6 +9,7 @@ import com.l.erp.operacoesservice.api.dto.PedidoItemRequestDTO;
 import com.l.erp.operacoesservice.api.dto.PedidoRequestDTO;
 import com.l.erp.operacoesservice.api.dto.PedidoResponseDTO;
 import com.l.erp.operacoesservice.api.mappers.PedidoAssembler;
+import com.l.erp.operacoesservice.services.vendas.EmissaoFaturamentoService;
 import com.l.erp.operacoesservice.api.mappers.PedidoMapper;
 import com.l.erp.operacoesservice.domain.vendas.Pedido;
 import com.l.erp.operacoesservice.domain.vendas.PedidoItem;
@@ -58,6 +59,8 @@ class PedidoControllerTest {
     private PedidoMapper mapper;
     @MockitoBean
     private PedidoAssembler assembler;
+    @MockitoBean
+    private EmissaoFaturamentoService emissaoFaturamentoService;
 
     private static final Long TENANT_ID = 1L;
     private static final UUID USER_ID = UUID.randomUUID();
@@ -200,6 +203,37 @@ class PedidoControllerTest {
                         .header(Constants.HEADER_TENANT_ID, TENANT_ID)
                         .header(Constants.HEADER_USER_ID, USER_ID))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(authorities = "PEDIDO_FATURAMENTO")
+    void reenviarNotaDeveChamarOServicoDeEmissaoComOsItensDoPedido() throws Exception {
+        UUID id = UUID.randomUUID();
+        Pedido pedido = Pedido.builder().id(id).clienteId(CLIENTE_ID).status(StatusPedido.FATURADO).build();
+        when(service.listarItens(id)).thenReturn(List.of());
+        when(emissaoFaturamentoService.reenviar(id, TENANT_ID, USER_ID, List.of())).thenReturn(pedido);
+        when(mapper.toResponseDto(pedido)).thenReturn(responseDto(id));
+
+        mockMvc.perform(post("/api/v1/pedidos/{id}/reenviar-nota", id)
+                        .header(Constants.HEADER_TENANT_ID, TENANT_ID)
+                        .header(Constants.HEADER_USER_ID, USER_ID))
+                .andExpect(status().isOk());
+
+        verify(emissaoFaturamentoService).reenviar(id, TENANT_ID, USER_ID, List.of());
+    }
+
+    @Test
+    @WithMockUser(authorities = "PEDIDO_FATURAMENTO")
+    void reenviarNotaSemFalhaDeveRetornarConflito() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(service.listarItens(id)).thenReturn(List.of());
+        when(emissaoFaturamentoService.reenviar(id, TENANT_ID, USER_ID, List.of()))
+                .thenThrow(new BusinessException(Constants.PEDIDO_SEM_FALHA_DE_ENVIO, HttpStatus.CONFLICT));
+
+        mockMvc.perform(post("/api/v1/pedidos/{id}/reenviar-nota", id)
+                        .header(Constants.HEADER_TENANT_ID, TENANT_ID)
+                        .header(Constants.HEADER_USER_ID, USER_ID))
+                .andExpect(status().isConflict());
     }
 
     @Test

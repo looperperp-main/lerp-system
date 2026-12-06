@@ -5,6 +5,7 @@ import com.l.erp.common.util.Constants;
 import com.l.erp.operacoesservice.api.dto.CancelarPedidoRequestDTO;
 import com.l.erp.operacoesservice.api.dto.ExpedirPedidoRequestDTO;
 import com.l.erp.operacoesservice.api.dto.FaturarPedidoRequestDTO;
+import com.l.erp.operacoesservice.services.vendas.EmissaoFaturamentoService;
 import com.l.erp.operacoesservice.api.dto.PedidoRequestDTO;
 import com.l.erp.operacoesservice.api.dto.PedidoResponseDTO;
 import com.l.erp.operacoesservice.api.mappers.PedidoAssembler;
@@ -53,8 +54,12 @@ public class PedidoController {
     private final PedidoAssembler assembler;
     private final PagedResourcesAssembler<Pedido> pagedResourcesAssembler;
 
+    private final EmissaoFaturamentoService emissaoFaturamentoService;
+
     public PedidoController(PedidoService service, PedidoMapper mapper, PedidoAssembler assembler,
-                             PagedResourcesAssembler<Pedido> pagedResourcesAssembler) {
+                             PagedResourcesAssembler<Pedido> pagedResourcesAssembler,
+                             EmissaoFaturamentoService emissaoFaturamentoService) {
+        this.emissaoFaturamentoService = emissaoFaturamentoService;
         this.service = service;
         this.mapper = mapper;
         this.assembler = assembler;
@@ -139,6 +144,16 @@ public class PedidoController {
                 service.faturar(id, tenantId(), userId(), dto != null ? dto.estabelecimentoId() : null);
         return ResponseEntity.ok(
                 assembler.toFaturamentoModel(resultado, service.listarItens(id), service.listarHistorico(id)));
+    }
+
+    @Operation(summary = "Reenviar nota fiscal",
+            description = "Reenvia à emissão a NF-e/NFS-e que ficou em FALHA_ENVIO. Idempotente: usa a mesma chave do envio original.")
+    @PostMapping("/{id}/reenviar-nota")
+    @PreAuthorize("hasAuthority('PEDIDO_FATURAMENTO')")
+    public ResponseEntity<PedidoResponseDTO> reenviarNota(@PathVariable UUID id) {
+        logger.info("Reenviando nota fiscal do pedido ID: {}", id);
+        Pedido pedido = emissaoFaturamentoService.reenviar(id, tenantId(), userId(), service.listarItens(id));
+        return ResponseEntity.ok(mapper.toResponseDto(pedido));
     }
 
     @Operation(summary = "Cancelar pedido", description = "Cancela o pedido (motivo obrigatório) em qualquer status anterior a FATURADO.")

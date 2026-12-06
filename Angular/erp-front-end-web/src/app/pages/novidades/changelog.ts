@@ -15,6 +15,27 @@ export interface Novidade {
  */
 export const CHANGELOG: Novidade[] = [
   {
+    data: '2026-12-06',
+    titulo: 'Nota fiscal no pedido de venda',
+    descricao:
+      'Ao faturar, o sistema emite a NF-e (produtos) e a NFS-e (serviços) e mostra no pedido a situação da nota, o protocolo e a chave de acesso. Se o envio falhar, você pode reenviar a nota pelo próprio pedido.',
+    tipo: 'novo',
+  },
+  {
+    data: '2026-12-06',
+    titulo: 'Emissão de nota pela matriz ou por uma filial',
+    descricao:
+      'Ao faturar um pedido você escolhe qual estabelecimento emite a nota. Cada filial pode ter o próprio endereço cadastrado e o próprio certificado digital.',
+    tipo: 'novo',
+  },
+  {
+    data: '2026-12-06',
+    titulo: 'Cadastro de produtos para empresas do Simples Nacional',
+    descricao:
+      'O cadastro de produtos agora pede os campos fiscais certos para o regime da sua empresa, e as notas do Simples Nacional passam a ser emitidas corretamente.',
+    tipo: 'melhoria',
+  },
+  {
     data: '2026-09-26',
     titulo: 'Compras: do pedido ao recebimento',
     descricao:

@@ -820,6 +820,7 @@ public class Constants {
     // O2C — Pedido de venda (operacoes-service, schema vendas — spec/modulos/o2c-vendas/o2c-vendas.md §4/§7/§8, Fase 3)
     public static final String PEDIDO = "PEDIDO";
     public static final String PEDIDO_NOT_FOUND = "Pedido não encontrado!";
+    public static final String PEDIDO_SEM_FALHA_DE_ENVIO = "O pedido não tem nota com falha de envio para reenviar.";
     public static final String PEDIDO_SEM_ITENS = "Pedido deve ter ao menos um item";
     public static final String PEDIDO_ITEM_QUANTIDADE_INVALIDA = "Quantidade do item deve ser maior que zero";
     public static final String PEDIDO_ITEM_DESCONTO_INVALIDO =

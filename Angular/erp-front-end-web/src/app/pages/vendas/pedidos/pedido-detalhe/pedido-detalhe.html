@@ -179,6 +179,7 @@
       <button pButton icon="pi pi-refresh" label="Recalcular Preços" class="p-button-text" *ngIf="podeRecalcularPrecos()" [disabled]="processando()" (click)="recalcularPrecos()"></button>
       <button pButton icon="pi pi-send" label="Expedir" *ngIf="podeExpedir()" [disabled]="processando()" (click)="abrirExpedir()"></button>
       <button pButton icon="pi pi-file-check" label="Faturar" *ngIf="podeFaturar()" [disabled]="processando()" (click)="abrirFaturar()"></button>
+      <button pButton icon="pi pi-refresh" label="Reenviar nota fiscal" *ngIf="podeReenviarNota()" [disabled]="processando()" (click)="reenviarNota()"></button>
       <button pButton icon="pi pi-undo" label="Reabrir para Orçamento" class="p-button-text" *ngIf="podeReabrir()" [disabled]="processando()" (click)="reabrir()"></button>
       <button pButton icon="pi pi-times" label="Cancelar Pedido" class="p-button-danger p-button-text" *ngIf="podeCancelar()" [disabled]="processando()" (click)="abrirCancelar()"></button>
     </div>

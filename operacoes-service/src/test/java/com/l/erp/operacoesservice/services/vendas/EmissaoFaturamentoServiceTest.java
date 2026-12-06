@@ -99,6 +99,55 @@ class EmissaoFaturamentoServiceTest {
     }
 
     @Test
+    void reenviaANfeQueFicouEmFalhaDeEnvioComAMesmaChaveDeIdempotencia() {
+        UUID documentoId = UUID.randomUUID();
+        pedido.setStatusEmissao(StatusEmissaoPedido.FALHA_ENVIO);
+        pedido.setMensagemEmissao("emissão fora do ar");
+        when(pedidoRepository.findByIdAndTenantId(pedido.getId(), TENANT)).thenReturn(Optional.of(pedido));
+        when(pedidoRepository.save(pedido)).thenReturn(pedido);
+        doReturn(null).when(service).montarRequest(any(), any());
+        // a chave é a do envio original (id do pedido): reenviar nunca abre uma segunda nota
+        when(emissaoFiscalClient.criarDocumento(any(), eq(pedido.getId().toString()), eq(TENANT), any()))
+                .thenReturn(documentoId);
+
+        service.reenviar(pedido.getId(), TENANT, UUID.randomUUID(), List.of(mercadoria));
+
+        assertThat(pedido.getStatusEmissao()).isEqualTo(StatusEmissaoPedido.ENVIADO);
+        assertThat(pedido.getDocumentoFiscalId()).isEqualTo(documentoId);
+        assertThat(pedido.getMensagemEmissao()).isNull();
+    }
+
+    @Test
+    void reenviarNaoTocaNaNotaQueJaFoiEnviada() {
+        pedido.setStatusEmissao(StatusEmissaoPedido.ENVIADO);
+        pedido.setStatusEmissaoNfse(StatusEmissaoPedido.FALHA_ENVIO);
+        PedidoItem servico = new PedidoItem();
+        servico.setTipoItem(TipoItemPedido.SERVICO);
+        when(pedidoRepository.findByIdAndTenantId(pedido.getId(), TENANT)).thenReturn(Optional.of(pedido));
+        when(pedidoRepository.save(pedido)).thenReturn(pedido);
+        doReturn(null).when(service).montarNfseRequest(any(), any());
+        when(emissaoFiscalClient.criarNfse(any(), eq(pedido.getId() + "-nfse"), eq(TENANT), any()))
+                .thenReturn(UUID.randomUUID());
+
+        service.reenviar(pedido.getId(), TENANT, UUID.randomUUID(), List.of(mercadoria, servico));
+
+        // NF-e já ENVIADA não é reenviada (duplicaria); só a NFS-e que falhou
+        verify(emissaoFiscalClient, never()).criarDocumento(any(), any(), any(), any());
+        assertThat(pedido.getStatusEmissaoNfse()).isEqualTo(StatusEmissaoPedido.ENVIADO);
+    }
+
+    @Test
+    void reenviarSemNenhumaFalhaLancaConflito() {
+        pedido.setStatusEmissao(StatusEmissaoPedido.ENVIADO);
+        when(pedidoRepository.findByIdAndTenantId(pedido.getId(), TENANT)).thenReturn(Optional.of(pedido));
+
+        assertThatThrownBy(() -> service.reenviar(pedido.getId(), TENANT, UUID.randomUUID(), List.of(mercadoria)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(Constants.PEDIDO_SEM_FALHA_DE_ENVIO);
+        verify(emissaoFiscalClient, never()).criarDocumento(any(), any(), any(), any());
+    }
+
+    @Test
     void pedidoSemItemFaturavelNaoDisparaEmissao() {
         service.aoFaturar(evento());
 

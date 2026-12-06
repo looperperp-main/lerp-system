@@ -67,6 +67,11 @@ export class PedidoService {
     });
   }
 
+  /** Reenvia à emissão a nota que ficou em FALHA_ENVIO (idempotente no backend). */
+  reenviarNota(id: string): Observable<Pedido> {
+    return this.http.post<Pedido>(`${this.apiUrl}/${id}/reenviar-nota`, {});
+  }
+
   cancelar(id: string, dto: CancelarPedidoRequest): Observable<Pedido> {
     return this.http.post<Pedido>(`${this.apiUrl}/${id}/cancelar`, dto);
   }

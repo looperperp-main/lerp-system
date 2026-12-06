@@ -317,6 +317,25 @@ export class PedidoDetalhe implements OnInit {
     const status = this.pedido()?.status;
     return status === 'EXPEDIDO' || (status === 'CONFIRMADO' && this.todosItensSaoServico());
   }
+  /** Só quando a nota não chegou à emissão (FALHA_ENVIO); nota já enviada vive na emissão e não se reenvia. */
+  podeReenviarNota(): boolean {
+    const p = this.pedido();
+    return (
+      p?.status === 'FATURADO' &&
+      (p.statusEmissao === 'FALHA_ENVIO' || p.statusEmissaoNfse === 'FALHA_ENVIO')
+    );
+  }
+
+  reenviarNota(): void {
+    const id = this.pedido()?.id;
+    if (!id) return;
+    this.processando.set(true);
+    this.pedidoService.reenviarNota(id).subscribe({
+      next: (p) => this.onAcaoSucesso(p, 'Nota reenviada para a emissão.'),
+      error: (err) => this.onAcaoErro(err, 'Erro ao reenviar a nota.'),
+    });
+  }
+
   valorImpostos(): number {
     const p = this.pedido();
     if (!p?.valorTotalNf) return 0;
@@ -329,6 +348,7 @@ export class PedidoDetalhe implements OnInit {
       this.podeRecalcularPrecos() ||
       this.podeExpedir() ||
       this.podeFaturar() ||
+      this.podeReenviarNota() ||
       this.podeReabrir() ||
       this.podeCancelar()
     );

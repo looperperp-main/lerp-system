@@ -96,6 +96,36 @@ public class EmissaoFaturamentoService {
         pedidoRepository.save(pedido);
     }
 
+    /**
+     * Reenvia só o que ficou em {@code FALHA_ENVIO}. Seguro contra duplicidade: a chave de idempotência é a mesma
+     * do envio original (id do pedido; {@code -nfse} na NFS-e), então a emissão devolve o documento já criado em vez
+     * de abrir outro. Nota ENVIADA nunca é reenviada — o desfecho dela vive na emissão.
+     */
+    @Transactional
+    public Pedido reenviar(UUID pedidoId, Long tenantId, UUID userId, List<PedidoItem> itens) {
+        Pedido pedido = pedidoRepository.findByIdAndTenantId(pedidoId, tenantId)
+                .orElseThrow(() -> new BusinessException(Constants.PEDIDO_NOT_FOUND, HttpStatus.NOT_FOUND));
+        boolean nfeFalhou = pedido.getStatusEmissao() == StatusEmissaoPedido.FALHA_ENVIO;
+        boolean nfseFalhou = pedido.getStatusEmissaoNfse() == StatusEmissaoPedido.FALHA_ENVIO;
+        if (!nfeFalhou && !nfseFalhou) {
+            throw new BusinessException(Constants.PEDIDO_SEM_FALHA_DE_ENVIO, HttpStatus.CONFLICT);
+        }
+        pedido.setLastUpdatedBy(userId);
+        if (nfeFalhou) {
+            List<PedidoItem> mercadorias = itens.stream().filter(i -> i.getTipoItem() == TipoItemPedido.MERCADORIA).toList();
+            if (!mercadorias.isEmpty()) {
+                emitirNfe(pedido, mercadorias);
+            }
+        }
+        if (nfseFalhou) {
+            List<PedidoItem> servicos = itens.stream().filter(i -> i.getTipoItem() == TipoItemPedido.SERVICO).toList();
+            if (!servicos.isEmpty()) {
+                emitirNfse(pedido, servicos);
+            }
+        }
+        return pedidoRepository.save(pedido);
+    }
+
     private static List<PedidoItem> itensDoTipo(PedidoFaturadoEvent event, TipoItemPedido tipo) {
         return event.itens().stream().filter(i -> i.getTipoItem() == tipo).toList();
     }
