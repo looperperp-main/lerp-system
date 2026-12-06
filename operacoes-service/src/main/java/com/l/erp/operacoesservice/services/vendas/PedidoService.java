@@ -478,6 +478,12 @@ public class PedidoService {
                 .valorIcmsUfDestino(r.valorIcmsUfDestino())
                 .valorFcpUfDestino(r.valorFcpUfDestino())
                 .valorIcmsUfRemetente(r.valorIcmsUfRemetente())
+                .cstPisCofins(r.cstPisCofins())
+                .baseCalculoPisCofins(r.baseCalculoPisCofins())
+                .percentualPis(r.percentualPis())
+                .valorPis(r.valorPis())
+                .percentualCofins(r.percentualCofins())
+                .valorCofins(r.valorCofins())
                 .createdAt(agora)
                 .createdBy(userId)
                 .build();

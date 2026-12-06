@@ -42,9 +42,8 @@ import java.util.stream.Collectors;
  *
  * <p>Itens de mercadoria viram NF-e e itens de serviço viram <b>uma</b> NFS-e (colunas próprias no pedido,
  * então o pedido misto emite as duas sem uma sobrescrever a outra). Cada documento tem o próprio
- * desfecho: a falha de um não impede o outro. PIS/COFINS da NF-e saem com alíquotas provisórias do
- * regime normal (o motor fiscal da venda ainda não resolve esses tributos) — troca quando o snapshot
- * ganhar PIS/COFINS reais.</p>
+ * desfecho: a falha de um não impede o outro. PIS/COFINS da NF-e vêm do snapshot (cálculo cumulativo
+ * do fiscal-service); sem eles a nota falha com mensagem clara em vez de sair com tributo inventado.</p>
  */
 @Service
 public class EmissaoFaturamentoService {
@@ -290,8 +289,13 @@ public class EmissaoFaturamentoService {
         String cClassTrib = s.getCClassTrib() != null && !s.getCClassTrib().isBlank() ? s.getCClassTrib() : produto.classTrib();
         exigir(cClassTrib, produto.nome(), "classificação tributária (cClassTrib)");
         BigDecimal base = item.getValorTotal();
-        // Regra do PIS/COFINS (spec/fiscal/pis-cofins-difal-calculo.md §4.1): base exclui o ICMS destacado (STF Tema 69).
-        BigDecimal basePisCofins = base.subtract(ou0(s.getValorIcms()));
+        // PIS/COFINS vêm do snapshot (cálculo do fiscal-service, spec/fiscal/pis-cofins-difal-calculo.md §4). Sem eles
+        // (regime especial, Lucro Real, competência após 2026 ou snapshot antigo) a nota não sai com tributo inventado.
+        if (s.getCstPisCofins() == null) {
+            throw new BusinessException(
+                    String.format(Constants.EMISSAO_ERRO_SNAPSHOT_SEM_PIS_COFINS, produto.nome()),
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
         String unidade = produto.unidade() != null ? produto.unidade() : "UN";
         return new EmissaoFiscalClient.Item(
                 produto.sku() != null ? produto.sku() : item.getProdutoId().toString(),
@@ -305,10 +309,8 @@ public class EmissaoFaturamentoService {
                         s.getPercentualReducaoBaseIcms(), s.getModalidadeBaseCalculoIcms(),
                         s.getBaseCalculo(), s.getPercentualIbsUf(), s.getPercentualIbsMunicipal(), s.getPercentualCbs(),
                         s.getPercentualReducaoAplicado(), s.getValorIbsEstadual(), s.getValorIbsMunicipal(), s.getValorCbs(),
-                        Constants.EMISSAO_CST_PIS_COFINS_PROVISORIO, basePisCofins,
-                        Constants.EMISSAO_ALIQUOTA_PIS_PROVISORIA, imposto(basePisCofins, Constants.EMISSAO_ALIQUOTA_PIS_PROVISORIA),
-                        Constants.EMISSAO_CST_PIS_COFINS_PROVISORIO, basePisCofins,
-                        Constants.EMISSAO_ALIQUOTA_COFINS_PROVISORIA, imposto(basePisCofins, Constants.EMISSAO_ALIQUOTA_COFINS_PROVISORIA),
+                        s.getCstPisCofins(), s.getBaseCalculoPisCofins(), s.getPercentualPis(), s.getValorPis(),
+                        s.getCstPisCofins(), s.getBaseCalculoPisCofins(), s.getPercentualCofins(), s.getValorCofins(),
                         null, null, s.getPercentualFcp(), s.getValorFcp(),
                         s.getValorIcmsUfDestino(), s.getValorFcpUfDestino(), null));
     }
@@ -355,10 +357,6 @@ public class EmissaoFaturamentoService {
         }
         String digitos = valor.replaceAll("\\D", "");
         return digitos.isEmpty() ? null : digitos;
-    }
-
-    private static BigDecimal imposto(BigDecimal base, BigDecimal aliquota) {
-        return base.multiply(aliquota).divide(CEM, 2, RoundingMode.HALF_UP);
     }
 
     private static EmissaoFiscalClient.Endereco endereco(CadastroServiceClient.EnderecoEmissaoRef e) {

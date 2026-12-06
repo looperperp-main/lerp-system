@@ -41,6 +41,13 @@ public class OperacaoFiscalDTO {
     private BigDecimal valorIrrf;
     private BigDecimal valorCsrf;
     private BigDecimal valorInss;
+    // PIS/COFINS cumulativo (Lucro Presumido, produto, competência ≤ 2026) — null nos demais casos.
+    private String cstPisCofins;
+    private BigDecimal baseCalculoPisCofins;
+    private BigDecimal percentualPis;
+    private BigDecimal valorPis;
+    private BigDecimal percentualCofins;
+    private BigDecimal valorCofins;
     // Crédito de entrada (item 4) — só preenchido quando o CFOP é de ENTRADA; null em saída.
     // Quem persiste saldo/aproveitamento é o operacoes-service (AP); aqui é só o valor calculado.
     private BigDecimal valorCreditoIbs;

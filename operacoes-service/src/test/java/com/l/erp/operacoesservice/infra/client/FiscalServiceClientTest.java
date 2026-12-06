@@ -44,6 +44,12 @@ class FiscalServiceClientTest {
                   "valorIcmsUfDestino": 6.78,
                   "valorFcpUfDestino": 1.23,
                   "valorIcmsUfRemetente": 9.87,
+                  "cstPisCofins": "01",
+                  "baseCalculoPisCofins": 87.66,
+                  "percentualPis": 0.6500,
+                  "valorPis": 0.57,
+                  "percentualCofins": 3.0000,
+                  "valorCofins": 2.63,
                   "memoriaCalculo": ["passo 1", "passo 2"]
                 }
                 """;
@@ -69,6 +75,12 @@ class FiscalServiceClientTest {
         assertThat(resultado.valorIcmsUfDestino()).isEqualByComparingTo("6.78");
         assertThat(resultado.valorFcpUfDestino()).isEqualByComparingTo("1.23");
         assertThat(resultado.valorIcmsUfRemetente()).isEqualByComparingTo("9.87");
+        assertThat(resultado.cstPisCofins()).isEqualTo("01");
+        assertThat(resultado.baseCalculoPisCofins()).isEqualByComparingTo("87.66");
+        assertThat(resultado.percentualPis()).isEqualByComparingTo("0.6500");
+        assertThat(resultado.valorPis()).isEqualByComparingTo("0.57");
+        assertThat(resultado.percentualCofins()).isEqualByComparingTo("3.0000");
+        assertThat(resultado.valorCofins()).isEqualByComparingTo("2.63");
         server.verify();
     }
 

@@ -182,6 +182,24 @@ public class PedidoItemFiscalSnapshot extends BaseTenantEntity {
     @Column(name = "valor_icms_uf_remetente", precision = 15, scale = 2)
     private BigDecimal valorIcmsUfRemetente;
 
+    @Column(name = "cst_pis_cofins", length = 2)
+    private String cstPisCofins;
+
+    @Column(name = "base_calculo_pis_cofins", precision = 15, scale = 2)
+    private BigDecimal baseCalculoPisCofins;
+
+    @Column(name = "percentual_pis", precision = 7, scale = 4)
+    private BigDecimal percentualPis;
+
+    @Column(name = "valor_pis", precision = 15, scale = 2)
+    private BigDecimal valorPis;
+
+    @Column(name = "percentual_cofins", precision = 7, scale = 4)
+    private BigDecimal percentualCofins;
+
+    @Column(name = "valor_cofins", precision = 15, scale = 2)
+    private BigDecimal valorCofins;
+
     @NotNull
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

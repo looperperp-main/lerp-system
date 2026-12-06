@@ -1,6 +1,6 @@
 # Emissão Fiscal — NF-e, CT-e, NFS-e, NFCom, NF3e (plano)
 
-> Última atualização: 28 de novembro de 2026 (NFS-e: removida a configuração por emitente — município/IM vêm do estabelecimento no pedido e o provedor é sempre ADN, §4.4; antes: 5 de outubro de 2026 (NFS-e/ADN: pendências respondidas e fatias 3.1–3.6 no §4.4; antes: 2 de outubro de 2026 — NFS-e antes da etapa 3, provedor atrás de porta com ADN primeiro — §4.4/§5; Etapa 2, Fatia 6 — primeira homologação real, ver nota no §5))
+> Última atualização: 6 de dezembro de 2026 (link para `notas-tomadas.md` no §6; antes: 28 de novembro de 2026 (NFS-e: removida a configuração por emitente — município/IM vêm do estabelecimento no pedido e o provedor é sempre ADN, §4.4; antes: 5 de outubro de 2026 (NFS-e/ADN: pendências respondidas e fatias 3.1–3.6 no §4.4; antes: 2 de outubro de 2026 — NFS-e antes da etapa 3, provedor atrás de porta com ADN primeiro — §4.4/§5; Etapa 2, Fatia 6 — primeira homologação real, ver nota no §5)))
 
 Escrito para ser lido do zero. Nada aqui foi implementado — é planejamento.
 
@@ -1022,6 +1022,9 @@ mais rápida que a 1 porque reaproveita a infra. Não há estimativa em
 dias/horas neste doc — não é verificável sem começar a implementar.
 
 ## 6. Riscos e decisões em aberto
+
+- **Notas tomadas (DF-e recebidos, Fase 2):** especificação própria em
+  [`notas-tomadas.md`](notas-tomadas.md), incluindo o começo da relação com contas a pagar.
 
 - ~~Confirmar autorizador de NF-e por UF contra o manual vigente~~ —
   **resolvido em dado (14/09/2026)**, `webservices-nfe-referencia.md`. E o

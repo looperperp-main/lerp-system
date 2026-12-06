@@ -77,6 +77,10 @@ public class MotorFiscalRequest {
     // de cfop/naturezaOperacao acima): sem eles não dá pra distinguir "sem DIFAL" de "esqueceram".
     private String indFinal;   // "0" normal | "1" consumidor final
     private String indIEDest; // "1" contribuinte | "2" contribuinte isento | "9" não contribuinte
+    // PIS/COFINS monofásico ou alíquota zero (Lei 10.147/2000 etc.): o motor não tem a lista de NCMs,
+    // então é declarado pelo chamador. true ⇒ PIS/COFINS saem null (a emissão bloqueia em vez de
+    // destacar 3,65% onde não cabe). Ausente/false ⇒ assume regime cumulativo básico.
+    private Boolean pisCofinsRegimeEspecial;
     // Retenção na fonte (fatia 3e, declarada pelo chamador — mesmo padrão de cClassTrib): o motor
     // calcula os VALORES retidos, nunca decide sozinho se uma operação sofre retenção.
     private Boolean issRetidoNaFonte;

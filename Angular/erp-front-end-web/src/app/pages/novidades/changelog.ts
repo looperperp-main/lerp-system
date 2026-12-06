@@ -16,6 +16,20 @@ export interface Novidade {
 export const CHANGELOG: Novidade[] = [
   {
     data: '2026-12-06',
+    titulo: 'PIS e COFINS calculados na nota fiscal',
+    descricao:
+      'As notas de empresas do Lucro Presumido passam a sair com PIS e COFINS calculados pelas regras fiscais do sistema. Se o cálculo não puder ser feito para um item, a nota é bloqueada com um aviso para você revisar o cadastro do produto.',
+    tipo: 'melhoria',
+  },
+  {
+    data: '2026-12-06',
+    titulo: 'Estabelecimento na lista de endereços da pessoa',
+    descricao:
+      'No cadastro de pessoas jurídicas com filial, a lista de endereços agora mostra a qual estabelecimento (matriz ou filial) cada endereço pertence.',
+    tipo: 'melhoria',
+  },
+  {
+    data: '2026-12-06',
     titulo: 'Nota fiscal no pedido de venda',
     descricao:
       'Ao faturar, o sistema emite a NF-e (produtos) e a NFS-e (serviços) e mostra no pedido a situação da nota, o protocolo e a chave de acesso. Se o envio falhar, você pode reenviar a nota pelo próprio pedido.',

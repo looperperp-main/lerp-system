@@ -563,6 +563,12 @@ quando se olha o motor inteiro, e que não estava escrito em lugar nenhum. Os tr
   faltando. Teste novo em `MotorFiscalServiceTest`
   (`legado_2026_avisaPisCofinsApuracaoExterna`) cobre o caminho de 2026, que
   antes não tinha teste nenhum.
+  **Complemento (6 de dezembro de 2026, não testado):** o PIS/COFINS cumulativo
+  (Lucro Presumido, 0,65%/3,00%, base = valor − ICMS) passou a ser calculado
+  pelo motor e consumido na emissão — ver `pis-cofins-difal-calculo.md`, Fase A.
+  **Complemento (6 de dezembro de 2026, não testado):** o PIS/COFINS cumulativo
+  (Lucro Presumido, 0,65%/3,00%, base = valor − ICMS) passou a ser calculado
+  pelo motor e consumido na emissão — ver `pis-cofins-difal-calculo.md`, Fase A.
 - **7.10 Fallbacks parametrizados da `spec/Fin.md` §1.9** — especificados, não
   implementados (a §1.4.9 do Fin.md já registra isso).
 - **7.11 Split payment é só o valor.** Liquidação real e integração com a

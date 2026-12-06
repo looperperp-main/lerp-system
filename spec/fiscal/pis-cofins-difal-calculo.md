@@ -1,8 +1,16 @@
 # Cálculo real de PIS/COFINS (Lucro Presumido) e DIFAL/FCP no `fiscal-service`
 
-> Última atualização: 26 de setembro de 2026
+> Última atualização: 6 de dezembro de 2026
 
-Status: **Fase A (PIS/COFINS) ainda spec, nada implementado** — issue
+Status: **Fase A (PIS/COFINS) implementada em código em 6/12/2026, NÃO
+testada** — motor (`fiscal-service`) calcula cumulativo/Lucro Presumido; o
+`operacoes-service` grava os 6 campos no `pedido_item_fiscal_snapshot`
+(changeset `vendas-012`) e o `EmissaoFaturamentoService` usa o snapshot em vez
+das constantes provisórias. Lucro Real bloqueado; snapshot sem PIS/COFINS em
+regime normal falha com 422 (fallback de recálculo no reenvio **não**
+implementado). Risco: o flag `pisCofinsRegimeEspecial` (monofásico) existe no
+motor mas não no cadastro de produto — produto monofásico sai tributado a
+3,65% até o cadastro ganhar o campo. Issue
 [#101](https://github.com/looperperp-main/lerp-system/issues/101). **Fase B
 (DIFAL/FCP) implementada em código em 26/09/2026** — issue
 [#103](https://github.com/looperperp-main/lerp-system/issues/103):

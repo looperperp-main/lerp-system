@@ -89,6 +89,12 @@ export class PessoaForm implements OnInit {
   /** Matriz e filiais ativas da pessoa PJ: o endereço pode ser da matriz (padrão) ou de uma filial. */
   estabelecimentosOptions: { label: string; value: string | null }[] = [];
 
+  /** Rótulo do estabelecimento do endereço; sem estabelecimentoId o endereço é da matriz. */
+  rotuloEstabelecimento(estabelecimentoId: string | null | undefined): string {
+    const opcao = this.estabelecimentosOptions.find((o) => o.value === (estabelecimentoId ?? null));
+    return opcao ? opcao.label : 'Matriz';
+  }
+
   private carregarEstabelecimentos(): void {
     if (!this.pessoaId || this.formPessoa.get('tipo')?.value !== 'PJ') return;
     this.estabelecimentoService.listar(this.pessoaId).subscribe({

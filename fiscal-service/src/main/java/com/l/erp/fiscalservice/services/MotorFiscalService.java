@@ -281,6 +281,16 @@ public class MotorFiscalService {
         // gerar guia é responsabilidade do futuro AR/contas-a-receber, não deste serviço.
         Retencao retencao = calcularRetencao(req, valorTributavel, legado.iss(), tenantId, memoria);
 
+        // PIS/COFINS cumulativo (spec/fiscal/pis-cofins-difal-calculo.md §4): só em 2026, Lucro Presumido,
+        // produto. Base = valor tributável − ICMS próprio destacado (STF Tema 69); IBS/CBS/IS não entram.
+        boolean pisCofins = transicao.pisCofinsVigente() && calculaPisCofins(req, servico);
+        BigDecimal basePisCofins = pisCofins ? valorTributavel.subtract(ouZero(legado.icms())) : null;
+        BigDecimal valorPis = pisCofins ? pct(basePisCofins, Constants.FISCAL_PIS_CUMULATIVO_PCT) : null;
+        BigDecimal valorCofins = pisCofins ? pct(basePisCofins, Constants.FISCAL_COFINS_CUMULATIVO_PCT) : null;
+        if (pisCofins) {
+            memoria.add(Constants.FISCAL_MEMORIA_PIS_COFINS_CUMULATIVO.formatted(valorPis, valorCofins));
+        }
+
         memoria.add("Regime: " + regime.name() + " (redução de alíquota " + regime.reducaoPercentual() + "%)");
         memoria.add("IS: " + valorIs + " (alíquota " + aliqIs + "%)");
         memoria.add("Base IBS/CBS (valor + IS): " + base);
@@ -297,6 +307,12 @@ public class MotorFiscalService {
                 .valorSplitIbs(valorSplitIbs)
                 .valorSplitCbs(valorSplitCbs)
                 .valorIcms(legado.icms())
+                .cstPisCofins(pisCofins ? Constants.FISCAL_CST_PIS_COFINS_TRIBUTAVEL_BASICA : null)
+                .baseCalculoPisCofins(basePisCofins)
+                .percentualPis(pisCofins ? Constants.FISCAL_PIS_CUMULATIVO_PCT : null)
+                .valorPis(valorPis)
+                .percentualCofins(pisCofins ? Constants.FISCAL_COFINS_CUMULATIVO_PCT : null)
+                .valorCofins(valorCofins)
                 .valorIss(legado.iss())
                 .valorIssRetido(retencao.issRetido())
                 .valorIrrf(retencao.irrf())
@@ -495,6 +511,12 @@ public class MotorFiscalService {
     private record FatoresRegime(BigDecimal fatorIbs, BigDecimal fatorCbs) {
     }
 
+    /** PIS/COFINS cumulativo só para Lucro Presumido em produto de saída e sem regime especial declarado. */
+    private static boolean calculaPisCofins(MotorFiscalRequest req, boolean servico) {
+        return !servico && Constants.REGIME_LUCRO_PRESUMIDO.equals(req.getRegimeEmpresa())
+                && !Boolean.TRUE.equals(req.getPisCofinsRegimeEspecial());
+    }
+
     /**
      * ICMS (produto) ou ISS (serviço) proporcional ao remanescente da transição (fatia 3c) — o
      * motor MULTIPLICA o tributo cheio pelo {@code pctRemanescente} da competência; nunca os
@@ -510,8 +532,12 @@ public class MotorFiscalService {
             return Legado.NENHUM;
         }
         if (transicao.pisCofinsVigente()) {
-            log.warn("{} (tenant={}, cfop={})", Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA, tenantId, req.getCfop());
-            memoria.add(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA);
+            if (Boolean.TRUE.equals(req.getPisCofinsRegimeEspecial())) {
+                memoria.add(Constants.FISCAL_AVISO_PIS_COFINS_REGIME_ESPECIAL);
+            } else if (!calculaPisCofins(req, servico)) {
+                log.warn("{} (tenant={}, cfop={})", Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA, tenantId, req.getCfop());
+                memoria.add(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA);
+            }
         }
         BigDecimal fatorLegado = transicao.pctRemanescente().divide(CEM);
 

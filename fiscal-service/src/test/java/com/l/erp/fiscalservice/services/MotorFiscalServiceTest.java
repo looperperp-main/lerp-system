@@ -784,6 +784,54 @@ class MotorFiscalServiceTest {
         assertTrue(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
     }
 
+    private static MotorFiscalRequest.MotorFiscalRequestBuilder vendaProduto2026(String regime) {
+        return MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("SP").ufDestino("SP")
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(LocalDate.of(2026, 3, 15))
+                .regimeEmpresa(regime);
+    }
+
+    @Test
+    void pisCofins_lucroPresumido2026_calculaCumulativoSemIcmsNaBase() {
+        OperacaoFiscalDTO r = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO).build(), null);
+
+        assertValor("1800.00", r.getValorIcms());
+        assertValor("8200.00", r.getBaseCalculoPisCofins()); // 10000 − ICMS 1800 (Tema 69)
+        assertValor("53.30", r.getValorPis());               // 0,65%
+        assertValor("246.00", r.getValorCofins());           // 3,00%
+        assertEquals(Constants.FISCAL_CST_PIS_COFINS_TRIBUTAVEL_BASICA, r.getCstPisCofins());
+        assertFalse(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+    }
+
+    @Test
+    void pisCofins_regimeEspecialDeclarado_ficaNullComAviso() {
+        OperacaoFiscalDTO r = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO)
+                .pisCofinsRegimeEspecial(true).build(), null);
+
+        assertNull(r.getValorPis());
+        assertNull(r.getValorCofins());
+        assertNull(r.getCstPisCofins());
+        assertTrue(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_REGIME_ESPECIAL));
+    }
+
+    @Test
+    void pisCofins_lucroReal2026_naoCalcula() {
+        OperacaoFiscalDTO r = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_REAL).build(), null);
+
+        assertNull(r.getValorPis());
+        assertTrue(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+    }
+
+    @Test
+    void pisCofins_competencia2027_tributoExtintoSemCalculoNemAviso() {
+        OperacaoFiscalDTO r = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO)
+                .dataCompetencia(LocalDate.of(2027, 3, 15)).build(), null);
+
+        assertNull(r.getValorPis());
+        assertFalse(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+    }
+
     @Test
     void legado_iss_servico_transicao2029() {
         OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()

@@ -135,7 +135,10 @@ public class FiscalServiceClient {
                                             BigDecimal baseCalculoUfDestino, BigDecimal baseCalculoFcpUfDestino,
                                             BigDecimal percentualIcmsUfDestino, BigDecimal percentualFcpUfDestino,
                                             BigDecimal percentualPartilhaDestino, BigDecimal valorIcmsUfDestino,
-                                            BigDecimal valorFcpUfDestino, BigDecimal valorIcmsUfRemetente) {
+                                            BigDecimal valorFcpUfDestino, BigDecimal valorIcmsUfRemetente,
+                                            String cstPisCofins, BigDecimal baseCalculoPisCofins,
+                                            BigDecimal percentualPis, BigDecimal valorPis,
+                                            BigDecimal percentualCofins, BigDecimal valorCofins) {
     }
 
     @Builder
@@ -154,7 +157,10 @@ public class FiscalServiceClient {
                                        BigDecimal baseCalculoUfDestino, BigDecimal baseCalculoFcpUfDestino,
                                        BigDecimal percentualIcmsUfDestino, BigDecimal percentualFcpUfDestino,
                                        BigDecimal percentualPartilhaDestino, BigDecimal valorIcmsUfDestino,
-                                       BigDecimal valorFcpUfDestino, BigDecimal valorIcmsUfRemetente) {
+                                       BigDecimal valorFcpUfDestino, BigDecimal valorIcmsUfRemetente,
+                                       String cstPisCofins, BigDecimal baseCalculoPisCofins,
+                                       BigDecimal percentualPis, BigDecimal valorPis,
+                                       BigDecimal percentualCofins, BigDecimal valorCofins) {
         private static BigDecimal ou0(BigDecimal v) {
             return v != null ? v : BigDecimal.ZERO;
         }
@@ -201,6 +207,9 @@ public class FiscalServiceClient {
                     .percentualIcmsUfDestino(r.percentualIcmsUfDestino()).percentualFcpUfDestino(r.percentualFcpUfDestino())
                     .percentualPartilhaDestino(r.percentualPartilhaDestino()).valorIcmsUfDestino(r.valorIcmsUfDestino())
                     .valorFcpUfDestino(r.valorFcpUfDestino()).valorIcmsUfRemetente(r.valorIcmsUfRemetente())
+                    .cstPisCofins(r.cstPisCofins()).baseCalculoPisCofins(r.baseCalculoPisCofins())
+                    .percentualPis(r.percentualPis()).valorPis(r.valorPis())
+                    .percentualCofins(r.percentualCofins()).valorCofins(r.valorCofins())
                     .build();
         }
     }

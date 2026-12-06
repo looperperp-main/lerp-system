@@ -1,6 +1,6 @@
 # NF-e para emitente do Simples Nacional — plano
 
-> Última atualização: 30 de novembro de 2026
+> Última atualização: 6 de dezembro de 2026
 > Status: **Fatias 1, 2, 3 (parcial) e 4 (parcial) ESCRITAS em 30/11/2026, NÃO TESTADAS** (ver §9). Plano escrito ao fim da sessão de teste de homologação da Noma (tenant 27).
 > Branch: `feat-emissao`. Regra do projeto: o Claude não roda build/testes; tudo abaixo é "não testado" até o usuário rodar.
 
@@ -145,7 +145,9 @@ contador: CSOSN a usar, se há ST, e se a Noma é indústria (IPI).
   zerado). Atenção: o snapshot passa a guardar o resultado do motor para Simples (CSOSN do motor, IBS/CBS conforme
   regime), mas o emissor continua ignorando ICMS/IBS do motor no CRT 1. Testes: `FiscalServiceClientTest` (+2),
   `PedidoServiceTest` (stub com 7 argumentos).
-- **Constantes PIS/COFINS provisórias (fechada, NÃO testada):** conferidas contra a regra em
+- **Constantes PIS/COFINS provisórias (SUPERADO em 6 de dezembro de 2026: as constantes `*_PROVISORIA` foram
+  removidas e o regime normal usa o PIS/COFINS do motor via snapshot; ver `spec/fiscal/pis-cofins-difal-calculo.md`;
+  texto abaixo é histórico) (fechada, NÃO testada):** conferidas contra a regra em
   `spec/fiscal/pis-cofins-difal-calculo.md` §4.1: Lucro Presumido = cumulativo, 0,65%/3,00%, CST 01 (vale para os dois
   regimes), então **os números estavam certos e não há inconsistência** (o comentário antigo "não cumulativo" é que
   errava; corrigido). Restrição ao regime normal já existia (ramo Simples retorna antes; CRT 2/4 recusados). Correção
@@ -171,3 +173,7 @@ contador: CSOSN a usar, se há ST, e se a Noma é indústria (IPI).
 - **Nota 4 AUTORIZADA em HOMOLOGACAO**, conferido no banco: `status = AUTORIZADO`, `protocolo = 131260154265050`,
   `100 - Autorizado o uso da NF-e`. Notas 1 e 2: 225; nota 3: 434. Totais (ICMS 90,00; PIS 3,25; COFINS 15,00;
   IBS 0,50; CBS 4,50 sobre base 500,00) batem com as alíquotas usadas.
+- **Notas 5, 6, 7 e 8 também AUTORIZADAS em HOMOLOGACAO** (informado pelo usuário em 6 de dezembro de 2026; todas
+  pela matriz, o único emitente testado até aqui). Protocolos **não conferidos no banco** nesta atualização:
+  registrar aqui ao consultar `documento_fiscal` (`protocolo`, `status`). Segue sem teste real: a filial (janeiro de
+  2027) e qualquer CSOSN além do 102.

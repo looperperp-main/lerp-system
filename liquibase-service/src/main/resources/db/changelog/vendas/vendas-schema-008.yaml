@@ -1,0 +1,50 @@
+databaseChangeLog:
+
+  # ──────────────────────────────────────────
+  # PIS/COFINS cumulativo (Lucro Presumido) calculado pelo fiscal-service entra no snapshot, no lugar das
+  # alíquotas provisórias que a emissão aplicava. Colunas nullable: snapshots antigos (versão 1) não têm
+  # o dado e são recalculados na hora do reenvio.
+  # ──────────────────────────────────────────
+  - changeSet:
+      id: vendas-012-add-pis-cofins-snapshot
+      author: vitor-fernandes
+      changes:
+        - addColumn:
+            schemaName: vendas
+            tableName: pedido_item_fiscal_snapshot
+            columns:
+              - column:
+                  name: cst_pis_cofins
+                  type: varchar(2)
+              - column:
+                  name: base_calculo_pis_cofins
+                  type: numeric(15,2)
+              - column:
+                  name: percentual_pis
+                  type: numeric(7,4)
+              - column:
+                  name: valor_pis
+                  type: numeric(15,2)
+              - column:
+                  name: percentual_cofins
+                  type: numeric(7,4)
+              - column:
+                  name: valor_cofins
+                  type: numeric(15,2)
+      rollback:
+        - dropColumn:
+            schemaName: vendas
+            tableName: pedido_item_fiscal_snapshot
+            columns:
+              - column:
+                  name: cst_pis_cofins
+              - column:
+                  name: base_calculo_pis_cofins
+              - column:
+                  name: percentual_pis
+              - column:
+                  name: valor_pis
+              - column:
+                  name: percentual_cofins
+              - column:
+                  name: valor_cofins

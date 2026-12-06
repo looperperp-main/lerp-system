@@ -339,6 +339,13 @@ class EmissaoFaturamentoServiceTest {
         item.setValorTotal(new BigDecimal("100.00"));
         PedidoItemFiscalSnapshot snapshot = new PedidoItemFiscalSnapshot();
         snapshot.setPedidoItem(item);
+        // PIS/COFINS cumulativo calculado pelo fiscal-service (base 100,00: 0,65% e 3,00%)
+        snapshot.setCstPisCofins("01");
+        snapshot.setBaseCalculoPisCofins(new BigDecimal("100.00"));
+        snapshot.setPercentualPis(new BigDecimal("0.6500"));
+        snapshot.setValorPis(new BigDecimal("0.65"));
+        snapshot.setPercentualCofins(new BigDecimal("3.0000"));
+        snapshot.setValorCofins(new BigDecimal("3.00"));
         snapshots.add(snapshot);
         lenient().when(cadastroServiceClient.buscarProdutoParaNota(eq(item.getProdutoId()), any(), any())).thenReturn(
                 new CadastroServiceClient.ProdutoNotaRef("SKU", "Teclado", "UN", ncm, origem, null, classTrib, cst, csosn));
@@ -387,9 +394,28 @@ class EmissaoFaturamentoServiceTest {
         assertThat(req.itens().get(0).origem()).isEqualTo("0");
         assertThat(req.itens().get(0).fiscal().cstIbsCbs()).isEqualTo("000");
         assertThat(req.itens().get(0).fiscal().cClassTrib()).isEqualTo("000001");
+        // PIS/COFINS saem do snapshot, não de alíquota fixa da emissão
+        var fiscal = req.itens().get(0).fiscal();
+        assertThat(fiscal.cstPis()).isEqualTo("01");
+        assertThat(fiscal.cstCofins()).isEqualTo("01");
+        assertThat(fiscal.baseCalculoPis()).isEqualByComparingTo("100.00");
+        assertThat(fiscal.valorPis()).isEqualByComparingTo("0.65");
+        assertThat(fiscal.valorCofins()).isEqualByComparingTo("3.00");
         assertThat(req.destinatario().documento()).isEqualTo("40152424000196");
         assertThat(req.destinatario().inscricaoEstadual()).isEqualTo("123456789");
         assertThat(req.destinatario().endereco().cep()).isEqualTo("35600351");
+    }
+
+    @Test
+    void snapshotSemPisCofinsBloqueiaANotaEmRegimeNormalEmVezDeInventarTributo() {
+        prepararMontagem("3");
+        PedidoItem item = prepararMercadoria("84716052", "0", "000001", "000");
+        snapshots.get(snapshots.size() - 1).setCstPisCofins(null);
+
+        assertThatThrownBy(() -> service.montarRequest(pedido, List.of(item)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Teclado")
+                .hasMessageContaining("PIS/COFINS");
     }
 
     @Test

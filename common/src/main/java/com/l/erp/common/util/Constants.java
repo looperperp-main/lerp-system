@@ -208,17 +208,13 @@ public class Constants {
     // Sem padrão de origem: emitir "0" para produto que não informou esconde dado faltando (NF-e errada).
     public static final String EMISSAO_PRODUTO_DADO_FISCAL_FALTANDO =
             "Produto %s sem %s no cadastro. Complete o cadastro do produto antes de emitir a nota.";
-    // PIS/COFINS PROVISÓRIOS — valem SÓ para emitente de regime normal (CRT 3); o Simples não passa por aqui
-    // (EmissaoFaturamentoService.montarItemSimples usa EMISSAO_CST_PIS_COFINS_SIMPLES, sem valor).
-    // Regra de spec/fiscal/pis-cofins-difal-calculo.md §4: Lucro Presumido = CUMULATIVO, 0,65% (Lei 9.715/1998) e
-    // 3,00% (Lei 9.718/1998), CST 01, base = valor − ICMS destacado. CST 01 vale para os dois regimes, então não há
-    // inconsistência. Lucro Real (não cumulativo, 1,65%/7,60%, com crédito) NÃO está coberto: se o cliente for Real,
-    // confirmar com o contador. O cálculo definitivo virá do fiscal-service (item 7.9); aí estas constantes saem.
-    public static final String EMISSAO_CST_PIS_COFINS_PROVISORIO = "01";
+    // PIS/COFINS de regime normal vêm do snapshot (cálculo cumulativo do fiscal-service, item 7.9). Snapshot sem eles
+    // (regime especial, Lucro Real, competência após 2026 ou snapshot anterior ao cálculo) bloqueia a emissão.
+    public static final String EMISSAO_ERRO_SNAPSHOT_SEM_PIS_COFINS =
+            "Item %s: o cálculo fiscal não trouxe PIS/COFINS (regime especial, Lucro Real ou competência após 2026). "
+                    + "Revise o cadastro fiscal do produto antes de emitir a nota.";
     // CST 49 = outras operações de saída; no Simples Nacional PIS/COFINS vão com esse CST e valor zero (PISOutr/COFINSOutr).
     public static final String EMISSAO_CST_PIS_COFINS_SIMPLES = "49";
-    public static final java.math.BigDecimal EMISSAO_ALIQUOTA_PIS_PROVISORIA = new java.math.BigDecimal("0.65");
-    public static final java.math.BigDecimal EMISSAO_ALIQUOTA_COFINS_PROVISORIA = new java.math.BigDecimal("3.00");
     public static final String EMISSAO_DADOS_PARTE_INDISPONIVEIS ="Não foi possível obter os dados do emitente ou do destinatário para emitir o documento fiscal.";
     public static final String EMISSAO_PESSOA_SEM_ENDERECO ="A pessoa não tem endereço cadastrado, necessário para emitir o documento fiscal.";
 
@@ -741,9 +737,21 @@ public class Constants {
     // IBS/CBS no ano de teste para quem cumprir as obrigações acessórias (§1º) e exige PIS/COFINS
     // integral do mesmo jeito (§2º); só o contribuinte que descumprir recolhe IBS/CBS e compensa
     // contra PIS/COFINS — cálculo de apuração multi-competência, fora do escopo de uma nota isolada.
+    // Atualização (6/12/2026): o motor passa a calcular o valor da NOTA para Lucro Presumido em produto
+    // (spec/fiscal/pis-cofins-difal-calculo.md §4); o aviso abaixo só sai nos demais casos de 2026.
     public static final String FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA =
-            "AVISO: PIS/COFINS ainda vigentes nesta competência (art. 348 da LC 214/2025) — "
-                    + "recolhimento e eventual compensação com IBS/CBS são apurados fora do motor fiscal";
+            "AVISO: PIS/COFINS ainda vigentes nesta competência (art. 348 da LC 214/2025) e não calculados "
+                    + "pelo motor para este caso — recolhimento e eventual compensação com IBS/CBS são apurados fora do motor fiscal";
+    public static final String FISCAL_AVISO_PIS_COFINS_REGIME_ESPECIAL =
+            "AVISO: PIS/COFINS não calculados — item declarado em regime especial (monofásico/alíquota zero); "
+                    + "informe CST e valores à parte";
+    public static final String FISCAL_MEMORIA_PIS_COFINS_CUMULATIVO =
+            "PIS/COFINS cumulativo (Lucro Presumido, base = valor − ICMS, Tema 69 STF; assumido regime básico): "
+                    + "PIS %s | COFINS %s";
+    // Lei 9.715/1998 e Lei 9.718/1998; CST 01 = operação tributável com alíquota básica.
+    public static final BigDecimal FISCAL_PIS_CUMULATIVO_PCT = new BigDecimal("0.65");
+    public static final BigDecimal FISCAL_COFINS_CUMULATIVO_PCT = new BigDecimal("3.00");
+    public static final String FISCAL_CST_PIS_COFINS_TRIBUTAVEL_BASICA = "01";
 
     // Fatia 3e — retenção na fonte (ISS/IRRF/CSRF/INSS), dentro do motor (spec §3, decisão de
     // 30/07/2026). Tributo de fiscal.retencao_config; mesmos valores de Constants.TRIBUTO_*.
