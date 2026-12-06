@@ -141,6 +141,13 @@ public class TabelaFiscalFake implements TabelaFiscal {
         ibsMap.put(chave("3550308", 2026),
                 new AliquotaIbs(new BigDecimal("0.10"), new BigDecimal("0.00"), true));
         cbsMap.put(chave(Constants.REGIME_LUCRO_REAL, 2026), new BigDecimal("0.90"));
+        // PIS/COFINS cumulativo (Lucro Presumido) precisa da mesma curva de CBS que o Lucro Real.
+        cbsMap.put(chave(Constants.REGIME_LUCRO_PRESUMIDO, 2026), new BigDecimal("0.90"));
+
+        // 2027: PIS/COFINS extintos — o motor ainda calcula IBS/CBS, só não calcula PIS/COFINS.
+        ibsMap.put(chave("3550308", 2027),
+                new AliquotaIbs(new BigDecimal("0.05"), new BigDecimal("0.05"), true));
+        cbsMap.put(chave(Constants.REGIME_LUCRO_PRESUMIDO, 2027), new BigDecimal("8.40"));
 
         // Retenção (fatia 3e): só a linha-base nacional (tenant_id NULL) de cada tributo — igual
         // ao recorte do ISS/ICMS acima, sem override de tenant nesta carga.
