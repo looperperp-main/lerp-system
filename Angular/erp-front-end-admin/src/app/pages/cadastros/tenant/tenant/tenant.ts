@@ -192,6 +192,52 @@ export class Tenant {
     }
   }
 
+  // Só o owner do sistema ativa tenant manualmente. O claim "roles" do JWT serve apenas para decidir
+  // se o botão aparece; quem autoriza de verdade é o servidor (hasRole APP_OWNER).
+  readonly ehOwnerDoSistema = this.lerPapelOwnerDoToken();
+
+  private lerPapelOwnerDoToken(): boolean {
+    try {
+      const token = sessionStorage.getItem('auth-token');
+      if (!token) return false;
+      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return Array.isArray(payload.roles) && payload.roles.includes('ROLE_APP_OWNER');
+    } catch {
+      return false;
+    }
+  }
+
+  ativarTenant(tenant: TenantModel) {
+    const tenantId = tenant.id;
+    if (!tenantId) return;
+
+    // Mensagem fixa (sem o nome do tenant): o confirm do PrimeNG pode renderizar HTML.
+    this.confirmationService.confirm({
+      header: 'Ativar tenant',
+      message:
+        'Ativar manualmente este tenant? Ele passará de Pendente para Ativo sem passar pelo fluxo de pagamento.',
+      icon: 'pi pi-check-circle',
+      acceptLabel: 'Ativar',
+      rejectLabel: 'Cancelar',
+      accept: () => {
+        this.tenantService.ativarTenant(tenantId).subscribe({
+          next: () => {
+            this.tenants.update((currentTenants) =>
+              currentTenants.map((t) => (t.id === tenantId ? { ...t, status: 'ATIVO' } : t)),
+            );
+            this.messageService.add({
+              severity: 'success',
+              summary: 'Sucesso',
+              detail: 'Tenant ativado',
+              life: 3000,
+            });
+          },
+          error: (err: HttpErrorResponse) => this.handleError(err, 'Erro ao ativar o Tenant'),
+        });
+      },
+    });
+  }
+
   toggleTenantStatus(tenant: any) {
     const newStatus = tenant.status === 'ATIVO' ? 'SUSPENSO' : 'ATIVO';
 

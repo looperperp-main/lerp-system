@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { Estabelecimento } from './estabelecimento.model';
+import { CodigoRegimeTributario, Estabelecimento } from './estabelecimento.model';
 
 @Injectable({ providedIn: 'root' })
 export class EstabelecimentoService {
@@ -12,10 +12,15 @@ export class EstabelecimentoService {
     return `${environment.apiUrl}/api/v1/pessoas/${pessoaId}/estabelecimentos`;
   }
 
+  /** Estabelecimento emitente do tenant: pessoa dona + regime tributário (CRT). */
+  buscarProprio(): Observable<{ pessoaId: string; crt: CodigoRegimeTributario }> {
+    return this.http.get<{ pessoaId: string; crt: CodigoRegimeTributario }>(
+      `${environment.apiUrl}/api/v1/estabelecimentos/proprio`,
+    );
+  }
+
   buscarPessoaIdProprio(): Observable<string> {
-    return this.http
-      .get<{ pessoaId: string }>(`${environment.apiUrl}/api/v1/estabelecimentos/proprio`)
-      .pipe(map((response) => response.pessoaId));
+    return this.buscarProprio().pipe(map((response) => response.pessoaId));
   }
 
   listar(pessoaId: string): Observable<Estabelecimento[]> {

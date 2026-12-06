@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.dto;
 
+import com.l.erp.cadastroservice.domain.enumerators.FinalidadeProduto;
 import com.l.erp.cadastroservice.domain.enumerators.TipoProduto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -32,6 +33,10 @@ public record ProdutoDTO(
         // que ainda não enviam o campo).
         TipoProduto tipo,
 
+        // D6 (spec/modulos/estoque/estoque.md §12). Nulo = REVENDA (default aplicado no
+        // ProdutoService, compatível com clientes que ainda não enviam o campo).
+        FinalidadeProduto finalidade,
+
         @NotBlank
         @Size(max = 10)
         String unidade,
@@ -51,6 +56,20 @@ public record ProdutoDTO(
         // obrigatório quando tipo=SERVICO (validado em ProdutoService.validarTipo).
         @Size(max = 10)
         String classTrib,
+
+        // CST do IBS/CBS; obrigatório para SERVICO e para MERCADORIA fora do Simples Nacional
+        // (validado em ProdutoService.validarTipo, que lê o CRT do estabelecimento próprio).
+        @Size(max = 3)
+        String cstIbsCbs,
+
+        // CSOSN (Simples Nacional, 3 dígitos); obrigatório p/ MERCADORIA se o emitente é do Simples,
+        // opcional nos demais casos (validado em ProdutoService.validarTipo).
+        @Size(max = 3)
+        String csosn,
+
+        // NFS-e nacional: cTribNac (6 dígitos); obrigatório quando tipo=SERVICO (validado em ProdutoService).
+        @Size(max = 6)
+        String codigoTributacaoNacional,
 
         @Size(max = 14)
         String ean,

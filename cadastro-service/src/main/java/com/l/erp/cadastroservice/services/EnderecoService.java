@@ -49,6 +49,15 @@ public class EnderecoService {
 
     @Transactional
     public Endereco create(UUID pessoaId, EnderecoRequestDTO dto, Long tenantId, UUID userId) {
+        return create(pessoaId, dto, tenantId, userId, null);
+    }
+
+    /**
+     * {@code estabelecimentoId} grava o endereço numa filial da pessoa PJ (a filial emite nota com o próprio
+     * endereço); sem ele o endereço de PJ vai pra matriz, como sempre.
+     */
+    @Transactional
+    public Endereco create(UUID pessoaId, EnderecoRequestDTO dto, Long tenantId, UUID userId, UUID estabelecimentoId) {
         logger.debug("Criando endereço para a pessoa {}", pessoaId);
         UUID correlationId = getCorrelationIdFromRequest(logger);
 
@@ -70,7 +79,12 @@ public class EnderecoService {
 
         Endereco entity = new Endereco();
         if (pessoa.getTipo() == TipoPessoa.PJ) {
-            entity.setEstabelecimento(estabelecimentoService.buscarMatrizPorPessoa(pessoaId, tenantId));
+            // findById confere que o estabelecimento é desta pessoa e deste tenant (404 se não for)
+            entity.setEstabelecimento(estabelecimentoId != null
+                    ? estabelecimentoService.findById(estabelecimentoId, pessoaId, tenantId)
+                    : estabelecimentoService.buscarMatrizPorPessoa(pessoaId, tenantId));
+        } else if (estabelecimentoId != null) {
+            throw new BusinessException(Constants.END_ESTABELECIMENTO_SO_PESSOA_JURIDICA, HttpStatus.BAD_REQUEST);
         } else {
             entity.setPessoa(pessoa);
         }

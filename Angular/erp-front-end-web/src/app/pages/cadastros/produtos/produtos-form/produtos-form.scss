@@ -11,6 +11,16 @@
   background: rgba(255, 255, 255, 0.03);
 }
 
+// Dica sob o campo (ex.: CSOSN): no modo claro o vidro do modal é cinza e o texto precisa ser branco para ler.
+.jb-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+:host-context(html.theme-light) .jb-hint {
+  color: #fff;
+}
+
 .jb-empty-hint {
   text-align: center;
   color: var(--muted);

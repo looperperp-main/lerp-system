@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.domain;
 
+import com.l.erp.cadastroservice.domain.enumerators.FinalidadeProduto;
 import com.l.erp.cadastroservice.domain.enumerators.TipoProduto;
 import com.l.erp.cadastroservice.repository.filter.BaseTenantEntity;
 import jakarta.persistence.CascadeType;
@@ -64,6 +65,15 @@ public class Produto extends BaseTenantEntity {
     @Column(name = "tipo", nullable = false, length = 12)
     private TipoProduto tipo;
 
+    // D6 (spec/modulos/estoque/estoque.md §12) — para que serve o produto: revenda, uso e
+    // consumo interno, matéria-prima ou produto acabado de produção própria (Fase 2).
+    // Default REVENDA cobre o cadastro existente (produtos hoje são todos de revenda).
+    @NotNull
+    @ColumnDefault("'REVENDA'")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "finalidade", nullable = false, length = 15)
+    private FinalidadeProduto finalidade;
+
     @Size(max = 10)
     @NotNull
     @Column(name = "unidade", nullable = false, length = 10)
@@ -88,6 +98,21 @@ public class Produto extends BaseTenantEntity {
     @Size(max = 10)
     @Column(name = "class_trib", length = 10)
     private String classTrib;
+
+    // CST do IBS/CBS (NF-e grupo UB12): o motor fiscal não o resolve, então vem do cadastro.
+    @Size(max = 3)
+    @Column(name = "cst_ibs_cbs", length = 3)
+    private String cstIbsCbs;
+
+    // CSOSN do ICMS para emitente do Simples Nacional (NF-e); opcional, exigido na emissão quando o CRT é 1.
+    @Size(max = 3)
+    @Column(name = "csosn", length = 3)
+    private String csosn;
+
+    // NFS-e nacional (fatia 3.7): cTribNac de 6 dígitos (item + subitem + desdobro da LC 116), só serviço.
+    @Size(max = 6)
+    @Column(name = "codigo_tributacao_nacional", length = 6)
+    private String codigoTributacaoNacional;
 
     @Size(max = 14)
     @Column(name = "ean", length = 14)

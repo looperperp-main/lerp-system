@@ -52,12 +52,18 @@ export class PessoaService {
     return this.http.get<any>(this.fixHateoasUrl(url));
   }
 
-  salvarEndereco(url: string, endereco: Endereco): Observable<Endereco> {
+  /** {@code estabelecimentoId} grava o endereço de uma PJ numa filial (a filial emite nota com o próprio endereço); sem ele vai pra matriz. */
+  salvarEndereco(
+    url: string,
+    endereco: Endereco,
+    estabelecimentoId?: string | null,
+  ): Observable<Endereco> {
     const fixedUrl = this.fixHateoasUrl(url);
     if (endereco.id) {
       return this.http.put<Endereco>(`${fixedUrl}/${endereco.id}`, endereco);
     }
-    return this.http.post<Endereco>(fixedUrl, endereco);
+    const params: Record<string, string> = estabelecimentoId ? { estabelecimentoId } : {};
+    return this.http.post<Endereco>(fixedUrl, endereco, { params });
   }
 
   // --- MÉTODOS PARA CONTATO ---

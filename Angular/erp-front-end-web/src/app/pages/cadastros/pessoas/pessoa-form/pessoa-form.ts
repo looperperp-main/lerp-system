@@ -14,6 +14,7 @@ import { TableModule } from 'primeng/table';
 import { KeyFilter } from 'primeng/keyfilter';
 import { distinctUntilChanged, filter, finalize } from 'rxjs';
 import { MessageService } from 'primeng/api';
+import { EstabelecimentoService } from '../../estabelecimento/estabelecimento.service';
 
 @Component({
   selector: 'app-pessoa-form',
@@ -82,7 +83,36 @@ export class PessoaForm implements OnInit {
     private pessoaService: PessoaService,
     private messageService: MessageService,
     private cdr: ChangeDetectorRef,
+    private estabelecimentoService: EstabelecimentoService,
   ) {}
+
+  /** Matriz e filiais ativas da pessoa PJ: o endereço pode ser da matriz (padrão) ou de uma filial. */
+  estabelecimentosOptions: { label: string; value: string | null }[] = [];
+
+  /** Rótulo do estabelecimento do endereço; sem estabelecimentoId o endereço é da matriz. */
+  rotuloEstabelecimento(estabelecimentoId: string | null | undefined): string {
+    const opcao = this.estabelecimentosOptions.find((o) => o.value === (estabelecimentoId ?? null));
+    return opcao ? opcao.label : 'Matriz';
+  }
+
+  private carregarEstabelecimentos(): void {
+    if (!this.pessoaId || this.formPessoa.get('tipo')?.value !== 'PJ') return;
+    this.estabelecimentoService.listar(this.pessoaId).subscribe({
+      next: (lista) => {
+        const ativos = lista.filter((e) => e.ativo);
+        // só vale a pena escolher quando existe filial; com só a matriz o endereço vai pra ela como sempre
+        this.estabelecimentosOptions =
+          ativos.length > 1
+            ? ativos.map((e) => ({
+                label: `${e.matriz ? 'Matriz' : 'Filial ' + e.ordem} — ${e.cnpjCompleto}`,
+                value: e.matriz ? null : e.id!,
+              }))
+            : [];
+        this.cdr.detectChanges();
+      },
+      error: () => (this.estabelecimentosOptions = []),
+    });
+  }
 
   ngOnInit() {
     this.formPessoa = this.fb.group({
@@ -110,6 +140,7 @@ export class PessoaForm implements OnInit {
       ibgeCodigo: [''],
       pais: [''],
       principal: [false, Validators.required],
+      estabelecimentoId: [null],
     });
 
     // cMun é obrigatório no XML da NF-e pro emitente (Estabelecimento) — endereço de Pessoa PF
@@ -212,6 +243,7 @@ export class PessoaForm implements OnInit {
 
   // --- ENDEREÇO ---
   carregarEnderecos() {
+    this.carregarEstabelecimentos();
     const url = this.pessoaSalva?._links?.enderecos?.href;
     if (url) {
       this.pessoaService.listarEnderecos(url).subscribe((res) => {
@@ -230,8 +262,15 @@ export class PessoaForm implements OnInit {
     const url = this.pessoaSalva?._links?.enderecos?.href;
     if (!url) return;
 
-    this.pessoaService.salvarEndereco(url, this.formEndereco.value).subscribe(() => {
-      this.formEndereco.reset({ tipo: 'COMERCIAL', pais: 'Brasil', principal: false });
+    // estabelecimentoId não faz parte do corpo: vai como parâmetro (PJ: vazio = matriz, senão a filial escolhida)
+    const { estabelecimentoId, ...endereco } = this.formEndereco.value;
+    this.pessoaService.salvarEndereco(url, endereco, estabelecimentoId).subscribe(() => {
+      this.formEndereco.reset({
+        tipo: 'COMERCIAL',
+        pais: 'Brasil',
+        principal: false,
+        estabelecimentoId: null,
+      });
       this.messageService.add({
         severity: 'success',
         summary: 'Sucesso',

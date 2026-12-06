@@ -5,7 +5,11 @@ import io.github.bucket4j.Bucket;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.DefaultCorsProcessor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -91,7 +95,7 @@ public class RateLimitFilter implements Filter {
         if (ARGON2_PATHS.contains(httpRequest.getRequestURI())) {
             Bucket argon2Bucket = argon2Buckets.computeIfAbsent(key, k -> createArgon2Bucket());
             if (!argon2Bucket.tryConsume(1)) {
-                respondTooManyRequests(httpResponse);
+                respondTooManyRequests(httpRequest, httpResponse);
                 return;
             }
         }
@@ -101,12 +105,25 @@ public class RateLimitFilter implements Filter {
         if (bucket.tryConsume(1)) {
             chain.doFilter(request, response);
         } else {
-            respondTooManyRequests(httpResponse);
+            respondTooManyRequests(httpRequest, httpResponse);
         }
     }
 
-    private void respondTooManyRequests(HttpServletResponse httpResponse) throws IOException {
+    // Este filtro roda antes do CorsFilter do Spring Security, então o 429 saía sem
+    // Access-Control-Allow-Origin e o browser o escondia atrás de "Failed to fetch" (status 0).
+    // ponytail: campo opcional (null nos testes unitários); só ecoa o CORS, não muda a decisão do limite.
+    @Autowired(required = false)
+    private CorsConfigurationSource corsConfigurationSource;
+
+    private void respondTooManyRequests(HttpServletRequest httpRequest, HttpServletResponse httpResponse) throws IOException {
+        if (corsConfigurationSource != null) {
+            CorsConfiguration cors = corsConfigurationSource.getCorsConfiguration(httpRequest);
+            if (cors != null) {
+                new DefaultCorsProcessor().processRequest(cors, httpRequest, httpResponse);
+            }
+        }
         httpResponse.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+        httpResponse.setCharacterEncoding("UTF-8"); // sem isso saía ISO-8859-1 e "requisições" quebrava
         httpResponse.setContentType(MediaType.APPLICATION_JSON_VALUE);
         httpResponse.getWriter().write(
                 "{\"status\":429,\"error\":\"Too Many Requests\",\"message\":\"Muitas requisições em pouco tempo. Aguarde alguns instantes e tente novamente.\"}"

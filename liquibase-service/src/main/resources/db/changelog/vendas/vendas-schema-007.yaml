@@ -1,0 +1,24 @@
+databaseChangeLog:
+
+  # ──────────────────────────────────────────
+  # Emitente por estabelecimento: a filial também emite NF-e/NFS-e. Pedido com mercadoria herda o
+  # estabelecimento do depósito da expedição; pedido só de serviço não passa por expedição, então o
+  # estabelecimento emitente é escolhido no faturamento e guardado aqui. Null = estabelecimento próprio (matriz).
+  # ──────────────────────────────────────────
+  - changeSet:
+      id: vendas-011-add-estabelecimento-emitente-pedido
+      author: vitor-fernandes
+      changes:
+        - addColumn:
+            schemaName: vendas
+            tableName: pedido
+            columns:
+              - column:
+                  name: estabelecimento_id
+                  type: uuid
+                  remarks: 'Estabelecimento emitente escolhido no faturamento de pedido só de serviço (cadastros.estabelecimento); null = depósito da expedição ou estabelecimento próprio'
+      rollback:
+        - dropColumn:
+            schemaName: vendas
+            tableName: pedido
+            columnName: estabelecimento_id

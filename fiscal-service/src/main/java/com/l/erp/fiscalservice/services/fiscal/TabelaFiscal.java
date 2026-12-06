@@ -80,6 +80,14 @@ public interface TabelaFiscal {
                                        LocalDate competencia);
 
     /**
+     * Método de base do DIFAL (issue #103, Convênio ICMS 236/2021) da UF de DESTINO, vigente na
+     * {@code competencia} (item 7.8) — {@code Constants.FISCAL_DIFAL_METODO_BASE_UNICA} ou
+     * {@code _DUPLA}. É atributo da UF, não do NCM. Vazio quando a UF não tem linha vigente: o
+     * motor devolve 400 ({@code FISCAL_DIFAL_SEM_COBERTURA}) em vez de assumir base única calado.
+     */
+    Optional<String> metodoBaseDifal(String ufDestino, LocalDate competencia);
+
+    /**
      * Alíquota e piso de dispensa de um tributo retido na fonte (fatia 3e — IRRF, CSRF, INSS;
      * {@code Constants.TRIBUTO_*}). Busca em 2 níveis, igual ao ISS: override do tenant vence a
      * linha nacional ({@code tenant_id IS NULL}). Vazio quando nem o tenant nem a base nacional
@@ -97,4 +105,23 @@ public interface TabelaFiscal {
      * absoluto (serviço financeiro, art. 233, curva por ano). Consumida pelo motor na fatia 3d.
      */
     List<RegimeTributoOverride> overridesRegime(String regime, int ano);
+
+    /**
+     * CST-ICMS (regime normal) ou CSOSN (Simples Nacional/excesso de sublimite) de
+     * {@code fiscal.cst_icms_regra} (Etapa 0 — spec/modulos/emissao-fiscal/emissao-fiscal.md §11).
+     * {@code regimeEmpresa} decide o balde (Constants.REGIME_SIMPLES_NACIONAL x demais) e
+     * {@code regime} deriva a situação: {@code aliquotaZero} → ISENTA, {@code reducaoPercentual > 0}
+     * → REDUZIDA, senão INTEGRAL. Vazio para situações fora de escopo (ST/pauta/monofásico legado) —
+     * o motor não inventa código, o campo sai {@code null} no DTO, mesmo padrão de {@link #cfop}.
+     */
+    Optional<String> resolverCstIcms(String regimeEmpresa, RegimeDiferenciado regime);
+
+    /**
+     * CFOP real de {@code fiscal.cfop_regra}, quando o chamador declara a natureza da operação em
+     * vez de um código pronto (hoje só {@code Constants.NATUREZA_OPERACAO_VENDA}). Âmbito deriva de
+     * {@code ufOrigem} x {@code ufDestino} (INTERNO/INTERESTADUAL); resolve sempre para SAÍDA — CFOP
+     * de entrada continua vindo pronto do chamador (crédito, fatia 4). Vazio quando a combinação não
+     * tem linha cadastrada.
+     */
+    Optional<String> resolverCfop(String naturezaOperacao, String ufOrigem, String ufDestino);
 }

@@ -49,6 +49,8 @@ Thumbs.db
 # .env.example is committed on purpose — template with placeholder values
 *.pem
 *.p12
+# fixture autoassinada (senha de teste) usada pelos testes do emissao-fiscal-service; sem ela o CI quebra
+!emissao-fiscal-service/src/test/resources/certificado-teste.p12
 package-lock.json
 /.tokensave/sync.lock
 /.tokensave/tokensave.db

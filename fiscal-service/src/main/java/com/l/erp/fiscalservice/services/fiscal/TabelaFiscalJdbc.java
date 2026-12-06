@@ -128,7 +128,7 @@ public class TabelaFiscalJdbc implements TabelaFiscal {
     // vence o fallback. tipo_item fixo em 'P' porque ICMS é só sobre mercadoria — 'S' (NBS) fica
     // pra quando este método servir outro imposto além de ICMS.
     private static final String SQL_MATRIZ_ICMS = """
-            SELECT aliq_nominal, p_reducao_base, ncm_nbs
+            SELECT aliq_nominal, p_reducao_base, ncm_nbs, p_fcp
               FROM fiscal.matriz_tributaria
              WHERE tipo_item = 'P'
                AND uf_origem = :ufOrigem
@@ -139,6 +139,18 @@ public class TabelaFiscalJdbc implements TabelaFiscal {
              ORDER BY CASE WHEN tenant_id = :tenantId::bigint THEN 0 ELSE 1 END,
                       CASE WHEN ncm_nbs = :ncmNbs THEN 0 ELSE 1 END,
                       vigente_de DESC
+             LIMIT 1
+            """;
+
+    // Issue #103 (Fase B) — atributo da UF DE DESTINO, não do NCM: 27 linhas, sem override de
+    // tenant (mesmo recorte de carga inicial da matriz de ICMS, fiscal-031). UF sem linha vigente
+    // ⇒ Optional vazio ⇒ o motor devolve 400 (FISCAL_DIFAL_SEM_COBERTURA), nunca assume base única.
+    private static final String SQL_DIFAL_UF = """
+            SELECT metodo_base
+              FROM fiscal.difal_uf
+             WHERE uf = :uf
+               AND vigente_de <= :data AND (vigente_ate IS NULL OR vigente_ate > :data)
+             ORDER BY vigente_de DESC
              LIMIT 1
             """;
 
@@ -162,6 +174,23 @@ public class TabelaFiscalJdbc implements TabelaFiscal {
               FROM fiscal.aliquota_regime_tributo
              WHERE regime = :regime
                AND (ano_vigencia IS NULL OR ano_vigencia = :ano)
+            """;
+
+    // Etapa 0 (spec/modulos/emissao-fiscal/emissao-fiscal.md §11) — match exato, sem prefixo: os
+    // dois lados (grupo/situação, natureza/âmbito) são categorias fechadas, não códigos hierárquicos.
+    private static final String SQL_CST_ICMS_REGRA = """
+            SELECT codigo
+              FROM fiscal.cst_icms_regra
+             WHERE regime_tributario = :grupo
+               AND situacao = :situacao
+            """;
+
+    private static final String SQL_CFOP_REGRA = """
+            SELECT cfop
+              FROM fiscal.cfop_regra
+             WHERE natureza_operacao = :natureza
+               AND ambito = :ambito
+               AND tipo_operacao = :tipoOperacao
             """;
 
     private final JdbcClient jdbc;
@@ -280,7 +309,17 @@ public class TabelaFiscalJdbc implements TabelaFiscal {
                 .query((rs, n) -> new RegimeIcms(
                         rs.getBigDecimal("aliq_nominal"),
                         rs.getBigDecimal("p_reducao_base"),
-                        Constants.FISCAL_NCM_NBS_FALLBACK.equals(rs.getString("ncm_nbs"))))
+                        Constants.FISCAL_NCM_NBS_FALLBACK.equals(rs.getString("ncm_nbs")),
+                        rs.getBigDecimal("p_fcp")))
+                .optional();
+    }
+
+    @Override
+    public Optional<String> metodoBaseDifal(String ufDestino, LocalDate competencia) {
+        return jdbc.sql(SQL_DIFAL_UF)
+                .param("uf", ufDestino)
+                .param("data", competencia)
+                .query(String.class)
                 .optional();
     }
 
@@ -305,6 +344,34 @@ public class TabelaFiscalJdbc implements TabelaFiscal {
                         rs.getString("tipo"),
                         rs.getBigDecimal("valor")))
                 .list();
+    }
+
+    @Override
+    public Optional<String> resolverCstIcms(String regimeEmpresa, RegimeDiferenciado regime) {
+        String grupo = Constants.REGIME_SIMPLES_NACIONAL.equals(regimeEmpresa)
+                ? Constants.FISCAL_CST_GRUPO_SIMPLES
+                : Constants.FISCAL_CST_GRUPO_NORMAL;
+        String situacao = regime.aliquotaZero() ? Constants.FISCAL_CST_SITUACAO_ISENTA
+                : regime.reducaoPercentual().signum() > 0 ? Constants.FISCAL_CST_SITUACAO_REDUZIDA
+                : Constants.FISCAL_CST_SITUACAO_INTEGRAL;
+        return jdbc.sql(SQL_CST_ICMS_REGRA)
+                .param("grupo", grupo)
+                .param("situacao", situacao)
+                .query(String.class)
+                .optional();
+    }
+
+    @Override
+    public Optional<String> resolverCfop(String naturezaOperacao, String ufOrigem, String ufDestino) {
+        String ambito = ufOrigem.equals(ufDestino)
+                ? Constants.FISCAL_CFOP_AMBITO_INTERNO
+                : Constants.FISCAL_CFOP_AMBITO_INTERESTADUAL;
+        return jdbc.sql(SQL_CFOP_REGRA)
+                .param("natureza", naturezaOperacao)
+                .param("ambito", ambito)
+                .param("tipoOperacao", TipoOperacaoFiscal.SAIDA.name())
+                .query(String.class)
+                .optional();
     }
 
     private static RegimeDiferenciado regimeDaLinha(ResultSet rs, int rowNum) throws SQLException {

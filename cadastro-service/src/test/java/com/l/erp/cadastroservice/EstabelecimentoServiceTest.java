@@ -1,10 +1,16 @@
 package com.l.erp.cadastroservice;
 
 import com.l.erp.cadastroservice.api.dto.EstabelecimentoRequestDTO;
+import com.l.erp.cadastroservice.domain.Deposito;
+import com.l.erp.cadastroservice.domain.Endereco;
+import com.l.erp.cadastroservice.domain.enumerators.TipoEndereco;
+import com.l.erp.cadastroservice.repository.EnderecoRepository;
+import com.l.erp.common.util.Constants;
 import com.l.erp.cadastroservice.domain.Estabelecimento;
 import com.l.erp.cadastroservice.domain.Pessoa;
 import com.l.erp.cadastroservice.domain.enumerators.CodigoRegimeTributario;
 import com.l.erp.cadastroservice.domain.enumerators.TipoPessoa;
+import com.l.erp.cadastroservice.repository.DepositoRepository;
 import com.l.erp.cadastroservice.repository.EstabelecimentoRepository;
 import com.l.erp.cadastroservice.repository.PessoaRepository;
 import com.l.erp.cadastroservice.services.EstabelecimentoService;
@@ -24,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +45,12 @@ class EstabelecimentoServiceTest {
 
     @Mock
     private Utils utils;
+
+    @Mock
+    private DepositoRepository depositoRepository;
+
+    @Mock
+    private EnderecoRepository enderecoRepository;
 
     @InjectMocks
     private EstabelecimentoService estabelecimentoService;
@@ -340,6 +353,119 @@ class EstabelecimentoServiceTest {
 
         assertThatThrownBy(() -> estabelecimentoService.marcarProprio(pessoaId, TENANT_ID, USER_ID))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    private Estabelecimento buildEstab(UUID pessoaId) {
+        Pessoa pessoa = buildPessoaPJ(pessoaId);
+        Estabelecimento e = new Estabelecimento();
+        e.setId(UUID.randomUUID());
+        e.setTenantId(TENANT_ID);
+        e.setPessoa(pessoa);
+        e.setAtivo(true);
+        return e;
+    }
+
+    @Test
+    void shouldBuscarEmitenteSemParametrosRetornaProprio() {
+        Estabelecimento proprio = buildEstab(UUID.randomUUID());
+        when(estabelecimentoRepository.findByTenantIdAndProprioTrue(TENANT_ID)).thenReturn(Optional.of(proprio));
+
+        assertThat(estabelecimentoService.buscarEmitente(TENANT_ID, null, null)).isSameAs(proprio);
+    }
+
+    @Test
+    void shouldBuscarEmitenteDaFilialDoDeposito() {
+        UUID pessoaId = UUID.randomUUID();
+        Estabelecimento proprio = buildEstab(pessoaId);
+        Estabelecimento filial = buildEstab(pessoaId);
+        UUID depositoId = UUID.randomUUID();
+        Deposito deposito = new Deposito();
+        deposito.setEstabelecimentoId(filial.getId());
+        when(estabelecimentoRepository.findByTenantIdAndProprioTrue(TENANT_ID)).thenReturn(Optional.of(proprio));
+        when(depositoRepository.findByTenantIdAndId(TENANT_ID, depositoId)).thenReturn(Optional.of(deposito));
+        when(estabelecimentoRepository.findById(filial.getId())).thenReturn(Optional.of(filial));
+
+        assertThat(estabelecimentoService.buscarEmitente(TENANT_ID, null, depositoId)).isSameAs(filial);
+    }
+
+    @Test
+    void shouldBuscarEmitenteDepositoSemEstabelecimentoRetornaProprio() {
+        Estabelecimento proprio = buildEstab(UUID.randomUUID());
+        UUID depositoId = UUID.randomUUID();
+        when(estabelecimentoRepository.findByTenantIdAndProprioTrue(TENANT_ID)).thenReturn(Optional.of(proprio));
+        when(depositoRepository.findByTenantIdAndId(TENANT_ID, depositoId)).thenReturn(Optional.of(new Deposito()));
+
+        assertThat(estabelecimentoService.buscarEmitente(TENANT_ID, null, depositoId)).isSameAs(proprio);
+    }
+
+    @Test
+    void shouldRejectEmitenteDeOutraEmpresa() {
+        Estabelecimento proprio = buildEstab(UUID.randomUUID());
+        Estabelecimento filialDeCliente = buildEstab(UUID.randomUUID());
+        when(estabelecimentoRepository.findByTenantIdAndProprioTrue(TENANT_ID)).thenReturn(Optional.of(proprio));
+        when(estabelecimentoRepository.findById(filialDeCliente.getId())).thenReturn(Optional.of(filialDeCliente));
+
+        assertThatThrownBy(() -> estabelecimentoService.buscarEmitente(TENANT_ID, filialDeCliente.getId(), null))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void shouldRejectEmitenteInativo() {
+        UUID pessoaId = UUID.randomUUID();
+        Estabelecimento proprio = buildEstab(pessoaId);
+        Estabelecimento filialInativa = buildEstab(pessoaId);
+        filialInativa.setAtivo(false);
+        when(estabelecimentoRepository.findByTenantIdAndProprioTrue(TENANT_ID)).thenReturn(Optional.of(proprio));
+        when(estabelecimentoRepository.findById(filialInativa.getId())).thenReturn(Optional.of(filialInativa));
+
+        assertThatThrownBy(() -> estabelecimentoService.buscarEmitente(TENANT_ID, filialInativa.getId(), null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(Constants.ESTABELECIMENTO_EMITENTE_INVALIDO);
+    }
+
+    private Endereco buildEndereco(String uf) {
+        Endereco endereco = new Endereco();
+        endereco.setUf(uf);
+        endereco.setTipo(TipoEndereco.FISCAL);
+        endereco.setPrincipal(true);
+        return endereco;
+    }
+
+    @Test
+    void shouldUsarEnderecoProprioDaFilial() {
+        Estabelecimento filial = buildEstab(UUID.randomUUID());
+        when(enderecoRepository.findAllByEstabelecimentoIdAndTenantId(filial.getId(), TENANT_ID))
+                .thenReturn(List.of(buildEndereco("SP")));
+
+        assertThat(estabelecimentoService.enderecoFiscal(filial.getId(), TENANT_ID).getUf()).isEqualTo("SP");
+    }
+
+    /** Regressão do achado da revisão: filial sem endereço NUNCA herda a UF da matriz — o imposto sairia com a origem errada. */
+    @Test
+    void shouldRejectFilialSemEnderecoEmVezDeHerdarOEnderecoDaMatriz() {
+        Estabelecimento filial = buildEstab(UUID.randomUUID());
+        filial.setMatriz(false);
+        when(enderecoRepository.findAllByEstabelecimentoIdAndTenantId(filial.getId(), TENANT_ID)).thenReturn(List.of());
+        when(estabelecimentoRepository.findById(filial.getId())).thenReturn(Optional.of(filial));
+
+        assertThatThrownBy(() -> estabelecimentoService.enderecoFiscal(filial.getId(), TENANT_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(Constants.ESTABELECIMENTO_FILIAL_SEM_ENDERECO);
+        verify(enderecoRepository, never()).findAllByPessoaIdAndTenantId(any(), any());
+    }
+
+    /** Matriz com endereço legado gravado direto na pessoa (antes de existir estabelecimento) continua emitindo. */
+    @Test
+    void shouldCairNoEnderecoLegadoDaPessoaSoParaAMatriz() {
+        UUID pessoaId = UUID.randomUUID();
+        Estabelecimento matriz = buildEstab(pessoaId);
+        matriz.setMatriz(true);
+        when(enderecoRepository.findAllByEstabelecimentoIdAndTenantId(matriz.getId(), TENANT_ID)).thenReturn(List.of());
+        when(estabelecimentoRepository.findById(matriz.getId())).thenReturn(Optional.of(matriz));
+        when(enderecoRepository.findAllByPessoaIdAndTenantId(pessoaId, TENANT_ID))
+                .thenReturn(List.of(buildEndereco("MG")));
+
+        assertThat(estabelecimentoService.enderecoFiscal(matriz.getId(), TENANT_ID).getUf()).isEqualTo("MG");
     }
 
     @Test

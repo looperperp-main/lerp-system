@@ -6,6 +6,7 @@ import { ToastrService } from 'ngx-toastr';
 import { Toast } from 'primeng/toast';
 import { NgOptimizedImage } from '@angular/common';
 import { ThemeService } from '../../util/theme.service';
+import { CHANGELOG } from '../../pages/novidades/changelog';
 
 @Component({
   selector: 'app-web-layout',
@@ -15,6 +16,7 @@ import { ThemeService } from '../../util/theme.service';
   styleUrl: './web-layout.scss',
 })
 export class WebLayout {
+  ultimaNovidade = CHANGELOG[0];
   isCollapsed = true;
   isDropdownOpen = false;
   isMobile = false;
@@ -61,6 +63,11 @@ export class WebLayout {
           routerLink: '/web/estoque/movimentos',
         },
         {
+          label: 'Pendências de Estoque',
+          icon: 'pi pi-exclamation-triangle',
+          routerLink: '/web/estoque/pendencias',
+        },
+        {
           label: 'Tabelas de Preço',
           icon: 'pi pi-dollar',
           routerLink: '/web/cadastros/tabela-preco',
@@ -70,6 +77,19 @@ export class WebLayout {
           icon: 'pi pi-users',
           routerLink: '/web/cadastros/tabela-preco-grupo',
         },
+      ],
+    },
+    {
+      label: 'Produção',
+      icon: 'pi pi-cog',
+      path: '/web/producao/ordens',
+      items: [
+        {
+          label: 'Fichas Técnicas',
+          icon: 'pi pi-file',
+          routerLink: '/web/producao/fichas-tecnicas',
+        },
+        { label: 'Ordens de Produção', icon: 'pi pi-cog', routerLink: '/web/producao/ordens' },
       ],
     },
     {
@@ -207,6 +227,18 @@ export class WebLayout {
           icon: 'pi pi-receipt',
           routerLink: '/web/cadastros/invoices',
           disabled: true,
+        },
+      ],
+    },
+    {
+      label: 'Configurações',
+      icon: 'pi pi-cog',
+      path: '/web/config',
+      items: [
+        {
+          label: 'Emissão Fiscal',
+          icon: 'pi pi-shield',
+          routerLink: '/web/config/emissao-fiscal',
         },
       ],
     },

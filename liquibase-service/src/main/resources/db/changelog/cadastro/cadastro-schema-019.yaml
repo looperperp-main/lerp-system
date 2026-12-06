@@ -1,0 +1,25 @@
+databaseChangeLog:
+
+  # ──────────────────────────────────────────
+  # Emissão fiscal — CST do IBS/CBS no cadastro do produto. A NF-e (grupo UB12) exige CST e cClassTrib
+  # em todo item e o motor fiscal não resolve o CST (fica null), então ele vem de quem cadastra.
+  # Obrigatório na aplicação (ProdutoService) para MERCADORIA e SERVICO; nulo nos produtos já
+  # cadastrados, que precisam ser completados antes de emitir.
+  # ──────────────────────────────────────────
+  - changeSet:
+      id: cad-057-add-cst-ibs-cbs-produto
+      author: vitor-fernandes
+      changes:
+        - addColumn:
+            schemaName: cadastros
+            tableName: produto
+            columns:
+              - column:
+                  name: cst_ibs_cbs
+                  type: varchar(3)
+                  remarks: "CST do IBS/CBS (3 dígitos) usado na NF-e. Obrigatório na aplicação."
+      rollback:
+        - dropColumn:
+            schemaName: cadastros
+            tableName: produto
+            columnName: cst_ibs_cbs

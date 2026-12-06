@@ -6,11 +6,14 @@ import com.l.erp.cadastroservice.api.dto.ProdutoPrecoDTO;
 import com.l.erp.cadastroservice.api.mappers.ProdutoMapper;
 import com.l.erp.cadastroservice.domain.Pessoa;
 import com.l.erp.cadastroservice.domain.Produto;
+import com.l.erp.cadastroservice.domain.enumerators.CodigoRegimeTributario;
+import com.l.erp.cadastroservice.domain.enumerators.FinalidadeProduto;
 import com.l.erp.cadastroservice.domain.enumerators.TipoProduto;
 import com.l.erp.cadastroservice.domain.ProdutoEstoqueConfig;
 import com.l.erp.cadastroservice.domain.ProdutoFornecedor;
 import com.l.erp.cadastroservice.domain.ProdutoPreco;
 import com.l.erp.cadastroservice.repository.DepositoRepository;
+import com.l.erp.cadastroservice.repository.EstabelecimentoRepository;
 import com.l.erp.cadastroservice.repository.FornecedorRepository;
 import com.l.erp.cadastroservice.repository.ProdutoCategoriaRepository;
 import com.l.erp.cadastroservice.repository.ProdutoRepository;
@@ -46,12 +49,15 @@ public class ProdutoService {
     private final ProdutoMapper mapper;
     private final DepositoRepository depositoRepository;
     private final AuditProducerService auditProducer;
+    private final EstabelecimentoRepository estabelecimentoRepository;
 
     public ProdutoService(ProdutoRepository produtoRepository,
                           ProdutoCategoriaRepository categoriaRepository,
                           FornecedorRepository fornecedorRepository,
                           TabelaPrecoRepository tabelaPrecoRepository,
-                          ProdutoMapper mapper, DepositoRepository depositoRepository, AuditProducerService auditProducer) {
+                          ProdutoMapper mapper, DepositoRepository depositoRepository, AuditProducerService auditProducer,
+                          EstabelecimentoRepository estabelecimentoRepository) {
+        this.estabelecimentoRepository = estabelecimentoRepository;
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
         this.fornecedorRepository = fornecedorRepository;
@@ -86,7 +92,7 @@ public class ProdutoService {
     public Produto create(Long tenantId, UUID userId, ProdutoDTO dto) {
         UUID correlationID = getCorrelationIdFromRequest(logger);
         Produto produto = mapper.toEntity(dto);
-        validarTipo(produto);
+        validarTipo(produto, tenantId);
         produto.setTenantId(tenantId);
         produto.setCreatedAt(Instant.now());
         produto.setCreatedBy(userId);
@@ -114,7 +120,7 @@ public class ProdutoService {
         Produto produto = produtoRepository.findByIdAndTenantId(id, tenantId).orElseThrow(() -> new BusinessException(Constants.PRODUTO_NOT_FOUND, HttpStatus.NOT_FOUND));
 
         mapper.updateEntityFromDto(dto, produto);
-        validarTipo(produto);
+        validarTipo(produto, tenantId);
 
         produto.setUpdatedAt(Instant.now());
         produto.setLastUpdatedBy(userId);
@@ -155,12 +161,33 @@ public class ProdutoService {
         sendAuditEvent(Constants.PRODUTO_UPDATE, userId, id, Constants.SUCCESS, "{Status Alterado: " + produto.getAtivo() + "}", correlationId);
     }
 
+    /**
+     * Regime do emitente = CRT do estabelecimento PRÓPRIO do tenant (o mesmo que o emissor usa em
+     * {@code EmissaoPartesInternoController}). Um tenant pode ter várias filiais, mas só uma é
+     * {@code proprio=true} (índice único parcial), então a regra é determinística: filiais com CRT
+     * diferente do próprio não influenciam o cadastro de produto. Sem estabelecimento próprio
+     * (tenant ainda em onboarding) cai no regime normal, o mais exigente.
+     */
+    private boolean emitenteSimples(Long tenantId) {
+        return estabelecimentoRepository.findByTenantIdAndProprioTrue(tenantId)
+                .map(e -> e.getCrt() == CodigoRegimeTributario.SIMPLES_NACIONAL)
+                .orElse(false);
+    }
+
     // Nulo = MERCADORIA (compatibilidade com clientes que ainda não enviam o campo).
-    private void validarTipo(Produto produto) {
+    private void validarTipo(Produto produto, Long tenantId) {
         if (produto.getTipo() == null) {
             produto.setTipo(TipoProduto.MERCADORIA);
         }
+        // D6 (spec/modulos/estoque/estoque.md §12) — nulo = REVENDA (compatibilidade com
+        // clientes que ainda não enviam o campo; produtos existentes são todos de revenda).
+        if (produto.getFinalidade() == null) {
+            produto.setFinalidade(FinalidadeProduto.REVENDA);
+        }
         boolean temCodigoServico = produto.getCodigoServico() != null && !produto.getCodigoServico().isBlank();
+        // Simples Nacional (só mercadoria): ICMS vai por CSOSN e a NF-e não leva IBS/CBS, então
+        // classTrib/cstIbsCbs deixam de ser obrigatórios e o CSOSN passa a ser. Serviço (NFS-e) não muda.
+        boolean simples = false;
         if (produto.getTipo() == TipoProduto.MERCADORIA) {
             if (produto.getNcm() == null || produto.getNcm().isBlank()) {
                 throw new BusinessException(Constants.PRODUTO_NCM_OBRIGATORIO_MERCADORIA, HttpStatus.BAD_REQUEST);
@@ -168,10 +195,35 @@ public class ProdutoService {
             if (temCodigoServico) {
                 throw new BusinessException(Constants.PRODUTO_CODIGO_SERVICO_APENAS_SERVICO, HttpStatus.BAD_REQUEST);
             }
+            if (produto.getOrigem() == null || !produto.getOrigem().matches("[0-8]")) {
+                throw new BusinessException(Constants.PRODUTO_ORIGEM_OBRIGATORIA_MERCADORIA, HttpStatus.BAD_REQUEST);
+            }
+            simples = emitenteSimples(tenantId);
+            if (simples) {
+                if (produto.getCsosn() == null || !produto.getCsosn().matches("\\d{3}")) {
+                    throw new BusinessException(Constants.PRODUTO_CSOSN_OBRIGATORIO_SIMPLES, HttpStatus.BAD_REQUEST);
+                }
+            } else if (produto.getClassTrib() == null || produto.getClassTrib().isBlank()) {
+                throw new BusinessException(Constants.PRODUTO_CLASS_TRIB_OBRIGATORIO_MERCADORIA, HttpStatus.BAD_REQUEST);
+            }
         } else if (!temCodigoServico) {
             throw new BusinessException(Constants.PRODUTO_CODIGO_SERVICO_OBRIGATORIO, HttpStatus.BAD_REQUEST);
         } else if (produto.getClassTrib() == null || produto.getClassTrib().isBlank()) {
             throw new BusinessException(Constants.PRODUTO_CLASS_TRIB_OBRIGATORIO_SERVICO, HttpStatus.BAD_REQUEST);
+        } else if (produto.getCodigoTributacaoNacional() == null
+                || !produto.getCodigoTributacaoNacional().matches("\\d{6}")) {
+            throw new BusinessException(Constants.PRODUTO_CODIGO_TRIBUTACAO_NACIONAL_INVALIDO, HttpStatus.BAD_REQUEST);
+        }
+        // CST do IBS/CBS vale para os dois tipos (NF-e de mercadoria e documento de serviço).
+        // No Simples o CST é opcional, mas se vier tem que ter 3 dígitos.
+        boolean cstInformado = produto.getCstIbsCbs() != null && !produto.getCstIbsCbs().isBlank();
+        if (cstInformado ? !produto.getCstIbsCbs().matches("\\d{3}") : !simples) {
+            throw new BusinessException(Constants.PRODUTO_CST_IBS_CBS_OBRIGATORIO, HttpStatus.BAD_REQUEST);
+        }
+        // CSOSN é obrigatório só para mercadoria do Simples (acima); nos demais casos é opcional,
+        // mas se vier tem que ter 3 dígitos.
+        if (produto.getCsosn() != null && !produto.getCsosn().isBlank() && !produto.getCsosn().matches("\\d{3}")) {
+            throw new BusinessException(Constants.PRODUTO_CSOSN_INVALIDO, HttpStatus.BAD_REQUEST);
         }
     }
 

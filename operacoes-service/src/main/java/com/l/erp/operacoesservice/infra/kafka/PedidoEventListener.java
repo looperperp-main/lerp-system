@@ -1,5 +1,6 @@
 package com.l.erp.operacoesservice.infra.kafka;
 
+import com.l.erp.operacoesservice.services.vendas.PedidoAuditoriaEvent;
 import com.l.erp.operacoesservice.services.vendas.PedidoCanceladoEvent;
 import com.l.erp.operacoesservice.services.vendas.PedidoConfirmadoEvent;
 import com.l.erp.operacoesservice.services.vendas.PedidoFaturadoEvent;
@@ -34,5 +35,10 @@ public class PedidoEventListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void aoCancelar(PedidoCanceladoEvent event) {
         producer.publicarCancelado(event);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void aoAuditar(PedidoAuditoriaEvent event) {
+        producer.auditar(event.acao(), event.pedido());
     }
 }

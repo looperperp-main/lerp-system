@@ -6,6 +6,7 @@ import com.l.erp.fiscalservice.api.dto.OperacaoFiscalDTO;
 import com.l.erp.fiscalservice.exception.FiscalException;
 import com.l.erp.fiscalservice.infra.config.SplitPaymentProperties;
 import com.l.erp.fiscalservice.services.fiscal.AliquotaIbs;
+import com.l.erp.fiscalservice.services.fiscal.AliquotaInterestadual;
 import com.l.erp.fiscalservice.services.fiscal.AliquotaIss;
 import com.l.erp.fiscalservice.services.fiscal.AliquotaRetencao;
 import com.l.erp.fiscalservice.services.fiscal.CfopInfo;
@@ -23,6 +24,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Motor Fiscal — núcleo de cálculo IBS/CBS/IS (Fin.md Módulo I, §1.4).
@@ -53,11 +55,35 @@ public class MotorFiscalService {
      *                 o split payment por tenant — não influencia o cálculo dos tributos.
      */
     public OperacaoFiscalDTO calcular(MotorFiscalRequest req, String tenantId) {
+        OperacaoFiscalDTO resultado = calcularInterno(req, tenantId);
+        // Todo return de calcularInterno vem depois do PASSO 0, que já deixou o CFOP resolvido/
+        // declarado em req — um único ponto de preenchimento em vez de .cfop(...) por caminho.
+        return resultado.toBuilder().cfop(req.getCfop()).build();
+    }
+
+    private OperacaoFiscalDTO calcularInterno(MotorFiscalRequest req, String tenantId) {
         List<String> memoria = new ArrayList<>();
         boolean splitLigado = splitProps.habilitadoPara(tenantId);
 
         // PASSO 0 — CFOP determina o tipo de operação (SAÍDA/ENTRADA); vem primeiro porque o
         // split (só existe do lado da saída) e o resto da validação dependem de já saber qual é.
+        //
+        // Sem cfop pronto: resolve por naturezaOperacao + UF (Etapa 0, fiscal.cfop_regra) — só
+        // cobre SAÍDA (venda); crédito de ENTRADA continua exigindo cfop explícito do chamador.
+        // Muta req.setCfop() para que toda referência a req.getCfop() mais abaixo (memória/log)
+        // já veja o código resolvido, sem duplicar variável.
+        if (!preenchido(req.getCfop())) {
+            if (!preenchido(req.getNaturezaOperacao())) {
+                throw new FiscalException(Constants.FISCAL_NATUREZA_OPERACAO_OBRIGATORIA);
+            }
+            if (!preenchido(req.getUfOrigem()) || !preenchido(req.getUfDestino())) {
+                throw new FiscalException(Constants.FISCAL_UF_OBRIGATORIA_RESOLUCAO_CFOP);
+            }
+            String cfopResolvido = tabela.resolverCfop(req.getNaturezaOperacao(), req.getUfOrigem(), req.getUfDestino())
+                    .orElseThrow(() -> new FiscalException(Constants.FISCAL_CFOP_REGRA_NAO_ENCONTRADA));
+            req.setCfop(cfopResolvido);
+            memoria.add("CFOP resolvido: " + cfopResolvido + " (natureza=" + req.getNaturezaOperacao() + ")");
+        }
         CfopInfo cfop = tabela.cfop(req.getCfop())
                 .orElseThrow(() -> new FiscalException(Constants.FISCAL_CFOP_NAO_ENCONTRADO));
         boolean entrada = cfop.tipoOperacao() == TipoOperacaoFiscal.ENTRADA;
@@ -144,10 +170,12 @@ public class MotorFiscalService {
             memoria.add(Constants.FISCAL_AVISO_ORIGEM_ZFM);
         }
 
-        // MEI não destaca IBS/CBS/IS (MF-02, §1.4.5)
+        // MEI não destaca IBS/CBS/IS (MF-02, §1.4.5) — nem CST/CSOSN: regimeEmpresa "MEI" não é
+        // Constants.REGIME_SIMPLES_NACIONAL, então cairia no balde NORMAL por engano; mais seguro
+        // deixar de fora (mesmo escopo já estabelecido para os campos da Etapa 0 neste caminho).
         if (Constants.REGIME_MEI.equals(req.getRegimeEmpresa())) {
             memoria.add("Regime MEI: não destaca IBS/CBS/IS");
-            return zerado(valorTributavel, RegimeDiferenciado.PADRAO, memoria, splitLigado);
+            return zerado(valorTributavel, RegimeDiferenciado.PADRAO, memoria, splitLigado, null, null);
         }
 
         // Entrada (item 4, §1.4.3) — crédito, não tributo devido. Segue por cálculo próprio;
@@ -158,9 +186,7 @@ public class MotorFiscalService {
 
         // Serviço (NFS-e): IBS é pelo LOCAL DA PRESTAÇÃO, não pelo tomador (§1.4.5)
         String ibgeDestino = servico ? req.getIbgeLocalPrestacao() : req.getIbgeDestino();
-        RegimeDiferenciado regime = servico
-                ? tabela.regimeCClassTrib(req.getCClassTrib(), req.getDataCompetencia())
-                : tabela.regimeNcm(req.getNcm(), req.getDataCompetencia());
+        RegimeDiferenciado regime = regimeDoItem(req, servico, memoria);
 
         // PADRAO aqui não é classificação declarada (isso é INTEGRAL): é ausência de linha em
         // regime_dif_ncm/regime_cclasstrib. O motor segue e tributa cheio — erro contra o
@@ -173,14 +199,32 @@ public class MotorFiscalService {
             memoria.add(aviso);
         }
 
+        // Etapa 0 (§11) — CST-ICMS/CSOSN calculado aqui, ANTES dos retornos antecipados de
+        // alíquota-zero/monofásico: ISENTA (CST 40) é exatamente o caso mais comum que passa por
+        // zerado() logo abaixo, então a resolução não pode ficar depois desses returns. Só PRODUTO
+        // (ICMS é imposto de mercadoria; NFS-e não tem esse campo).
+        String cstIcms = null;
+        String csosn = null;
+        if (!servico) {
+            Optional<String> resolvido = tabela.resolverCstIcms(req.getRegimeEmpresa(), regime);
+            if (resolvido.isPresent()) {
+                if (Constants.REGIME_SIMPLES_NACIONAL.equals(req.getRegimeEmpresa())) {
+                    csosn = resolvido.get();
+                } else {
+                    cstIcms = resolvido.get();
+                }
+                memoria.add("CST/CSOSN resolvido: " + resolvido.get());
+            }
+        }
+
         // PASSO 2 — alíquota zero (cesta básica, isento, imune) / monofásico
         if (regime.aliquotaZero()) {
             memoria.add("Regime " + regime.name() + ": alíquota zero, IBS/CBS/IS = 0 (§1.4.2 Passo 2)");
-            return zerado(valorTributavel, regime, memoria, splitLigado);
+            return zerado(valorTributavel, regime, memoria, splitLigado, cstIcms, csosn);
         }
         if (regime.monofasico() && !cfop.primeiraEtapaCadeia()) {
             memoria.add("Monofásico fora da 1ª etapa: já recolhido na origem (§1.4.2 Passo 2)");
-            return zerado(valorTributavel, regime, memoria, splitLigado);
+            return zerado(valorTributavel, regime, memoria, splitLigado, cstIcms, csosn);
         }
 
         // PASSO 3 — alíquotas vigentes pela data de competência
@@ -237,6 +281,16 @@ public class MotorFiscalService {
         // gerar guia é responsabilidade do futuro AR/contas-a-receber, não deste serviço.
         Retencao retencao = calcularRetencao(req, valorTributavel, legado.iss(), tenantId, memoria);
 
+        // PIS/COFINS cumulativo (spec/fiscal/pis-cofins-difal-calculo.md §4): só em 2026, Lucro Presumido,
+        // produto. Base = valor tributável − ICMS próprio destacado (STF Tema 69); IBS/CBS/IS não entram.
+        boolean pisCofins = transicao.pisCofinsVigente() && calculaPisCofins(req, servico);
+        BigDecimal basePisCofins = pisCofins ? valorTributavel.subtract(ouZero(legado.icms())) : null;
+        BigDecimal valorPis = pisCofins ? pct(basePisCofins, Constants.FISCAL_PIS_CUMULATIVO_PCT) : null;
+        BigDecimal valorCofins = pisCofins ? pct(basePisCofins, Constants.FISCAL_COFINS_CUMULATIVO_PCT) : null;
+        if (pisCofins) {
+            memoria.add(Constants.FISCAL_MEMORIA_PIS_COFINS_CUMULATIVO.formatted(valorPis, valorCofins));
+        }
+
         memoria.add("Regime: " + regime.name() + " (redução de alíquota " + regime.reducaoPercentual() + "%)");
         memoria.add("IS: " + valorIs + " (alíquota " + aliqIs + "%)");
         memoria.add("Base IBS/CBS (valor + IS): " + base);
@@ -253,6 +307,12 @@ public class MotorFiscalService {
                 .valorSplitIbs(valorSplitIbs)
                 .valorSplitCbs(valorSplitCbs)
                 .valorIcms(legado.icms())
+                .cstPisCofins(pisCofins ? Constants.FISCAL_CST_PIS_COFINS_TRIBUTAVEL_BASICA : null)
+                .baseCalculoPisCofins(basePisCofins)
+                .percentualPis(pisCofins ? Constants.FISCAL_PIS_CUMULATIVO_PCT : null)
+                .valorPis(valorPis)
+                .percentualCofins(pisCofins ? Constants.FISCAL_COFINS_CUMULATIVO_PCT : null)
+                .valorCofins(valorCofins)
                 .valorIss(legado.iss())
                 .valorIssRetido(retencao.issRetido())
                 .valorIrrf(retencao.irrf())
@@ -268,16 +328,32 @@ public class MotorFiscalService {
                 .percentualIcmsNominal(legado.percentualIcmsNominal())
                 .percentualReducaoBaseIcms(legado.percentualReducaoBaseIcms())
                 .modalidadeBaseCalculoIcms(legado.modalidadeBaseCalculoIcms())
+                .cstIcms(cstIcms)
+                .csosn(csosn)
+                .percentualFcp(legado.percentualFcp())
+                .valorFcp(legado.valorFcp())
+                .percentualIcmsInterestadual(legado.percentualIcmsInterestadual())
+                .baseCalculoUfDestino(legado.baseCalculoUfDestino())
+                .baseCalculoFcpUfDestino(legado.baseCalculoFcpUfDestino())
+                .percentualIcmsUfDestino(legado.percentualIcmsUfDestino())
+                .percentualFcpUfDestino(legado.percentualFcpUfDestino())
+                .percentualPartilhaDestino(legado.percentualPartilhaDestino())
+                .valorIcmsUfDestino(legado.valorIcmsUfDestino())
+                .valorFcpUfDestino(legado.valorFcpUfDestino())
+                .valorIcmsUfRemetente(legado.valorIcmsUfRemetente())
                 .build();
     }
 
     // ponytail: MEI/alíquota-zero/monofásico não calculam legado nem retenção nesta fatia —
     // campos saem null (mesmo comportamento de antes de 3c/3e). Escopo real desses casos fica
     // pra quando um caso de teste real exigir (ex.: serviço isento com ISS retido na fonte).
-    // Mesmo raciocínio cobre os campos da Etapa 0 (cClassTrib/percentuais): esses caminhos
-    // retornam ANTES de buscar AliquotaIbs/AliquotaCbs (Passo 3), então não há valor a propagar.
+    // Mesmo raciocínio cobre cClassTrib/percentuais: esses caminhos retornam ANTES de buscar
+    // AliquotaIbs/AliquotaCbs (Passo 3), então não há valor a propagar. cstIcms/csosn são a
+    // EXCEÇÃO (parâmetros aqui, não sempre null): resolvidos antes do early-return porque ISENTA
+    // é exatamente o caso mais comum que passa por aqui — ver PASSO 2 em calcular().
     private OperacaoFiscalDTO zerado(BigDecimal valorTributavel, RegimeDiferenciado regime,
-                                     List<String> memoria, boolean splitLigado) {
+                                     List<String> memoria, boolean splitLigado,
+                                     String cstIcms, String csosn) {
         BigDecimal zero = BigDecimal.ZERO.setScale(ESCALA);
         return OperacaoFiscalDTO.builder()
                 .baseCalculo(valorTributavel)
@@ -290,6 +366,8 @@ public class MotorFiscalService {
                 .valorSplitCbs(split(splitLigado, null))
                 .regimeAplicado(regime.name())
                 .memoriaCalculo(memoria)
+                .cstIcms(cstIcms)
+                .csosn(csosn)
                 .build();
     }
 
@@ -338,8 +416,48 @@ public class MotorFiscalService {
         return valor.multiply(aliquotaPercentual).divide(CEM, ESCALA, RoundingMode.HALF_UP);
     }
 
+    /** Mesmo que {@link #pct}, com escala configurável — usado na base dupla do DIFAL (issue #103,
+     * Conv. ICMS 236/2021), onde a divisão intermediária precisa de escala ≥ 10 e o arredondamento
+     * final só entra depois (mesmo cuidado de {@code fatoresEfetivos}). */
+    private BigDecimal pctEscala(BigDecimal valor, BigDecimal aliquotaPercentual, int escala) {
+        return valor.multiply(aliquotaPercentual).divide(CEM, escala, RoundingMode.HALF_UP);
+    }
+
     private static boolean preenchido(String valor) {
         return valor != null && !valor.isBlank();
+    }
+
+    /**
+     * Regime diferenciado do item, resolvendo o conflito de um mesmo NCM aparecer em dois anexos
+     * da LC 214 com reduções diferentes (ex.: {@code 21069090} em Anexo I 100% e Anexo VI 60%).
+     *
+     * <p>Princípio da especialidade: vence o anexo de maior benefício <b>desde que</b> o produto
+     * atenda estritamente à descrição textual dele; o anexo de menor benefício é a regra geral de
+     * retaguarda para todos os demais produtos do mesmo NCM. Só o contribuinte sabe qual dos dois
+     * é o caso, e ele afirma isso declarando o {@code cClassTrib} no documento — exatamente como
+     * na NF-e. Por isso, em produto, o {@code cClassTrib} declarado prevalece sobre o NCM; sem
+     * declaração (ou declarando código sem linha na tabela) vale o NCM, que carrega a redução de
+     * retaguarda. Em serviço não há NCM: o {@code cClassTrib} é a única chave.
+     *
+     * <p>Em produto o código declarado não passa por checagem de admissibilidade — a do Anexo VIII
+     * é por item da LC 116, só existe para serviço. Declarar código indevido é responsabilidade do
+     * emitente, como na NF-e; por isso a linha na memória de cálculo, que deixa a escolha visível.
+     */
+    private RegimeDiferenciado regimeDoItem(MotorFiscalRequest req, boolean servico,
+                                            List<String> memoria) {
+        if (servico) {
+            return tabela.regimeCClassTrib(req.getCClassTrib(), req.getDataCompetencia());
+        }
+        if (preenchido(req.getCClassTrib())) {
+            RegimeDiferenciado declarado =
+                    tabela.regimeCClassTrib(req.getCClassTrib(), req.getDataCompetencia());
+            if (!Constants.REGIME_DIF_PADRAO.equals(declarado.name())) {
+                memoria.add(Constants.FISCAL_MEMORIA_CCLASSTRIB_VENCE_NCM
+                        .formatted(declarado.name(), req.getCClassTrib(), req.getNcm()));
+                return declarado;
+            }
+        }
+        return tabela.regimeNcm(req.getNcm(), req.getDataCompetencia());
     }
 
     /** Fator multiplicador da redução de alíquota: (1 − redução/100). */
@@ -393,6 +511,12 @@ public class MotorFiscalService {
     private record FatoresRegime(BigDecimal fatorIbs, BigDecimal fatorCbs) {
     }
 
+    /** PIS/COFINS cumulativo só para Lucro Presumido em produto de saída e sem regime especial declarado. */
+    private static boolean calculaPisCofins(MotorFiscalRequest req, boolean servico) {
+        return !servico && Constants.REGIME_LUCRO_PRESUMIDO.equals(req.getRegimeEmpresa())
+                && !Boolean.TRUE.equals(req.getPisCofinsRegimeEspecial());
+    }
+
     /**
      * ICMS (produto) ou ISS (serviço) proporcional ao remanescente da transição (fatia 3c) — o
      * motor MULTIPLICA o tributo cheio pelo {@code pctRemanescente} da competência; nunca os
@@ -408,8 +532,12 @@ public class MotorFiscalService {
             return Legado.NENHUM;
         }
         if (transicao.pisCofinsVigente()) {
-            log.warn("{} (tenant={}, cfop={})", Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA, tenantId, req.getCfop());
-            memoria.add(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA);
+            if (Boolean.TRUE.equals(req.getPisCofinsRegimeEspecial())) {
+                memoria.add(Constants.FISCAL_AVISO_PIS_COFINS_REGIME_ESPECIAL);
+            } else if (!calculaPisCofins(req, servico)) {
+                log.warn("{} (tenant={}, cfop={})", Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA, tenantId, req.getCfop());
+                memoria.add(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA);
+            }
         }
         BigDecimal fatorLegado = transicao.pctRemanescente().divide(CEM);
 
@@ -425,21 +553,84 @@ public class MotorFiscalService {
             BigDecimal valorIss = pct(valorTributavel, aliqIss.aliquotaPct())
                     .multiply(fatorLegado).setScale(ESCALA, RoundingMode.HALF_UP);
             memoria.add("ISS legado (" + transicao.pctRemanescente() + "% remanescente): " + valorIss);
-            return new Legado(null, valorIss, null, null, null);
+            return Legado.deIss(valorIss);
         }
 
         if (!preenchido(req.getUfOrigem()) || !preenchido(req.getUfDestino())) {
             throw new FiscalException(Constants.FISCAL_UF_OBRIGATORIA_TRANSICAO);
         }
-        RegimeIcms regimeIcms = tabela
-                .aliquotaIcms(tenantId, req.getNcm(), req.getUfOrigem(), req.getUfDestino(), req.getDataCompetencia())
-                .orElseThrow(() -> new FiscalException(Constants.FISCAL_ICMS_SEM_COBERTURA));
+        boolean interestadual = !req.getUfOrigem().equals(req.getUfDestino());
+
+        // Issue #103, achado 2.2: sem os dois indicadores não dá pra saber se cabe DIFAL — 400 em
+        // vez de assumir "sem DIFAL" calado. Só exigido em produto interestadual (mesmo recorte
+        // do EC 87/2015 — operação interna e serviço não têm DIFAL de mercadoria).
+        if (interestadual && (!preenchido(req.getIndFinal()) || !preenchido(req.getIndIEDest()))) {
+            throw new FiscalException(Constants.FISCAL_DESTINATARIO_INDICADORES_OBRIGATORIOS);
+        }
+
+        RegimeIcms regimeIcms = interestadual
+                ? new RegimeIcms(AliquotaInterestadual.de(req.getUfOrigem(), req.getUfDestino(), req.getOrigemProduto()),
+                        BigDecimal.ZERO, false, BigDecimal.ZERO)
+                : tabela.aliquotaIcms(tenantId, req.getNcm(), req.getUfOrigem(), req.getUfDestino(), req.getDataCompetencia())
+                        .orElseThrow(() -> new FiscalException(Constants.FISCAL_ICMS_SEM_COBERTURA));
         BigDecimal aliqIcmsEfetiva = regimeIcms.aliqNominal().multiply(fatorReducao(regimeIcms.pReducaoBase()));
-        BigDecimal valorIcms = pct(valorTributavel, aliqIcmsEfetiva)
-                .multiply(fatorLegado).setScale(ESCALA, RoundingMode.HALF_UP);
+        BigDecimal icmsNominal = pct(valorTributavel, aliqIcmsEfetiva);
+        BigDecimal valorIcms = icmsNominal.multiply(fatorLegado).setScale(ESCALA, RoundingMode.HALF_UP);
         memoria.add("ICMS legado (" + transicao.pctRemanescente() + "% remanescente): " + valorIcms);
-        return new Legado(valorIcms, null, regimeIcms.aliqNominal(), regimeIcms.pReducaoBase(),
-                Constants.FISCAL_ICMS_MODBC_VALOR_OPERACAO);
+
+        if (!interestadual) {
+            // FCP da operação interna (achado 2.3, grupo ICMS00): pFcp é campo próprio da linha,
+            // nunca junto do p_reducao_base — nas UFs que desmembram a alíquota cheia (RJ, SE) sai
+            // à parte, senão o desmembramento faria o ICMS interno cair em silêncio.
+            BigDecimal valorFcp = pct(valorTributavel, regimeIcms.pFcp())
+                    .multiply(fatorLegado).setScale(ESCALA, RoundingMode.HALF_UP);
+            if (regimeIcms.pFcp().signum() > 0) {
+                memoria.add("FCP: " + valorFcp + " (alíquota " + regimeIcms.pFcp() + "%)");
+            }
+            return Legado.deIcmsInterno(valorIcms, regimeIcms.aliqNominal(), regimeIcms.pReducaoBase(),
+                    regimeIcms.pFcp(), valorFcp);
+        }
+
+        // pICMSInter sai em TODA saída interestadual de produto (grupo sempre presente na NF-e);
+        // DIFAL só quando o destinatário é consumidor final NÃO contribuinte (EC 87/2015, §5.1).
+        BigDecimal pInter = regimeIcms.aliqNominal();
+        boolean aplicaDifal = Constants.FISCAL_IND_FINAL_CONSUMIDOR_FINAL.equals(req.getIndFinal())
+                && Constants.FISCAL_IND_IE_DEST_NAO_CONTRIBUINTE.equals(req.getIndIEDest());
+        if (!aplicaDifal) {
+            memoria.add("Sem DIFAL (indFinal=" + req.getIndFinal() + ", indIEDest=" + req.getIndIEDest()
+                    + "): destinatário contribuinte ou não consumidor final");
+            return Legado.deIcmsInterestadual(valorIcms, regimeIcms.aliqNominal(), pInter);
+        }
+
+        RegimeIcms internoDestino = tabela
+                .aliquotaIcms(tenantId, req.getNcm(), req.getUfDestino(), req.getUfDestino(), req.getDataCompetencia())
+                .orElseThrow(() -> new FiscalException(Constants.FISCAL_ICMS_SEM_COBERTURA));
+        String metodoBase = tabela.metodoBaseDifal(req.getUfDestino(), req.getDataCompetencia())
+                .orElseThrow(() -> new FiscalException(Constants.FISCAL_DIFAL_SEM_COBERTURA));
+        BigDecimal pInternaDest = internoDestino.aliqNominal();
+        BigDecimal pFcpDest = internoDestino.pFcp();
+
+        BigDecimal vBcUfDest;
+        BigDecimal vIcmsUfDestNominal;
+        if (Constants.FISCAL_DIFAL_METODO_BASE_DUPLA.equals(metodoBase)) {
+            // Conv. ICMS 236/2021: escala interna ≥ 10, arredondamento só no valor final.
+            BigDecimal divisor = BigDecimal.ONE.subtract(pInternaDest.divide(CEM, 10, RoundingMode.HALF_UP));
+            vBcUfDest = valorTributavel.subtract(icmsNominal).divide(divisor, 10, RoundingMode.HALF_UP);
+            vIcmsUfDestNominal = pctEscala(vBcUfDest, pInternaDest, 10).subtract(icmsNominal);
+        } else {
+            vBcUfDest = valorTributavel;
+            vIcmsUfDestNominal = pct(vBcUfDest, pInternaDest.subtract(pInter));
+        }
+        BigDecimal vFcpUfDestNominal = pctEscala(vBcUfDest, pFcpDest, 10);
+
+        BigDecimal baseUfDestino = vBcUfDest.setScale(ESCALA, RoundingMode.HALF_UP);
+        BigDecimal valorIcmsUfDestino = vIcmsUfDestNominal.multiply(fatorLegado).setScale(ESCALA, RoundingMode.HALF_UP);
+        BigDecimal valorFcpUfDestino = vFcpUfDestNominal.multiply(fatorLegado).setScale(ESCALA, RoundingMode.HALF_UP);
+        memoria.add("DIFAL (" + metodoBase + "): base destino " + baseUfDestino + ", ICMS destino "
+                + valorIcmsUfDestino + ", FCP destino " + valorFcpUfDestino);
+
+        return Legado.deDifal(valorIcms, regimeIcms.aliqNominal(), pInter, baseUfDestino, pInternaDest,
+                pFcpDest, valorIcmsUfDestino, valorFcpUfDestino);
     }
 
     /**
@@ -529,9 +720,7 @@ public class MotorFiscalService {
         }
 
         String ibgeDestino = servico ? req.getIbgeLocalPrestacao() : req.getIbgeDestino();
-        RegimeDiferenciado regime = servico
-                ? tabela.regimeCClassTrib(req.getCClassTrib(), req.getDataCompetencia())
-                : tabela.regimeNcm(req.getNcm(), req.getDataCompetencia());
+        RegimeDiferenciado regime = regimeDoItem(req, servico, memoria);
 
         int ano = req.getDataCompetencia().getYear();
         AliquotaIbs aliqIbs = tabela.aliquotaIbs(ibgeDestino, ano)
@@ -588,10 +777,48 @@ public class MotorFiscalService {
      * ICMS (produto) xor ISS (serviço) da transição — os dois {@code null} quando pctRemanescente = 0.
      * {@code percentualIcmsNominal}/{@code percentualReducaoBaseIcms}/{@code modalidadeBaseCalculoIcms}
      * só saem preenchidos no ramo ICMS (produto) — mesmo padrão de {@code icms}.
+     *
+     * <p>Campos de DIFAL/FCP (issue #103): {@code percentualFcp}/{@code valorFcp} são o FCP da
+     * OPERAÇÃO INTERNA (grupo ICMS00), só no ramo sem interestadualidade. {@code percentualIcmsInterestadual}
+     * sai em toda saída interestadual de produto; os demais (base/ICMS/FCP de destino, partilha,
+     * ICMS do remetente) só quando o DIFAL se aplica (consumidor final não contribuinte).
      */
     private record Legado(BigDecimal icms, BigDecimal iss, BigDecimal percentualIcmsNominal,
-                           BigDecimal percentualReducaoBaseIcms, String modalidadeBaseCalculoIcms) {
-        private static final Legado NENHUM = new Legado(null, null, null, null, null);
+                           BigDecimal percentualReducaoBaseIcms, String modalidadeBaseCalculoIcms,
+                           BigDecimal percentualFcp, BigDecimal valorFcp,
+                           BigDecimal percentualIcmsInterestadual,
+                           BigDecimal baseCalculoUfDestino, BigDecimal baseCalculoFcpUfDestino,
+                           BigDecimal percentualIcmsUfDestino, BigDecimal percentualFcpUfDestino,
+                           BigDecimal percentualPartilhaDestino, BigDecimal valorIcmsUfDestino,
+                           BigDecimal valorFcpUfDestino, BigDecimal valorIcmsUfRemetente) {
+
+        private static final Legado NENHUM = new Legado(null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null);
+
+        static Legado deIss(BigDecimal valorIss) {
+            return new Legado(null, valorIss, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null);
+        }
+
+        static Legado deIcmsInterno(BigDecimal icms, BigDecimal aliqNominal, BigDecimal pReducaoBase,
+                                     BigDecimal percentualFcp, BigDecimal valorFcp) {
+            return new Legado(icms, null, aliqNominal, pReducaoBase, Constants.FISCAL_ICMS_MODBC_VALOR_OPERACAO,
+                    percentualFcp, valorFcp, null, null, null, null, null, null, null, null, null);
+        }
+
+        static Legado deIcmsInterestadual(BigDecimal icms, BigDecimal aliqNominal, BigDecimal pInter) {
+            return new Legado(icms, null, aliqNominal, BigDecimal.ZERO, Constants.FISCAL_ICMS_MODBC_VALOR_OPERACAO,
+                    null, null, pInter, null, null, null, null, null, null, null, null);
+        }
+
+        static Legado deDifal(BigDecimal icms, BigDecimal aliqNominal, BigDecimal pInter, BigDecimal baseUfDestino,
+                               BigDecimal pInternaDest, BigDecimal pFcpDest, BigDecimal valorIcmsUfDestino,
+                               BigDecimal valorFcpUfDestino) {
+            return new Legado(icms, null, aliqNominal, BigDecimal.ZERO, Constants.FISCAL_ICMS_MODBC_VALOR_OPERACAO,
+                    null, null, pInter, baseUfDestino, baseUfDestino, pInternaDest, pFcpDest,
+                    Constants.FISCAL_DIFAL_PARTILHA_DESTINO_INTEGRAL, valorIcmsUfDestino, valorFcpUfDestino,
+                    BigDecimal.ZERO.setScale(ESCALA));
+        }
     }
 
     /** Valores retidos na fonte — cada campo {@code null} quando não declarado ou dispensado pelo piso. */
