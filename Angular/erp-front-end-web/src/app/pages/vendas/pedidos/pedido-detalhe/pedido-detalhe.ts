@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { switchMap } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
@@ -39,6 +40,7 @@ import { CondPagamentoService } from '../../../cadastros/cond-pagamento/cond-pag
 import { ProdutoService } from '../../../cadastros/produtos/produto.service';
 import { DepositoService } from '../../../cadastros/deposito/deposito.service';
 import { TransportadoraService } from '../../../cadastros/transportadoras/transportadora.service';
+import { EstabelecimentoService } from '../../../cadastros/estabelecimento/estabelecimento.service';
 
 @Component({
   selector: 'app-pedido-detalhe',
@@ -67,6 +69,7 @@ export class PedidoDetalhe implements OnInit {
   private produtoService = inject(ProdutoService);
   private depositoService = inject(DepositoService);
   private transportadoraService = inject(TransportadoraService);
+  private estabelecimentoService = inject(EstabelecimentoService);
   private messageService = inject(MessageService);
   private fb = inject(FormBuilder);
 
@@ -96,6 +99,17 @@ export class PedidoDetalhe implements OnInit {
 
   displayCancelarDialog = false;
   displayExpedirDialog = false;
+  displayFaturarDialog = false;
+
+  /** Matriz e filiais ativas da empresa própria: quem pode emitir a nota (NF-e e NFS-e). */
+  estabelecimentosOptions: { label: string; value: string }[] = [];
+  estabelecimentoPropioId: string | null = null;
+  /** depositoId → estabelecimentoId, pra sugerir o emitente de um pedido já expedido. */
+  depositoEstabelecimento = new Map<string, string>();
+
+  faturarForm: FormGroup = this.fb.group({
+    estabelecimentoId: [null, Validators.required],
+  });
 
   cancelarForm: FormGroup = this.fb.group({
     motivo: ['', Validators.required],
@@ -165,6 +179,17 @@ export class PedidoDetalhe implements OnInit {
     });
   }
 
+  /** Emitente efetivo da nota: o escolhido no faturamento, senão o do depósito, senão a matriz própria. */
+  emitenteDaNota(): string | null {
+    const p = this.pedido();
+    if (!p || this.estabelecimentosOptions.length <= 1) return null;
+    const id =
+      p.estabelecimentoId ||
+      this.depositoEstabelecimento.get(p.depositoId ?? '') ||
+      this.estabelecimentoPropioId;
+    return this.estabelecimentosOptions.find((o) => o.value === id)?.label ?? null;
+  }
+
   private atualizarNota(titulo: string, parcial: Partial<NotaFiscalVista>): void {
     this.notas.update((lista) =>
       lista.map((n) => (n.titulo === titulo ? { ...n, ...parcial } : n)),
@@ -206,9 +231,27 @@ export class PedidoDetalhe implements OnInit {
     });
     this.depositoService.listar(0, 1000).subscribe((res) => {
       const content = res.content || [];
-      content.forEach((d) => this.depositosMap.set(d.id!, d.nome));
+      content.forEach((d) => {
+        this.depositosMap.set(d.id!, d.nome);
+        if (d.estabelecimentoId) this.depositoEstabelecimento.set(d.id!, d.estabelecimentoId);
+      });
       this.depositosOptions = content.map((d) => ({ label: d.nome, value: d.id! }));
     });
+    // Falha aqui não trava a tela: sem a lista o faturamento segue direto, pela matriz/depósito.
+    this.estabelecimentoService
+      .buscarProprio()
+      .pipe(switchMap((proprio) => this.estabelecimentoService.listar(proprio.pessoaId)))
+      .subscribe({
+        next: (lista) => {
+          const ativos = lista.filter((e) => e.ativo);
+          this.estabelecimentoPropioId = ativos.find((e) => e.proprio)?.id ?? null;
+          this.estabelecimentosOptions = ativos.map((e) => ({
+            label: `${e.matriz ? 'Matriz' : 'Filial ' + e.ordem} — ${e.cnpjCompleto}`,
+            value: e.id!,
+          }));
+        },
+        error: () => (this.estabelecimentosOptions = []),
+      });
     this.transportadoraService.getAll(0, 1000).subscribe((res: any) => {
       const content = res._embedded ? Object.values(res._embedded)[0] : res.content || [];
       (content as any[]).forEach((t: any) => this.transportadorasMap.set(t.id, t.pessoaNomeRazao));
@@ -326,12 +369,31 @@ export class PedidoDetalhe implements OnInit {
     });
   }
 
-  faturar(): void {
+  /** Com mais de um estabelecimento ativo o usuário escolhe quem emite; com um só fatura direto. */
+  abrirFaturar(): void {
+    if (this.estabelecimentosOptions.length <= 1) {
+      this.faturar(null);
+      return;
+    }
+    // Pedido expedido já tem emitente sugerido: o estabelecimento do depósito; senão a matriz própria.
+    const doDeposito = this.depositoEstabelecimento.get(this.pedido()?.depositoId ?? '');
+    this.faturarForm.reset({ estabelecimentoId: doDeposito || this.estabelecimentoPropioId });
+    this.displayFaturarDialog = true;
+  }
+
+  confirmarFaturamento(): void {
+    this.faturar(this.faturarForm.value.estabelecimentoId);
+  }
+
+  private faturar(estabelecimentoId: string | null): void {
     const id = this.pedido()?.id;
     if (!id) return;
     this.processando.set(true);
-    this.pedidoService.faturar(id).subscribe({
-      next: (p) => this.onAcaoSucesso(p, 'Pedido faturado com sucesso.'),
+    this.pedidoService.faturar(id, estabelecimentoId).subscribe({
+      next: (p) => {
+        this.displayFaturarDialog = false;
+        this.onAcaoSucesso(p, 'Pedido faturado com sucesso.');
+      },
       error: (err) => this.onAcaoErro(err, 'Erro ao faturar o pedido.'),
     });
   }

@@ -1,10 +1,15 @@
 package com.l.erp.cadastroservice.services;
 
 import com.l.erp.cadastroservice.api.dto.EstabelecimentoRequestDTO;
+import com.l.erp.cadastroservice.domain.Deposito;
+import com.l.erp.cadastroservice.domain.Endereco;
 import com.l.erp.cadastroservice.domain.Estabelecimento;
 import com.l.erp.cadastroservice.domain.Pessoa;
 import com.l.erp.cadastroservice.domain.enumerators.CodigoRegimeTributario;
+import com.l.erp.cadastroservice.domain.enumerators.TipoEndereco;
 import com.l.erp.cadastroservice.domain.enumerators.TipoPessoa;
+import com.l.erp.cadastroservice.repository.DepositoRepository;
+import com.l.erp.cadastroservice.repository.EnderecoRepository;
 import com.l.erp.cadastroservice.repository.EstabelecimentoRepository;
 import com.l.erp.cadastroservice.repository.PessoaRepository;
 import com.l.erp.cadastroservice.util.Utils;
@@ -15,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,11 +37,16 @@ public class EstabelecimentoService {
     private final EstabelecimentoRepository estabelecimentoRepository;
     private final PessoaRepository pessoaRepository;
     private final Utils utils;
+    private final DepositoRepository depositoRepository;
+    private final EnderecoRepository enderecoRepository;
 
-    public EstabelecimentoService(EstabelecimentoRepository estabelecimentoRepository, PessoaRepository pessoaRepository, Utils utils) {
+    public EstabelecimentoService(EstabelecimentoRepository estabelecimentoRepository, PessoaRepository pessoaRepository, Utils utils,
+                                  DepositoRepository depositoRepository, EnderecoRepository enderecoRepository) {
         this.estabelecimentoRepository = estabelecimentoRepository;
         this.pessoaRepository = pessoaRepository;
         this.utils = utils;
+        this.depositoRepository = depositoRepository;
+        this.enderecoRepository = enderecoRepository;
     }
 
     public List<Estabelecimento> findAllByPessoa(UUID pessoaId, Long tenantId) {
@@ -60,6 +71,48 @@ public class EstabelecimentoService {
     public Estabelecimento buscarProprio(Long tenantId) {
         return estabelecimentoRepository.findByTenantIdAndProprioTrue(tenantId)
                 .orElseThrow(() -> new BusinessException(Constants.ESTABELECIMENTO_PROPRIO_NAO_ENCONTRADO, HttpStatus.NOT_FOUND));
+    }
+
+    /**
+     * Emitente da nota: o estabelecimento informado; senão o do depósito da expedição; senão o próprio (matriz).
+     * Só vale matriz ou filial da empresa própria — filial de cliente/fornecedor nunca emite em nome do tenant.
+     */
+    public Estabelecimento buscarEmitente(Long tenantId, UUID estabelecimentoId, UUID depositoId) {
+        Estabelecimento proprio = buscarProprio(tenantId);
+        UUID id = estabelecimentoId;
+        if (id == null && depositoId != null) {
+            id = depositoRepository.findByTenantIdAndId(tenantId, depositoId).map(Deposito::getEstabelecimentoId).orElse(null);
+        }
+        if (id == null || id.equals(proprio.getId())) {
+            return proprio;
+        }
+        Estabelecimento emitente = estabelecimentoRepository.findById(id)
+                .filter(e -> tenantId.equals(e.getTenantId()))
+                .orElseThrow(() -> new BusinessException(Constants.ESTABELECIMENTO_NOT_FOUND, HttpStatus.NOT_FOUND));
+        if (!Boolean.TRUE.equals(emitente.getAtivo()) || !emitente.getPessoa().getId().equals(proprio.getPessoa().getId())) {
+            throw new BusinessException(Constants.ESTABELECIMENTO_EMITENTE_INVALIDO, HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        return emitente;
+    }
+
+    /** Endereço do estabelecimento pra nota: FISCAL, depois principal, depois o primeiro. */
+    public Endereco enderecoFiscal(UUID estabelecimentoId, Long tenantId) {
+        List<Endereco> enderecos = enderecoRepository.findAllByEstabelecimentoIdAndTenantId(estabelecimentoId, tenantId);
+        if (enderecos.isEmpty()) {
+            Estabelecimento estabelecimento = estabelecimentoRepository.findById(estabelecimentoId)
+                    .filter(e -> tenantId.equals(e.getTenantId()))
+                    .orElseThrow(() -> new BusinessException(Constants.ESTABELECIMENTO_NOT_FOUND, HttpStatus.NOT_FOUND));
+            // Filial sem endereço próprio nunca herda o da matriz: a UF de origem seria a errada. Só a matriz
+            // cai no cadastro legado da pessoa (endereço gravado direto nela, antes de existir estabelecimento).
+            if (!Boolean.TRUE.equals(estabelecimento.getMatriz())) {
+                throw new BusinessException(Constants.ESTABELECIMENTO_FILIAL_SEM_ENDERECO, HttpStatus.UNPROCESSABLE_ENTITY);
+            }
+            enderecos = enderecoRepository.findAllByPessoaIdAndTenantId(estabelecimento.getPessoa().getId(), tenantId);
+        }
+        return enderecos.stream()
+                .min(Comparator.comparingInt((Endereco x) -> x.getTipo() == TipoEndereco.FISCAL ? 0 : 1)
+                        .thenComparingInt(x -> Boolean.TRUE.equals(x.getPrincipal()) ? 0 : 1))
+                .orElseThrow(() -> new BusinessException(Constants.EMISSAO_PESSOA_SEM_ENDERECO, HttpStatus.UNPROCESSABLE_ENTITY));
     }
 
     /** Variante opcional (uso interno de PessoaService.findByIdAndTenant, que não deve 404). */

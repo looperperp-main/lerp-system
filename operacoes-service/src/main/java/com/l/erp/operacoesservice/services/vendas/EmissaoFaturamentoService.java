@@ -138,7 +138,8 @@ public class EmissaoFaturamentoService {
         Long tenantId = pedido.getTenantId();
         UUID userId = pedido.getLastUpdatedBy();
 
-        CadastroServiceClient.EmitenteEmissaoRef emitente = cadastroServiceClient.buscarEmitenteEmissao(tenantId, userId);
+        CadastroServiceClient.EmitenteEmissaoRef emitente = cadastroServiceClient.buscarEmitenteEmissao(
+                tenantId, userId, pedido.getEstabelecimentoId(), pedido.getDepositoId());
         boolean meEpp = Constants.EMISSAO_CRT_SIMPLES_NACIONAL.equals(emitente.crt());
         if (!meEpp && !Constants.EMISSAO_CRT_REGIME_NORMAL.equals(emitente.crt())) {
             throw new IllegalStateException(Constants.EMISSAO_NFSE_ERRO_CRT_NAO_SUPORTADO.formatted(emitente.crt()));
@@ -210,7 +211,8 @@ public class EmissaoFaturamentoService {
         Long tenantId = pedido.getTenantId();
         UUID userId = pedido.getLastUpdatedBy();
 
-        CadastroServiceClient.EmitenteEmissaoRef emitente = cadastroServiceClient.buscarEmitenteEmissao(tenantId, userId);
+        CadastroServiceClient.EmitenteEmissaoRef emitente = cadastroServiceClient.buscarEmitenteEmissao(
+                tenantId, userId, pedido.getEstabelecimentoId(), pedido.getDepositoId());
         UUID pessoaId = cadastroServiceClient.buscarClientePessoaId(pedido.getClienteId(), tenantId, userId);
         CadastroServiceClient.DestinatarioEmissaoRef destinatario =
                 cadastroServiceClient.buscarDestinatarioEmissao(pessoaId, tenantId, userId);

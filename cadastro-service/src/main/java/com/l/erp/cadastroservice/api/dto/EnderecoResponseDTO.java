@@ -14,6 +14,7 @@ import java.util.UUID;
 @Relation(collectionRelation = "enderecos", itemRelation = "endereco")
 public class EnderecoResponseDTO extends RepresentationModel<EnderecoResponseDTO> {
     private UUID id;
+    private UUID estabelecimentoId;
     private Long tenantId;
     private TipoEndereco tipo;
     private String logradouro;

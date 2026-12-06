@@ -1,6 +1,7 @@
 package com.l.erp.cadastroservice;
 
 import com.l.erp.cadastroservice.api.controllers.EstabelecimentoProprioController;
+import com.l.erp.cadastroservice.domain.Endereco;
 import com.l.erp.cadastroservice.domain.Estabelecimento;
 import com.l.erp.cadastroservice.domain.Pessoa;
 import com.l.erp.cadastroservice.domain.enumerators.CodigoRegimeTributario;
@@ -48,7 +49,7 @@ class EstabelecimentoProprioControllerTest {
         proprio.setPessoa(pessoa);
 
         proprio.setCrt(CodigoRegimeTributario.SIMPLES_NACIONAL);
-        when(estabelecimentoService.buscarProprio(TENANT_ID)).thenReturn(proprio);
+        when(estabelecimentoService.buscarEmitente(TENANT_ID, null, null)).thenReturn(proprio);
 
         mockMvc.perform(get(BASE_URL).header(Constants.HEADER_TENANT_ID, TENANT_ID))
                 .andExpect(status().isOk())
@@ -57,8 +58,30 @@ class EstabelecimentoProprioControllerTest {
     }
 
     @Test
+    void shouldBuscarFilialEscolhidaComUfDoEnderecoFiscal() throws Exception {
+        UUID pessoaId = UUID.randomUUID();
+        UUID filialId = UUID.randomUUID();
+        Pessoa pessoa = new Pessoa();
+        pessoa.setId(pessoaId);
+        Estabelecimento filial = new Estabelecimento();
+        filial.setId(filialId);
+        filial.setPessoa(pessoa);
+        filial.setCrt(CodigoRegimeTributario.REGIME_NORMAL);
+        Endereco endereco = new Endereco();
+        endereco.setUf("SP");
+        when(estabelecimentoService.buscarEmitente(TENANT_ID, filialId, null)).thenReturn(filial);
+        when(estabelecimentoService.enderecoFiscal(filialId, TENANT_ID)).thenReturn(endereco);
+
+        mockMvc.perform(get(BASE_URL).param("estabelecimentoId", filialId.toString())
+                        .header(Constants.HEADER_TENANT_ID, TENANT_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.crt").value("REGIME_NORMAL"))
+                .andExpect(jsonPath("$.uf").value("SP"));
+    }
+
+    @Test
     void shouldReturn404WhenProprioNaoEncontrado() throws Exception {
-        when(estabelecimentoService.buscarProprio(TENANT_ID))
+        when(estabelecimentoService.buscarEmitente(TENANT_ID, null, null))
                 .thenThrow(new BusinessException(Constants.ESTABELECIMENTO_PROPRIO_NAO_ENCONTRADO, HttpStatus.NOT_FOUND));
 
         mockMvc.perform(get(BASE_URL).header(Constants.HEADER_TENANT_ID, TENANT_ID))

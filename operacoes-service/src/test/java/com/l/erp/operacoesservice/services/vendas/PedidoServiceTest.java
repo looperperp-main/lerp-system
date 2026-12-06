@@ -501,6 +501,30 @@ class PedidoServiceTest {
     // ---------------------------------------------------------------- venda de serviço (D3, spec/modulos/o2c-vendas/o2c-vendas.md)
 
     @Test
+    void deveFaturarPelaFilialEscolhidaUsandoUfECrtDela() {
+        UUID filialId = UUID.randomUUID();
+        Pedido pedido = pedidoComTenant(Pedido.builder().id(UUID.randomUUID())
+                .status(StatusPedido.CONFIRMADO).condicaoPagamentoId(UUID.randomUUID())
+                .valorTotal(new BigDecimal("100.00")).build());
+        when(pedidoRepository.findByIdAndTenantId(pedido.getId(), TENANT_ID)).thenReturn(Optional.of(pedido));
+        PedidoItem itemServico = PedidoItem.builder().produtoId(UUID.randomUUID())
+                .tipoItem(TipoItemPedido.SERVICO).quantidade(BigDecimal.ONE).precoUnitario(new BigDecimal("100.00"))
+                .build();
+        when(pedidoItemRepository.findAllByPedidoId(pedido.getId())).thenReturn(List.of(itemServico));
+        when(cadastroServiceClient.buscarEstabelecimentoEmitente(TENANT_ID, USER_ID, filialId, null))
+                .thenReturn(new CadastroServiceClient.EstabelecimentoProprioRef(UUID.randomUUID(), "REGIME_NORMAL", "SP"));
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any()))
+                .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder().build());
+        when(cadastroServiceClient.buscarParcelas(pedido.getCondicaoPagamentoId(), TENANT_ID, USER_ID))
+                .thenReturn(List.of(new PedidoService.ParcelaDefinicao(1, 0, new BigDecimal("100"), "BOLETO")));
+
+        PedidoService.FaturamentoResultado resultado = pedidoService.faturar(pedido.getId(), TENANT_ID, USER_ID, filialId);
+
+        assertThat(resultado.pedido().getEstabelecimentoId()).isEqualTo(filialId);
+        verify(fiscalServiceClient).calcularItem(any(), any(), any(), eq(TENANT_ID), any(), eq("SP"), eq("REGIME_NORMAL"));
+    }
+
+    @Test
     void deveFaturarDiretoQuandoPedidoSoServicoEstaConfirmado() {
         Pedido pedido = pedidoComTenant(Pedido.builder().id(UUID.randomUUID())
                 .status(StatusPedido.CONFIRMADO).condicaoPagamentoId(UUID.randomUUID())

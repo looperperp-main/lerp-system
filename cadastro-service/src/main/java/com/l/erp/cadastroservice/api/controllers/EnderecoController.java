@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -58,12 +59,13 @@ public class EnderecoController {
     @PostMapping
     public ResponseEntity<EnderecoResponseDTO> criarParaPessoa(
             @PathVariable UUID pessoaId,
+            @RequestParam(required = false) UUID estabelecimentoId,
             @Valid @RequestBody EnderecoRequestDTO dto) {
 
         Long tenantId = getCurrentTenantId().orElseThrow(() -> new BusinessException(Constants.TENANT_NOT_FOUND, HttpStatus.UNAUTHORIZED));
         UUID userId = getCurrentUserId().orElseThrow(() -> new BusinessException(Constants.USER_NOT_FOUND, HttpStatus.UNAUTHORIZED));
 
-        Endereco salvo = enderecoService.create(pessoaId, dto, tenantId, userId);
+        Endereco salvo = enderecoService.create(pessoaId, dto, tenantId, userId, estabelecimentoId);
         EnderecoResponseDTO response = assembler.toModel(salvo);
 
         return ResponseEntity

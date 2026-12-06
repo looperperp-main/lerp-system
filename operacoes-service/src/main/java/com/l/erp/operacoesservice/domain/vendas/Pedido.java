@@ -64,6 +64,10 @@ public class Pedido extends BaseTenantEntity {
     @Column(name = "deposito_id")
     private UUID depositoId;
 
+    /** Emitente escolhido no faturamento de pedido só de serviço; com mercadoria vale o estabelecimento do depósito. */
+    @Column(name = "estabelecimento_id")
+    private UUID estabelecimentoId;
+
     @NotNull
     @ColumnDefault("SEM_FRETE")
     @Enumerated(EnumType.STRING)

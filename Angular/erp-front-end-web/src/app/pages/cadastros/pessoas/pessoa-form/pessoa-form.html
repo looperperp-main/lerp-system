@@ -131,6 +131,20 @@
     <p-step-panel [value]="2">
       <ng-template #content let-activateCallback="activateCallback">
         <form [formGroup]="formEndereco" class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+          <div class="flex flex-col gap-2 md:col-span-2" *ngIf="estabelecimentosOptions.length">
+            <label for="estabelecimentoEndereco" class="jb-label">Estabelecimento</label>
+            <p-select
+              id="estabelecimentoEndereco"
+              formControlName="estabelecimentoId"
+              [options]="estabelecimentosOptions"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="Matriz"
+              appendTo="body"
+              [style]="{'width':'100%'}">
+            </p-select>
+            <small class="jb-hint">Deixe em branco para a matriz. A filial emite nota com o próprio endereço.</small>
+          </div>
           <div class="flex flex-col gap-2">
             <label for="tipo"
                    class="jb-label">Tipo do Endereço<span class="text-red-500">*</span></label>

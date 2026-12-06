@@ -252,7 +252,7 @@ class EmissaoFaturamentoServiceTest {
         pedido.setClienteId(UUID.randomUUID());
         var endereco = new CadastroServiceClient.EnderecoEmissaoRef("Rua das Flores", "100", null, "Centro",
                 "3104007", "Arcos", "MG", "35588000");
-        when(cadastroServiceClient.buscarEmitenteEmissao(any(), any())).thenReturn(new CadastroServiceClient.EmitenteEmissaoRef(
+        when(cadastroServiceClient.buscarEmitenteEmissao(any(), any(), any(), any())).thenReturn(new CadastroServiceClient.EmitenteEmissaoRef(
                 UUID.randomUUID(), "40152424000196", "ARCOS TECNOLOGIA LTDA", null, null, " 12345 ", crt, endereco));
         lenient().when(cadastroServiceClient.buscarClientePessoaId(any(), any(), any())).thenReturn(UUID.randomUUID());
         lenient().when(cadastroServiceClient.buscarDestinatarioEmissao(any(), any(), any())).thenReturn(

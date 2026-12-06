@@ -26,6 +26,9 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -113,7 +116,7 @@ class EnderecoControllerTest {
         UUID pessoaId = UUID.randomUUID();
         UUID id = UUID.randomUUID();
 
-        when(enderecoService.create(any(), any(), any(), any())).thenReturn(new Endereco());
+        when(enderecoService.create(any(), any(), any(), any(), any())).thenReturn(new Endereco());
         when(assembler.toModel(any())).thenReturn(buildResponseDto(pessoaId, id));
 
         mockMvc.perform(post(BASE_URL, pessoaId)
@@ -123,6 +126,29 @@ class EnderecoControllerTest {
                         .content(objectMapper.writeValueAsString(buildDto())))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", containsString(id.toString())));
+
+        // sem o parâmetro, o endereço de PJ segue pra matriz (estabelecimentoId nulo)
+        verify(enderecoService).create(eq(pessoaId), any(), eq(TENANT_ID), eq(USER_ID), isNull());
+    }
+
+    @Test
+    void shouldRepassarEstabelecimentoIdAoCriarEnderecoDeFilial() throws Exception {
+        UUID pessoaId = UUID.randomUUID();
+        UUID filialId = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+
+        when(enderecoService.create(any(), any(), any(), any(), any())).thenReturn(new Endereco());
+        when(assembler.toModel(any())).thenReturn(buildResponseDto(pessoaId, id));
+
+        mockMvc.perform(post(BASE_URL, pessoaId)
+                        .param("estabelecimentoId", filialId.toString())
+                        .header(Constants.HEADER_TENANT_ID, TENANT_ID)
+                        .header(Constants.HEADER_USER_ID, USER_ID.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildDto())))
+                .andExpect(status().isCreated());
+
+        verify(enderecoService).create(eq(pessoaId), any(), eq(TENANT_ID), eq(USER_ID), eq(filialId));
     }
 
     @Test

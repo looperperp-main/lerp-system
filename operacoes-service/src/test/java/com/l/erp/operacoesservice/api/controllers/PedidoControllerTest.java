@@ -34,6 +34,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -191,7 +192,7 @@ class PedidoControllerTest {
                 .status(StatusPedido.EXPEDIDO).condicaoPagamentoId(condicaoId).build();
         when(service.listarItens(id)).thenReturn(List.of());
         when(service.listarHistorico(id)).thenReturn(List.of());
-        when(service.faturar(id, TENANT_ID, USER_ID))
+        when(service.faturar(id, TENANT_ID, USER_ID, null))
                 .thenReturn(new PedidoService.FaturamentoResultado(pedidoComCondicao, List.of()));
         when(assembler.toFaturamentoModel(any(), any(), any())).thenReturn(responseDto(id));
 
@@ -203,9 +204,32 @@ class PedidoControllerTest {
 
     @Test
     @WithMockUser(authorities = "PEDIDO_FATURAMENTO")
+    void faturarComEstabelecimentoDeveRepassarEmitenteEscolhido() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID filialId = UUID.randomUUID();
+        Pedido pedido = Pedido.builder().id(id).clienteId(CLIENTE_ID)
+                .status(StatusPedido.EXPEDIDO).condicaoPagamentoId(UUID.randomUUID()).build();
+        when(service.listarItens(id)).thenReturn(List.of());
+        when(service.listarHistorico(id)).thenReturn(List.of());
+        when(service.faturar(id, TENANT_ID, USER_ID, filialId))
+                .thenReturn(new PedidoService.FaturamentoResultado(pedido, List.of()));
+        when(assembler.toFaturamentoModel(any(), any(), any())).thenReturn(responseDto(id));
+
+        mockMvc.perform(post("/api/v1/pedidos/{id}/faturar", id)
+                        .header(Constants.HEADER_TENANT_ID, TENANT_ID)
+                        .header(Constants.HEADER_USER_ID, USER_ID)
+                        .contentType("application/json")
+                        .content("{\"estabelecimentoId\":\"" + filialId + "\"}"))
+                .andExpect(status().isOk());
+
+        verify(service).faturar(id, TENANT_ID, USER_ID, filialId);
+    }
+
+    @Test
+    @WithMockUser(authorities = "PEDIDO_FATURAMENTO")
     void faturarSemCondicaoPagamentoDeveRetornar400() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.faturar(id, TENANT_ID, USER_ID))
+        when(service.faturar(id, TENANT_ID, USER_ID, null))
                 .thenThrow(new BusinessException(Constants.PEDIDO_CONDICAO_PAGAMENTO_OBRIGATORIA, HttpStatus.BAD_REQUEST));
 
         mockMvc.perform(post("/api/v1/pedidos/{id}/faturar", id)

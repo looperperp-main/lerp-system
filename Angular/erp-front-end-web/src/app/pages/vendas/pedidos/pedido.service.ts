@@ -60,8 +60,11 @@ export class PedidoService {
     return this.http.post<Pedido>(`${this.apiUrl}/${id}/expedir`, dto);
   }
 
-  faturar(id: string): Observable<Pedido> {
-    return this.http.post<Pedido>(`${this.apiUrl}/${id}/faturar`, {});
+  /** {@code estabelecimentoId} escolhe a matriz/filial que emite a nota; sem ele vale o do depósito ou a matriz. */
+  faturar(id: string, estabelecimentoId?: string | null): Observable<Pedido> {
+    return this.http.post<Pedido>(`${this.apiUrl}/${id}/faturar`, {
+      estabelecimentoId: estabelecimentoId || null,
+    });
   }
 
   cancelar(id: string, dto: CancelarPedidoRequest): Observable<Pedido> {

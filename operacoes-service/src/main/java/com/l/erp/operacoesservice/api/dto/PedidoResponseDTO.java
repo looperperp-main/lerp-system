@@ -33,6 +33,7 @@ public class PedidoResponseDTO extends RepresentationModel<PedidoResponseDTO> {
     private UUID condicaoPagamentoId;
     private UUID transportadoraId;
     private UUID depositoId;
+    private UUID estabelecimentoId;
     private ModalidadeFrete modalidadeFrete;
     private BigDecimal valorFrete;
     private BigDecimal valorItens;

@@ -324,7 +324,19 @@ public class PedidoService {
 
     @Transactional
     public FaturamentoResultado faturar(UUID pedidoId, Long tenantId, UUID userId) {
+        return faturar(pedidoId, tenantId, userId, null);
+    }
+
+    /**
+     * {@code estabelecimentoId} escolhe o emitente da nota (matriz ou filial própria); sem ele vale o estabelecimento
+     * do depósito da expedição e, não havendo, o próprio. Serve pra mercadoria e pra serviço.
+     */
+    @Transactional
+    public FaturamentoResultado faturar(UUID pedidoId, Long tenantId, UUID userId, UUID estabelecimentoId) {
         Pedido pedido = buscarPedido(pedidoId, tenantId);
+        if (estabelecimentoId != null) {
+            pedido.setEstabelecimentoId(estabelecimentoId);
+        }
         if (pedido.getCondicaoPagamentoId() == null) {
             throw new BusinessException(Constants.PEDIDO_CONDICAO_PAGAMENTO_OBRIGATORIA, HttpStatus.BAD_REQUEST);
         }
@@ -391,13 +403,17 @@ public class PedidoService {
         UUID pessoaId = cadastroServiceClient.buscarClientePessoaId(pedido.getClienteId(), tenantId, userId);
         CadastroServiceClient.EnderecoFiscalRef endereco = pessoaId != null
                 ? cadastroServiceClient.buscarEnderecoFiscal(pessoaId, tenantId, userId) : null;
-        CadastroServiceClient.EstabelecimentoProprioRef proprio =
-                cadastroServiceClient.buscarEstabelecimentoProprio(tenantId, userId);
+        // emitente do pedido: o escolhido no faturamento, senão o do depósito, senão o próprio (matriz)
+        CadastroServiceClient.EstabelecimentoProprioRef proprio = cadastroServiceClient.buscarEstabelecimentoEmitente(
+                tenantId, userId, pedido.getEstabelecimentoId(), pedido.getDepositoId());
         UUID pessoaIdProprio = proprio != null ? proprio.pessoaId() : null;
         String crt = proprio != null ? proprio.crt() : null;
-        CadastroServiceClient.EnderecoFiscalRef enderecoOrigem = pessoaIdProprio != null
-                ? cadastroServiceClient.buscarEnderecoFiscal(pessoaIdProprio, tenantId, userId) : null;
-        String ufOrigem = enderecoOrigem != null ? enderecoOrigem.uf() : null;
+        String ufOrigem = proprio != null ? proprio.uf() : null;
+        if (ufOrigem == null && pessoaIdProprio != null) {
+            CadastroServiceClient.EnderecoFiscalRef enderecoOrigem =
+                    cadastroServiceClient.buscarEnderecoFiscal(pessoaIdProprio, tenantId, userId);
+            ufOrigem = enderecoOrigem != null ? enderecoOrigem.uf() : null;
+        }
         BigDecimal ibs = BigDecimal.ZERO, cbs = BigDecimal.ZERO, is = BigDecimal.ZERO,
                 iss = BigDecimal.ZERO, retencoes = BigDecimal.ZERO;
         List<PedidoItemFiscalSnapshot> snapshots = new ArrayList<>();

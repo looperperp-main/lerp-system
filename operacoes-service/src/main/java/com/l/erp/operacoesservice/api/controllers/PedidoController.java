@@ -4,6 +4,7 @@ import com.l.erp.common.exception.custom.BusinessException;
 import com.l.erp.common.util.Constants;
 import com.l.erp.operacoesservice.api.dto.CancelarPedidoRequestDTO;
 import com.l.erp.operacoesservice.api.dto.ExpedirPedidoRequestDTO;
+import com.l.erp.operacoesservice.api.dto.FaturarPedidoRequestDTO;
 import com.l.erp.operacoesservice.api.dto.PedidoRequestDTO;
 import com.l.erp.operacoesservice.api.dto.PedidoResponseDTO;
 import com.l.erp.operacoesservice.api.mappers.PedidoAssembler;
@@ -131,9 +132,11 @@ public class PedidoController {
                     + "pela condição de pagamento do cliente no cadastro-service e calcula tributos via fiscal-service.")
     @PostMapping("/{id}/faturar")
     @PreAuthorize("hasAuthority('PEDIDO_FATURAMENTO')")
-    public ResponseEntity<PedidoResponseDTO> faturar(@PathVariable UUID id) {
+    public ResponseEntity<PedidoResponseDTO> faturar(@PathVariable UUID id,
+                                                     @RequestBody(required = false) FaturarPedidoRequestDTO dto) {
         logger.info("Faturando pedido ID: {}", id);
-        PedidoService.FaturamentoResultado resultado = service.faturar(id, tenantId(), userId());
+        PedidoService.FaturamentoResultado resultado =
+                service.faturar(id, tenantId(), userId(), dto != null ? dto.estabelecimentoId() : null);
         return ResponseEntity.ok(
                 assembler.toFaturamentoModel(resultado, service.listarItens(id), service.listarHistorico(id)));
     }

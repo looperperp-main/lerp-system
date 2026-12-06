@@ -15,11 +15,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriBuilder;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -189,13 +193,17 @@ public class CadastroServiceClient {
 
     // Emissão fiscal (faturamento → POST /emissao/documentos): emitente, destinatário e dados do produto pra nota,
     // já no formato do contrato da emissão. 4xx do cadastro (ex.: pessoa sem endereço) sobe como BusinessException.
-    public EmitenteEmissaoRef buscarEmitenteEmissao(Long tenantId, UUID userId) {
-        return buscarParteEmissao("/api/v1/interno/emissao/emitente", EmitenteEmissaoRef.class, tenantId, userId);
+    /** Emitente da nota: {@code estabelecimentoId}, senão o do {@code depositoId}, senão o próprio — a filial também emite. */
+    public EmitenteEmissaoRef buscarEmitenteEmissao(Long tenantId, UUID userId, UUID estabelecimentoId, UUID depositoId) {
+        return buscarParteEmissao(uriBuilder -> uriBuilder.path("/api/v1/interno/emissao/emitente")
+                        .queryParamIfPresent("estabelecimentoId", Optional.ofNullable(estabelecimentoId))
+                        .queryParamIfPresent("depositoId", Optional.ofNullable(depositoId)).build(),
+                EmitenteEmissaoRef.class, tenantId, userId);
     }
 
     public DestinatarioEmissaoRef buscarDestinatarioEmissao(UUID pessoaId, Long tenantId, UUID userId) {
-        return buscarParteEmissao("/api/v1/interno/emissao/destinatario/" + pessoaId, DestinatarioEmissaoRef.class,
-                tenantId, userId);
+        return buscarParteEmissao(uriBuilder -> uriBuilder.path("/api/v1/interno/emissao/destinatario/{id}").build(pessoaId),
+                DestinatarioEmissaoRef.class, tenantId, userId);
     }
 
     public ProdutoNotaRef buscarProdutoParaNota(UUID produtoId, Long tenantId, UUID userId) {
@@ -210,7 +218,7 @@ public class CadastroServiceClient {
         }
     }
 
-    private <T> T buscarParteEmissao(String uri, Class<T> tipo, Long tenantId, UUID userId) {
+    private <T> T buscarParteEmissao(Function<UriBuilder, URI> uri, Class<T> tipo, Long tenantId, UUID userId) {
         try {
             return restClient.get()
                     .uri(uri)
@@ -329,20 +337,37 @@ public class CadastroServiceClient {
 
     /** Estabelecimento emitente do tenant (pessoa dona + CRT); {@code null} se o tenant ainda não definiu um. */
     public EstabelecimentoProprioRef buscarEstabelecimentoProprio(Long tenantId, UUID userId) {
+        return buscarEstabelecimentoEmitente(tenantId, userId, null, null);
+    }
+
+    /** Emitente do pedido: {@code estabelecimentoId}, senão o do {@code depositoId}, senão o próprio. */
+    public EstabelecimentoProprioRef buscarEstabelecimentoEmitente(Long tenantId, UUID userId, UUID estabelecimentoId, UUID depositoId) {
         try {
             return restClient.get()
-                    .uri("/api/v1/estabelecimentos/proprio")
+                    .uri(uriBuilder -> uriBuilder.path("/api/v1/estabelecimentos/proprio")
+                            .queryParamIfPresent("estabelecimentoId", Optional.ofNullable(estabelecimentoId))
+                            .queryParamIfPresent("depositoId", Optional.ofNullable(depositoId)).build())
                     .headers(headers -> headersInternos(headers, tenantId, userId))
                     .retrieve()
                     .body(EstabelecimentoProprioRef.class);
-        } catch (HttpClientErrorException.NotFound e) {
-            return null;
+        } catch (HttpClientErrorException e) {
+            if (estabelecimentoId != null || depositoId != null) {
+                // emitente escolhido (direto ou pelo depósito) inválido ou sem endereço: erro claro, nunca "sem estabelecimento"
+                throw new BusinessException(Constants.ESTABELECIMENTO_EMITENTE_INVALIDO, HttpStatus.UNPROCESSABLE_ENTITY);
+            }
+            if (e instanceof HttpClientErrorException.NotFound) {
+                return null;
+            }
+            throw e;
         }
     }
 
     /** {@code crt} é o nome do enum do cadastro (SIMPLES_NACIONAL, SIMPLES_EXCESSO, REGIME_NORMAL, MEI). */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record EstabelecimentoProprioRef(UUID pessoaId, String crt) {
+    public record EstabelecimentoProprioRef(UUID pessoaId, String crt, String uf) {
+        public EstabelecimentoProprioRef(UUID pessoaId, String crt) {
+            this(pessoaId, crt, null);
+        }
     }
 
     // E6 (spec/modulos/estoque/estoque.md §5.1) — estoqueMinimo em lote pro badge "abaixo do mínimo" do GET

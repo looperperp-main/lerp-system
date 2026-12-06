@@ -103,6 +103,7 @@ export interface Pedido {
   condicaoPagamentoId?: string;
   transportadoraId?: string;
   depositoId?: string;
+  estabelecimentoId?: string;
   modalidadeFrete?: ModalidadeFrete;
   valorFrete?: number;
   valorItens?: number;

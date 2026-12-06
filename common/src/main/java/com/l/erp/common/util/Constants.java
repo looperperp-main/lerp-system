@@ -182,6 +182,9 @@ public class Constants {
     public static final String ESTABELECIMENTO_PROPRIO_JA_DEFINIDO = "Este tenant ja possui um estabelecimento proprio definido!";
     public static final String ESTABELECIMENTO_MATRIZ_NAO_PODE_SER_INATIVADA = "A matriz nao pode ser inativada, pois nao e possivel criar outra em seu lugar!";
     public static final String ESTABELECIMENTO_PROPRIO_NAO_ENCONTRADO = "Estabelecimento proprio do tenant nao encontrado!";
+    public static final String END_ESTABELECIMENTO_SO_PESSOA_JURIDICA = "Só pessoa jurídica tem estabelecimento: endereço de pessoa física não leva estabelecimento.";
+    public static final String ESTABELECIMENTO_FILIAL_SEM_ENDERECO ="A filial não tem endereço próprio cadastrado, necessário para emitir a nota fiscal por ela.";
+    public static final String ESTABELECIMENTO_EMITENTE_INVALIDO ="O estabelecimento emitente precisa ser a matriz ou uma filial da própria empresa.";
     public static final String EMISSAO_ENVIO_FALHA_GENERICA = "Falha ao enviar o documento para a emissão fiscal.";
     public static final String EMISSAO_NATUREZA_OPERACAO_VENDA ="VENDA DE MERCADORIA";
     public static final String EMISSAO_NFSE_OPCAO_SIMPLES_NAO_OPTANTE = "1";
