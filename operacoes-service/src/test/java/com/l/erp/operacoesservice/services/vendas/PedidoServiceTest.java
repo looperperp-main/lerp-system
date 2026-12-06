@@ -500,6 +500,141 @@ class PedidoServiceTest {
 
     // ---------------------------------------------------------------- venda de serviço (D3, spec/modulos/o2c-vendas/o2c-vendas.md)
 
+    // ---------------------------------------------------------------- reenvio: recálculo do snapshot sem PIS/COFINS
+
+    private Pedido pedidoFaturadoParaReenvio() {
+        Pedido pedido = pedidoComTenant(Pedido.builder().id(UUID.randomUUID())
+                .status(StatusPedido.FATURADO).clienteId(CLIENTE_ID).build());
+        when(pedidoRepository.findByIdAndTenantId(pedido.getId(), TENANT_ID)).thenReturn(Optional.of(pedido));
+        return pedido;
+    }
+
+    private PedidoItem itemMercadoriaComId() {
+        return PedidoItem.builder().id(UUID.randomUUID()).produtoId(UUID.randomUUID())
+                .tipoItem(TipoItemPedido.MERCADORIA).build();
+    }
+
+    private void stubEmitenteComCrt(String crt) {
+        when(cadastroServiceClient.buscarEstabelecimentoEmitente(eq(TENANT_ID), eq(USER_ID), any(), any()))
+                .thenReturn(new CadastroServiceClient.EstabelecimentoProprioRef(UUID.randomUUID(), crt, "SP"));
+    }
+
+    private com.l.erp.operacoesservice.domain.vendas.PedidoItemFiscalSnapshot snapshotDoItem(
+            PedidoItem item, Integer versao, String cstPisCofins) {
+        return com.l.erp.operacoesservice.domain.vendas.PedidoItemFiscalSnapshot.builder()
+                .pedidoItem(item).versao(versao).cstPisCofins(cstPisCofins).build();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reenvioRecalculaSnapshotSemPisCofinsEmRegimeNormalGravandoVersaoNovaEAuditando() {
+        Pedido pedido = pedidoFaturadoParaReenvio();
+        PedidoItem item = itemMercadoriaComId();
+        when(pedidoItemRepository.findAllByPedidoId(pedido.getId())).thenReturn(List.of(item));
+        stubEmitenteComCrt("REGIME_NORMAL");
+        when(pedidoItemFiscalSnapshotRepository.findAllByPedidoItemIn(any()))
+                .thenReturn(List.of(snapshotDoItem(item, 1, null)));
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), eq("SP"), eq("REGIME_NORMAL")))
+                .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder()
+                        .cstPisCofins("01").valorPis(new BigDecimal("0.53")).valorCofins(new BigDecimal("2.46")).build());
+
+        pedidoService.recalcularSnapshotsSemPisCofins(pedido.getId(), TENANT_ID, USER_ID);
+
+        ArgumentCaptor<List<com.l.erp.operacoesservice.domain.vendas.PedidoItemFiscalSnapshot>> gravados =
+                ArgumentCaptor.forClass(List.class);
+        verify(pedidoItemFiscalSnapshotRepository).saveAll(gravados.capture());
+        assertThat(gravados.getValue()).hasSize(1);
+        var novo = gravados.getValue().get(0);
+        assertThat(novo.getVersao()).isEqualTo(2);
+        assertThat(novo.getMotivoCorrecao()).contains("Recálculo no reenvio");
+        assertThat(novo.getCstPisCofins()).isEqualTo("01");
+        assertThat(novo.getValorPis()).isEqualByComparingTo("0.53");
+        assertThat(novo.getCreatedBy()).isEqualTo(USER_ID);
+        assertThat(novo.getTenantId()).isEqualTo(TENANT_ID);
+
+        ArgumentCaptor<Object> evento = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(evento.capture());
+        assertThat(evento.getValue()).isInstanceOf(PedidoAuditoriaEvent.class);
+        assertThat(((PedidoAuditoriaEvent) evento.getValue()).acao())
+                .isEqualTo(com.l.erp.common.util.Constants.AUDIT_ACAO_PEDIDO_SNAPSHOT_FISCAL_RECALCULADO);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reenvioContinuaDaVersaoMaisRecenteEmVezDeRepetirAVersaoDois() {
+        Pedido pedido = pedidoFaturadoParaReenvio();
+        PedidoItem item = itemMercadoriaComId();
+        when(pedidoItemRepository.findAllByPedidoId(pedido.getId())).thenReturn(List.of(item));
+        stubEmitenteComCrt("REGIME_NORMAL");
+        when(pedidoItemFiscalSnapshotRepository.findAllByPedidoItemIn(any())).thenReturn(
+                List.of(snapshotDoItem(item, 2, null), snapshotDoItem(item, 1, null)));
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any()))
+                .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder().cstPisCofins("01").build());
+
+        pedidoService.recalcularSnapshotsSemPisCofins(pedido.getId(), TENANT_ID, USER_ID);
+
+        ArgumentCaptor<List<com.l.erp.operacoesservice.domain.vendas.PedidoItemFiscalSnapshot>> gravados =
+                ArgumentCaptor.forClass(List.class);
+        verify(pedidoItemFiscalSnapshotRepository).saveAll(gravados.capture());
+        assertThat(gravados.getValue().get(0).getVersao()).isEqualTo(3);
+    }
+
+    @Test
+    void reenvioNaoRecalculaNoSimplesNacionalPoisPisCofinsNaoVemDoMotor() {
+        Pedido pedido = pedidoFaturadoParaReenvio();
+        when(pedidoItemRepository.findAllByPedidoId(pedido.getId())).thenReturn(List.of(itemMercadoriaComId()));
+        stubEmitenteComCrt("SIMPLES_NACIONAL");
+
+        pedidoService.recalcularSnapshotsSemPisCofins(pedido.getId(), TENANT_ID, USER_ID);
+
+        verifyNoInteractions(fiscalServiceClient, pedidoItemFiscalSnapshotRepository, eventPublisher);
+    }
+
+    @Test
+    void reenvioNaoGravaNadaQuandoOMotorTambemNaoCalculaPisCofins() {
+        Pedido pedido = pedidoFaturadoParaReenvio();
+        PedidoItem item = itemMercadoriaComId();
+        when(pedidoItemRepository.findAllByPedidoId(pedido.getId())).thenReturn(List.of(item));
+        stubEmitenteComCrt("REGIME_NORMAL");
+        when(pedidoItemFiscalSnapshotRepository.findAllByPedidoItemIn(any()))
+                .thenReturn(List.of(snapshotDoItem(item, 1, null)));
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any()))
+                .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder().build());
+
+        pedidoService.recalcularSnapshotsSemPisCofins(pedido.getId(), TENANT_ID, USER_ID);
+
+        verify(pedidoItemFiscalSnapshotRepository, times(0)).saveAll(any());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void reenvioNaoRecalculaSnapshotQueJaTemPisCofins() {
+        Pedido pedido = pedidoFaturadoParaReenvio();
+        PedidoItem item = itemMercadoriaComId();
+        when(pedidoItemRepository.findAllByPedidoId(pedido.getId())).thenReturn(List.of(item));
+        stubEmitenteComCrt("REGIME_NORMAL");
+        when(pedidoItemFiscalSnapshotRepository.findAllByPedidoItemIn(any()))
+                .thenReturn(List.of(snapshotDoItem(item, 1, "01")));
+
+        pedidoService.recalcularSnapshotsSemPisCofins(pedido.getId(), TENANT_ID, USER_ID);
+
+        verifyNoInteractions(fiscalServiceClient, eventPublisher);
+        verify(pedidoItemFiscalSnapshotRepository, times(0)).saveAll(any());
+    }
+
+    @Test
+    void registrarReenvioNotaPublicaEventoDeAuditoria() {
+        Pedido pedido = pedidoComTenant(Pedido.builder().id(UUID.randomUUID()).status(StatusPedido.FATURADO).build());
+
+        pedidoService.registrarReenvioNota(pedido);
+
+        ArgumentCaptor<Object> evento = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(evento.capture());
+        PedidoAuditoriaEvent auditoria = (PedidoAuditoriaEvent) evento.getValue();
+        assertThat(auditoria.acao()).isEqualTo(com.l.erp.common.util.Constants.AUDIT_ACAO_PEDIDO_NOTA_REENVIADA);
+        assertThat(auditoria.pedido()).isSameAs(pedido);
+    }
+
     @Test
     void deveFaturarPelaFilialEscolhidaUsandoUfECrtDela() {
         UUID filialId = UUID.randomUUID();

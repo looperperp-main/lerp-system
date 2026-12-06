@@ -419,6 +419,33 @@ class EmissaoFaturamentoServiceTest {
     }
 
     @Test
+    void emiteComAVersaoMaisRecenteDoSnapshotQuandoOReenvioRecalculou() {
+        prepararMontagem("3");
+        PedidoItem item = prepararMercadoria("84716052", "0", "000001", "000");
+        // v1 do faturamento sem PIS/COFINS; v2 do recálculo no reenvio com PIS/COFINS
+        PedidoItemFiscalSnapshot v1 = snapshots.get(snapshots.size() - 1);
+        v1.setVersao(1);
+        v1.setCstPisCofins(null);
+        PedidoItemFiscalSnapshot v2 = new PedidoItemFiscalSnapshot();
+        v2.setPedidoItem(item);
+        v2.setVersao(2);
+        v2.setCstPisCofins("01");
+        v2.setBaseCalculoPisCofins(new BigDecimal("82.00"));
+        v2.setPercentualPis(new BigDecimal("0.6500"));
+        v2.setValorPis(new BigDecimal("0.53"));
+        v2.setPercentualCofins(new BigDecimal("3.0000"));
+        v2.setValorCofins(new BigDecimal("2.46"));
+        snapshots.add(v2);
+
+        var fiscal = service.montarRequest(pedido, List.of(item)).itens().get(0).fiscal();
+
+        assertThat(fiscal.cstPis()).isEqualTo("01");
+        assertThat(fiscal.baseCalculoPis()).isEqualByComparingTo("82.00");
+        assertThat(fiscal.valorPis()).isEqualByComparingTo("0.53");
+        assertThat(fiscal.valorCofins()).isEqualByComparingTo("2.46");
+    }
+
+    @Test
     void produtoSemOrigemNaoEmiteComOrigemPadraoEFalhaComONomeDoProduto() {
         prepararMontagem("3");
         PedidoItem item = prepararMercadoria("84716052", "", "000001", "000");

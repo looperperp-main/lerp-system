@@ -220,6 +220,11 @@ class PedidoControllerTest {
                 .andExpect(status().isOk());
 
         verify(emissaoFaturamentoService).reenviar(id, TENANT_ID, USER_ID, List.of());
+        // fallback de PIS/COFINS roda ANTES do envio e o reenvio aceito é auditado DEPOIS
+        var ordem = org.mockito.Mockito.inOrder(service, emissaoFaturamentoService);
+        ordem.verify(service).recalcularSnapshotsSemPisCofins(id, TENANT_ID, USER_ID);
+        ordem.verify(emissaoFaturamentoService).reenviar(id, TENANT_ID, USER_ID, List.of());
+        ordem.verify(service).registrarReenvioNota(pedido);
     }
 
     @Test
@@ -234,6 +239,9 @@ class PedidoControllerTest {
                         .header(Constants.HEADER_TENANT_ID, TENANT_ID)
                         .header(Constants.HEADER_USER_ID, USER_ID))
                 .andExpect(status().isConflict());
+
+        // reenvio recusado não é auditado como reenviado
+        verify(service, org.mockito.Mockito.never()).registrarReenvioNota(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

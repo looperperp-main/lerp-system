@@ -7,8 +7,11 @@ testada** — motor (`fiscal-service`) calcula cumulativo/Lucro Presumido; o
 `operacoes-service` grava os 6 campos no `pedido_item_fiscal_snapshot`
 (changeset `vendas-012`) e o `EmissaoFaturamentoService` usa o snapshot em vez
 das constantes provisórias. Lucro Real bloqueado; snapshot sem PIS/COFINS em
-regime normal falha com 422 (fallback de recálculo no reenvio **não**
-implementado). Risco: o flag `pisCofinsRegimeEspecial` (monofásico) existe no
+regime normal falha com 422, **exceto** no reenvio da nota: item de
+mercadoria em Lucro Presumido com snapshot sem PIS/COFINS é recalculado (competência de
+hoje) e grava **snapshot v2+** com `motivo_correcao`, auditado em `audit.events`
+(`PEDIDO_SNAPSHOT_FISCAL_RECALCULADO`; o reenvio grava `PEDIDO_NOTA_REENVIADA`); a emissão
+usa sempre a versão mais recente, e os totais do pedido não são recalculados. Risco: o flag `pisCofinsRegimeEspecial` (monofásico) existe no
 motor mas não no cadastro de produto — produto monofásico sai tributado a
 3,65% até o cadastro ganhar o campo. Issue
 [#101](https://github.com/looperperp-main/lerp-system/issues/101). **Fase B
