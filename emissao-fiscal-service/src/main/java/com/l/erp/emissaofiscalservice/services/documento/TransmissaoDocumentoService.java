@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -246,5 +247,21 @@ public class TransmissaoDocumentoService {
         return Constants.EMISSAO_TRANSMISSAO_BACKOFF_BASE_SEGUNDOS << (tentativa - 1);
     }
 
-    private record Sessao(String uf, KeyStore keyStore, char[] senha) {}
+    private record Sessao(String uf, KeyStore keyStore, char[] senha) {
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof Sessao o && Objects.equals(uf, o.uf) && Objects.equals(keyStore, o.keyStore) && Arrays.equals(senha, o.senha);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(uf, keyStore) + Arrays.hashCode(senha);
+        }
+
+        /** Nunca imprime a senha do certificado. */
+        @Override
+        public String toString() {
+            return "Sessao[uf=" + uf + ", senha=***]";
+        }
+    }
 }
