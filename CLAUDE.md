@@ -159,6 +159,8 @@ Both `auth-service` and `cadastro-service` run with `spring.jpa.hibernate.ddl-au
 
 Tests in `auth-service` use `@WebMvcTest` + `MockMvc` with Mockito for mocking service/repository layers. H2 is on the test classpath for repository-level tests. JaCoCo enforces ≥40% instruction coverage at `verify` phase, excluding DTOs, mappers, domain entities, and `@Configuration` classes. The test `WebSecurityConfig` replaces the production `SecurityConfig` with an in-memory user.
 
+**ITs (`*IT.java`, Failsafe + Testcontainers 2.x):** rodam na fase `verify` (`./mvnw verify -pl <modulo> -am`) e exigem Docker local ativo. Para pular: `-DskipITs` (no PowerShell: `"-DskipITs"`); só unitários: `./mvnw test`. Se aparecer `Could not find a valid Docker environment` com 400/BadRequest, é o piso de API do Docker Engine 29 — workaround `DOCKER_API_VERSION=1.44`.
+
 ### CI/CD
 
 CI/CD runs on **Jenkins + SonarQube** (TeamCity and Qodana were removed). The pipeline is defined in `Jenkinsfile` (declarative). Jenkins and SonarQube run via `compose.yaml`; the Jenkins controller image is built from `jenkins.Dockerfile`. Docker builds use a DinD daemon (`DOCKER_HOST=tcp://dind:2375`), and Testcontainers integration tests rely on `TESTCONTAINERS_HOST_OVERRIDE=dind`.
