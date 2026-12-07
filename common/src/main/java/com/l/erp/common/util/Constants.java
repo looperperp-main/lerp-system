@@ -757,6 +757,18 @@ public class Constants {
     public static final BigDecimal FISCAL_COFINS_CUMULATIVO_PCT = new BigDecimal("3.00");
     public static final String FISCAL_CST_PIS_COFINS_TRIBUTAVEL_BASICA = "01";
 
+    // Base de IBS/CBS sem os tributos legados (LC 214/2025 art. 12 — PENDENTE de confirmação do
+    // contador; flag fiscal.base-ibs-cbs.excluir-tributos-legado, default desligado). Placeholders:
+    // base resultante, ICMS, ISS, PIS, COFINS excluídos.
+    public static final String FISCAL_MEMORIA_BASE_SEM_LEGADO =
+            "Base IBS/CBS sem tributos legados (LC 214 art. 12): %s (excluídos ICMS %s, ISS %s, PIS %s, COFINS %s)";
+
+    // POST /fiscal/calcular-documento — rateio do cabeçalho (frete/seguro/outras/desconto) nos itens.
+    // Componente informado no cabeçalho E no item é ambíguo (duplicaria o valor) — 400.
+    public static final String FISCAL_DOCUMENTO_COMPONENTE_DUPLICADO = "FISCAL_DOCUMENTO_COMPONENTE_DUPLICADO";
+    public static final String FISCAL_MEMORIA_RATEIO_DOCUMENTO =
+            "Rateio do cabeçalho do documento: frete %s, seguro %s, outras despesas %s, desconto %s";
+
     // Fatia 3e — retenção na fonte (ISS/IRRF/CSRF/INSS), dentro do motor (spec §3, decisão de
     // 30/07/2026). Tributo de fiscal.retencao_config; mesmos valores de Constants.TRIBUTO_*.
     public static final String TRIBUTO_IRRF = "IRRF";

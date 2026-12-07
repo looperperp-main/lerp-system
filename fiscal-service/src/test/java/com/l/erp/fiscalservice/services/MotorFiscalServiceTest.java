@@ -4,6 +4,9 @@ import com.l.erp.common.util.Constants;
 import com.l.erp.fiscalservice.api.dto.MotorFiscalRequest;
 import com.l.erp.fiscalservice.api.dto.OperacaoFiscalDTO;
 import com.l.erp.fiscalservice.exception.FiscalException;
+import com.l.erp.fiscalservice.api.dto.DocumentoFiscalDTO;
+import com.l.erp.fiscalservice.api.dto.DocumentoFiscalRequest;
+import com.l.erp.fiscalservice.infra.config.BaseIbsCbsProperties;
 import com.l.erp.fiscalservice.infra.config.SplitPaymentProperties;
 import com.l.erp.fiscalservice.services.fiscal.TabelaFiscalFake;
 import org.junit.jupiter.api.Test;
@@ -39,7 +42,12 @@ class MotorFiscalServiceTest {
     private final MotorFiscalService motor = motorCom(new SplitPaymentProperties(false, Set.of()));
 
     private static MotorFiscalService motorCom(SplitPaymentProperties split) {
-        return new MotorFiscalService(new TabelaFiscalFake(), split);
+        return new MotorFiscalService(new TabelaFiscalFake(), split, new BaseIbsCbsProperties(false));
+    }
+
+    private static MotorFiscalService motorComBaseSemLegado() {
+        return new MotorFiscalService(new TabelaFiscalFake(), new SplitPaymentProperties(false, Set.of()),
+                new BaseIbsCbsProperties(true));
     }
 
     /** BigDecimal por valor numérico (ignora escala): 21.14 == 21.140. */
@@ -830,6 +838,72 @@ class MotorFiscalServiceTest {
 
         assertNull(r.getValorPis());
         assertFalse(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+    }
+
+    @Test
+    void pisCofins_servicoLucroPresumido2026_calculaCumulativoSobreValorCheio() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5933").codigoServico("4.01").cClassTrib("200029").ibgeLocalPrestacao(SP)
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(LocalDate.of(2026, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_PRESUMIDO).build(), null);
+
+        assertValor("1000", r.getBaseCalculoPisCofins()); // serviço: sem ICMS, ISS permanece na base
+        assertValor("6.50", r.getValorPis());
+        assertValor("30.00", r.getValorCofins());
+        assertEquals(Constants.FISCAL_CST_PIS_COFINS_TRIBUTAVEL_BASICA, r.getCstPisCofins());
+    }
+
+    @Test
+    void baseIbsCbs_flagLigada_excluiIcmsPisCofinsDaBase() {
+        OperacaoFiscalDTO off = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO).build(), null);
+        OperacaoFiscalDTO on = motorComBaseSemLegado()
+                .calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO).build(), null);
+
+        assertValor("10000", off.getBaseCalculo());
+        assertValor("7900.70", on.getBaseCalculo()); // 10000 − ICMS 1800 − PIS 53,30 − COFINS 246
+    }
+
+    @Test
+    void zerado_aliquotaZero_carregaCClassTribEPercentuaisZerados() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5102").ncm("10063021").ibgeDestino(SP).cClassTrib("200003")
+                .valorOperacao(new BigDecimal("500")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+
+        assertEquals("ANEXO_I_ZERO", r.getRegimeAplicado());
+        assertEquals("200003", r.getCClassTrib());
+        assertValor("0", r.getPercentualIbsUf());
+        assertValor("0", r.getPercentualIbsMunicipal());
+        assertValor("0", r.getPercentualCbs());
+        assertValor("100", r.getPercentualReducaoAplicado());
+    }
+
+    private static MotorFiscalRequest.MotorFiscalRequestBuilder itemDocumento() {
+        return MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .valorOperacao(new BigDecimal("100")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL);
+    }
+
+    @Test
+    void documento_ratearFreteComResiduoDeCentavos_somaBateComCabecalho() {
+        DocumentoFiscalDTO d = motor.calcularDocumento(DocumentoFiscalRequest.builder()
+                .itens(java.util.List.of(itemDocumento().build(), itemDocumento().build(), itemDocumento().build()))
+                .valorFrete(new BigDecimal("10.00")).build(), null);
+
+        assertEquals(3, d.itens().size());
+        assertValor("310", d.baseCalculo()); // 300 de itens + 10,00 de frete, sem perder centavo
+        assertValor("103.34", d.itens().get(0).getBaseCalculo()); // resíduo no item de maior valor
+        assertValor("103.33", d.itens().get(1).getBaseCalculo());
+    }
+
+    @Test
+    void documento_componenteNoCabecalhoENoItem_lancaFiscalException() {
+        FiscalException ex = assertThrows(FiscalException.class, () -> motor.calcularDocumento(
+                DocumentoFiscalRequest.builder()
+                        .itens(java.util.List.of(itemDocumento().valorFrete(new BigDecimal("1")).build()))
+                        .valorFrete(new BigDecimal("10.00")).build(), null));
+        assertEquals(Constants.FISCAL_DOCUMENTO_COMPONENTE_DUPLICADO, ex.getCodigo());
     }
 
     @Test

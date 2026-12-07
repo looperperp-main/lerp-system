@@ -1,9 +1,12 @@
 package com.l.erp.fiscalservice.services;
 
 import com.l.erp.common.util.Constants;
+import com.l.erp.fiscalservice.api.dto.DocumentoFiscalDTO;
+import com.l.erp.fiscalservice.api.dto.DocumentoFiscalRequest;
 import com.l.erp.fiscalservice.api.dto.MotorFiscalRequest;
 import com.l.erp.fiscalservice.api.dto.OperacaoFiscalDTO;
 import com.l.erp.fiscalservice.exception.FiscalException;
+import com.l.erp.fiscalservice.infra.config.BaseIbsCbsProperties;
 import com.l.erp.fiscalservice.infra.config.SplitPaymentProperties;
 import com.l.erp.fiscalservice.services.fiscal.AliquotaIbs;
 import com.l.erp.fiscalservice.services.fiscal.AliquotaInterestadual;
@@ -44,10 +47,13 @@ public class MotorFiscalService {
 
     private final TabelaFiscal tabela;
     private final SplitPaymentProperties splitProps;
+    private final BaseIbsCbsProperties baseProps;
 
-    public MotorFiscalService(TabelaFiscal tabela, SplitPaymentProperties splitProps) {
+    public MotorFiscalService(TabelaFiscal tabela, SplitPaymentProperties splitProps,
+                              BaseIbsCbsProperties baseProps) {
         this.tabela = tabela;
         this.splitProps = splitProps;
+        this.baseProps = baseProps;
     }
 
     /**
@@ -59,6 +65,102 @@ public class MotorFiscalService {
         // Todo return de calcularInterno vem depois do PASSO 0, que já deixou o CFOP resolvido/
         // declarado em req — um único ponto de preenchimento em vez de .cfop(...) por caminho.
         return resultado.toBuilder().cfop(req.getCfop()).build();
+    }
+
+    /**
+     * Cálculo de um documento inteiro: rateia frete/seguro/outras despesas/desconto do cabeçalho
+     * entre os itens (proporcional ao valor da operação, HALF_UP; o resíduo de centavos vai para o
+     * item de maior valor, de modo que a soma dos itens bata exatamente com o cabeçalho), calcula
+     * item a item e soma os totais. Total de tributo = soma dos itens (como o grupo total da NF-e).
+     */
+    public DocumentoFiscalDTO calcularDocumento(DocumentoFiscalRequest doc, String tenantId) {
+        List<MotorFiscalRequest> itens = doc.getItens();
+        int n = itens.size();
+        BigDecimal[] valores = new BigDecimal[n];
+        int maior = 0;
+        BigDecimal soma = BigDecimal.ZERO;
+        for (int i = 0; i < n; i++) {
+            valores[i] = itens.get(i).getValorOperacao();
+            soma = soma.add(valores[i]);
+            if (valores[i].compareTo(valores[maior]) > 0) {
+                maior = i;
+            }
+        }
+        BigDecimal[] frete = ratear(doc.getValorFrete(), valores, soma, maior);
+        BigDecimal[] seguro = ratear(doc.getValorSeguro(), valores, soma, maior);
+        BigDecimal[] outras = ratear(doc.getValorOutrasDespesas(), valores, soma, maior);
+        BigDecimal[] desconto = ratear(doc.getValorDesconto(), valores, soma, maior);
+
+        boolean temCabecalho = frete != null || seguro != null || outras != null || desconto != null;
+        List<OperacaoFiscalDTO> resultados = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            MotorFiscalRequest item = itens.get(i);
+            if (frete != null) {
+                item.setValorFrete(somarSemDuplicar(item.getValorFrete(), frete[i]));
+            }
+            if (seguro != null) {
+                item.setValorSeguro(somarSemDuplicar(item.getValorSeguro(), seguro[i]));
+            }
+            if (outras != null) {
+                item.setValorOutrasDespesas(somarSemDuplicar(item.getValorOutrasDespesas(), outras[i]));
+            }
+            if (desconto != null) {
+                item.setValorDesconto(somarSemDuplicar(item.getValorDesconto(), desconto[i]));
+            }
+            OperacaoFiscalDTO r = calcular(item, tenantId);
+            if (temCabecalho) {
+                r.getMemoriaCalculo().add(Constants.FISCAL_MEMORIA_RATEIO_DOCUMENTO.formatted(
+                        frete != null ? frete[i] : ouZero(null), seguro != null ? seguro[i] : ouZero(null),
+                        outras != null ? outras[i] : ouZero(null), desconto != null ? desconto[i] : ouZero(null)));
+            }
+            resultados.add(r);
+        }
+        return DocumentoFiscalDTO.builder()
+                .itens(resultados)
+                .baseCalculo(total(resultados, OperacaoFiscalDTO::getBaseCalculo))
+                .valorIs(total(resultados, OperacaoFiscalDTO::getValorIs))
+                .valorIbs(total(resultados, OperacaoFiscalDTO::getValorIbs))
+                .valorCbs(total(resultados, OperacaoFiscalDTO::getValorCbs))
+                .valorIcms(total(resultados, OperacaoFiscalDTO::getValorIcms))
+                .valorIss(total(resultados, OperacaoFiscalDTO::getValorIss))
+                .valorPis(total(resultados, OperacaoFiscalDTO::getValorPis))
+                .valorCofins(total(resultados, OperacaoFiscalDTO::getValorCofins))
+                .build();
+    }
+
+    /** Rateio proporcional com resíduo no item de maior valor; {@code null} se o cabeçalho não informou. */
+    private BigDecimal[] ratear(BigDecimal total, BigDecimal[] valores, BigDecimal soma, int maior) {
+        if (total == null || total.signum() == 0) {
+            return null;
+        }
+        BigDecimal[] partes = new BigDecimal[valores.length];
+        BigDecimal alocado = BigDecimal.ZERO;
+        for (int i = 0; i < valores.length; i++) {
+            partes[i] = total.multiply(valores[i]).divide(soma, ESCALA, RoundingMode.HALF_UP);
+            alocado = alocado.add(partes[i]);
+        }
+        partes[maior] = partes[maior].add(total.subtract(alocado));
+        return partes;
+    }
+
+    /** Cabeçalho + item preenchidos para o mesmo componente é ambíguo (duplicaria o valor) — 400. */
+    private static BigDecimal somarSemDuplicar(BigDecimal doItem, BigDecimal doCabecalho) {
+        if (doItem != null && doItem.signum() != 0) {
+            throw new FiscalException(Constants.FISCAL_DOCUMENTO_COMPONENTE_DUPLICADO);
+        }
+        return doCabecalho;
+    }
+
+    private static BigDecimal total(List<OperacaoFiscalDTO> itens,
+                                    java.util.function.Function<OperacaoFiscalDTO, BigDecimal> campo) {
+        BigDecimal soma = null;
+        for (OperacaoFiscalDTO i : itens) {
+            BigDecimal v = campo.apply(i);
+            if (v != null) {
+                soma = soma == null ? v : soma.add(v);
+            }
+        }
+        return soma;
     }
 
     private OperacaoFiscalDTO calcularInterno(MotorFiscalRequest req, String tenantId) {
@@ -220,11 +322,11 @@ public class MotorFiscalService {
         // PASSO 2 — alíquota zero (cesta básica, isento, imune) / monofásico
         if (regime.aliquotaZero()) {
             memoria.add("Regime " + regime.name() + ": alíquota zero, IBS/CBS/IS = 0 (§1.4.2 Passo 2)");
-            return zerado(valorTributavel, regime, memoria, splitLigado, cstIcms, csosn);
+            return zeradoDeRegime(req, valorTributavel, regime, memoria, splitLigado, cstIcms, csosn);
         }
         if (regime.monofasico() && !cfop.primeiraEtapaCadeia()) {
             memoria.add("Monofásico fora da 1ª etapa: já recolhido na origem (§1.4.2 Passo 2)");
-            return zerado(valorTributavel, regime, memoria, splitLigado, cstIcms, csosn);
+            return zeradoDeRegime(req, valorTributavel, regime, memoria, splitLigado, cstIcms, csosn);
         }
 
         // PASSO 3 — alíquotas vigentes pela data de competência
@@ -254,8 +356,29 @@ public class MotorFiscalService {
                 : tabela.aliquotaIs(req.getNcm(), req.getDataCompetencia()).orElse(BigDecimal.ZERO);
         BigDecimal valorIs = pct(valorTributavel, aliqIs);
 
+        // PIS/COFINS cumulativo (spec/fiscal/pis-cofins-difal-calculo.md §4): só em 2026 e Lucro
+        // Presumido (produto ou serviço). Base = valor tributável − ICMS próprio destacado (STF Tema
+        // 69); IBS/CBS/IS não entram. Calculado ANTES da base de IBS/CBS porque, com a flag
+        // fiscal.base-ibs-cbs.excluir-tributos-legado, PIS/COFINS saem dessa base.
+        boolean pisCofins = transicao.pisCofinsVigente() && calculaPisCofins(req);
+        BigDecimal basePisCofins = pisCofins ? valorTributavel.subtract(ouZero(legado.icms())) : null;
+        BigDecimal valorPis = pisCofins ? pct(basePisCofins, Constants.FISCAL_PIS_CUMULATIVO_PCT) : null;
+        BigDecimal valorCofins = pisCofins ? pct(basePisCofins, Constants.FISCAL_COFINS_CUMULATIVO_PCT) : null;
+        if (pisCofins) {
+            memoria.add(Constants.FISCAL_MEMORIA_PIS_COFINS_CUMULATIVO.formatted(valorPis, valorCofins));
+        }
+
         // PASSO 5 — base (o IS INTEGRA a base — LC 214/2025) + redução de ALÍQUOTA (não de base)
         BigDecimal base = valorTributavel.add(valorIs);
+        if (baseProps.excluirTributosLegado()) {
+            // LC 214 art. 12 (pendente de confirmação do contador — flag default desligada).
+            // ponytail: FCP não é excluído; confirmar com o contador se entra na exclusão.
+            BigDecimal legadoExcluido = ouZero(legado.icms()).add(ouZero(legado.iss()))
+                    .add(ouZero(valorPis)).add(ouZero(valorCofins));
+            base = base.subtract(legadoExcluido).max(BigDecimal.ZERO);
+            memoria.add(Constants.FISCAL_MEMORIA_BASE_SEM_LEGADO.formatted(base, ouZero(legado.icms()),
+                    ouZero(legado.iss()), ouZero(valorPis), ouZero(valorCofins)));
+        }
         FatoresRegime fatores = fatoresEfetivos(regime, aliqIbs.estadual(), aliqIbs.municipal(), aliqCbs, ano, memoria);
         BigDecimal aliqIbsEstEfetiva = aliqIbs.estadual().multiply(fatores.fatorIbs());
         BigDecimal aliqIbsMunEfetiva = aliqIbs.municipal().multiply(fatores.fatorIbs());
@@ -280,16 +403,6 @@ public class MotorFiscalService {
         // (decisão de 30/07/2026, spec/fiscal/motor-fiscal-proximos-passos.md §3) — persistir título e
         // gerar guia é responsabilidade do futuro AR/contas-a-receber, não deste serviço.
         Retencao retencao = calcularRetencao(req, valorTributavel, legado.iss(), tenantId, memoria);
-
-        // PIS/COFINS cumulativo (spec/fiscal/pis-cofins-difal-calculo.md §4): só em 2026, Lucro Presumido,
-        // produto. Base = valor tributável − ICMS próprio destacado (STF Tema 69); IBS/CBS/IS não entram.
-        boolean pisCofins = transicao.pisCofinsVigente() && calculaPisCofins(req, servico);
-        BigDecimal basePisCofins = pisCofins ? valorTributavel.subtract(ouZero(legado.icms())) : null;
-        BigDecimal valorPis = pisCofins ? pct(basePisCofins, Constants.FISCAL_PIS_CUMULATIVO_PCT) : null;
-        BigDecimal valorCofins = pisCofins ? pct(basePisCofins, Constants.FISCAL_COFINS_CUMULATIVO_PCT) : null;
-        if (pisCofins) {
-            memoria.add(Constants.FISCAL_MEMORIA_PIS_COFINS_CUMULATIVO.formatted(valorPis, valorCofins));
-        }
 
         memoria.add("Regime: " + regime.name() + " (redução de alíquota " + regime.reducaoPercentual() + "%)");
         memoria.add("IS: " + valorIs + " (alíquota " + aliqIs + "%)");
@@ -351,6 +464,26 @@ public class MotorFiscalService {
     // AliquotaIbs/AliquotaCbs (Passo 3), então não há valor a propagar. cstIcms/csosn são a
     // EXCEÇÃO (parâmetros aqui, não sempre null): resolvidos antes do early-return porque ISENTA
     // é exatamente o caso mais comum que passa por aqui — ver PASSO 2 em calcular().
+    /**
+     * {@link #zerado} para regime diferenciado (alíquota zero/monofásico): o documento ainda precisa
+     * carregar o cClassTrib declarado, os percentuais de IBS/CBS (0,00) e a redução aplicada, senão
+     * a NF-e/NFS-e sai com grupo IBS/CBS sem os campos obrigatórios. MEI continua em {@link #zerado}
+     * puro (não destaca IBS/CBS). Os CST/valores de PIS/COFINS ficam de fora: o regime de IBS/CBS
+     * não determina o de PIS/COFINS (ponytail: mapear CST 04/06/07/08 só com regra confirmada).
+     */
+    private OperacaoFiscalDTO zeradoDeRegime(MotorFiscalRequest req, BigDecimal valorTributavel,
+                                             RegimeDiferenciado regime, List<String> memoria,
+                                             boolean splitLigado, String cstIcms, String csosn) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(ESCALA);
+        return zerado(valorTributavel, regime, memoria, splitLigado, cstIcms, csosn).toBuilder()
+                .cClassTrib(req.getCClassTrib())
+                .percentualIbsUf(zero)
+                .percentualIbsMunicipal(zero)
+                .percentualCbs(zero)
+                .percentualReducaoAplicado(regime.reducaoPercentual())
+                .build();
+    }
+
     private OperacaoFiscalDTO zerado(BigDecimal valorTributavel, RegimeDiferenciado regime,
                                      List<String> memoria, boolean splitLigado,
                                      String cstIcms, String csosn) {
@@ -511,9 +644,13 @@ public class MotorFiscalService {
     private record FatoresRegime(BigDecimal fatorIbs, BigDecimal fatorCbs) {
     }
 
-    /** PIS/COFINS cumulativo só para Lucro Presumido em produto de saída e sem regime especial declarado. */
-    private static boolean calculaPisCofins(MotorFiscalRequest req, boolean servico) {
-        return !servico && Constants.REGIME_LUCRO_PRESUMIDO.equals(req.getRegimeEmpresa())
+    /**
+     * PIS/COFINS cumulativo só para Lucro Presumido (produto OU serviço) de saída e sem regime
+     * especial declarado. Em serviço o ICMS é nulo, então a base é o valor tributável cheio — o ISS
+     * permanece na base (conservador; STF Tema 118 não pacificado).
+     */
+    private static boolean calculaPisCofins(MotorFiscalRequest req) {
+        return Constants.REGIME_LUCRO_PRESUMIDO.equals(req.getRegimeEmpresa())
                 && !Boolean.TRUE.equals(req.getPisCofinsRegimeEspecial());
     }
 
@@ -534,7 +671,7 @@ public class MotorFiscalService {
         if (transicao.pisCofinsVigente()) {
             if (Boolean.TRUE.equals(req.getPisCofinsRegimeEspecial())) {
                 memoria.add(Constants.FISCAL_AVISO_PIS_COFINS_REGIME_ESPECIAL);
-            } else if (!calculaPisCofins(req, servico)) {
+            } else if (!calculaPisCofins(req)) {
                 log.warn("{} (tenant={}, cfop={})", Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA, tenantId, req.getCfop());
                 memoria.add(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA);
             }
