@@ -24,6 +24,7 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerConfigurationException;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
@@ -166,10 +167,19 @@ public class AssinaturaDocumentoService {
 
     /** Sem declaração XML e sem indentação: o leiaute proíbe formatação entre tags e a assinatura depende do texto. */
     private static String serializar(Document documento) throws Exception {
-        Transformer transformer = TransformerFactory.newInstance().newTransformer();
+        Transformer transformer = transformadorSeguro();
         transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
         StringWriter saida = new StringWriter();
         transformer.transform(new DOMSource(documento), new StreamResult(saida));
         return saida.toString();
+    }
+
+    /** XXE: sem acesso a DTD/stylesheet externos (S2755). */
+    private static Transformer transformadorSeguro() throws TransformerConfigurationException {
+        TransformerFactory fabrica = TransformerFactory.newInstance();
+        fabrica.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        fabrica.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        fabrica.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        return fabrica.newTransformer();
     }
 }

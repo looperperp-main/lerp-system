@@ -48,7 +48,7 @@ public class EmissaoFiscalClient {
                 .body(request)
                 .retrieve()
                 .body(DocumentoResposta.class);
-        return resposta.id();
+        return idDe(resposta);
     }
 
     /**
@@ -70,6 +70,13 @@ public class EmissaoFiscalClient {
                 .body(request)
                 .retrieve()
                 .body(DocumentoResposta.class);
+        return idDe(resposta);
+    }
+
+    private static UUID idDe(DocumentoResposta resposta) {
+        if (resposta == null || resposta.id() == null) {
+            throw new IllegalStateException("emissao-fiscal-service respondeu sem id do documento.");
+        }
         return resposta.id();
     }
 

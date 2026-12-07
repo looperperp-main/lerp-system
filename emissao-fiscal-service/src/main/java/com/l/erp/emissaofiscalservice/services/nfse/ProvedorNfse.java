@@ -4,6 +4,8 @@ import com.l.erp.emissaofiscalservice.domain.CodigoProvedorNfse;
 import com.l.erp.emissaofiscalservice.domain.DocumentoFiscal;
 
 import java.security.KeyStore;
+import java.util.Arrays;
+import java.util.Objects;
 
 /**
  * Porta de emissão de NFS-e (spec §4.4). Só o adaptador conhece o formato do provedor (DPS + REST no
@@ -46,5 +48,21 @@ public interface ProvedorNfse {
     }
 
     /** Certificado A1 aberto, para assinatura e mTLS; a senha é zerada por quem abriu a sessão. */
-    record SessaoCertificado(KeyStore keyStore, char[] senha) {}
+    record SessaoCertificado(KeyStore keyStore, char[] senha) {
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof SessaoCertificado o && Objects.equals(keyStore, o.keyStore) && Arrays.equals(senha, o.senha);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(keyStore) + Arrays.hashCode(senha);
+        }
+
+        /** Nunca imprime a senha do certificado. */
+        @Override
+        public String toString() {
+            return "SessaoCertificado[keyStore=" + keyStore + ", senha=***]";
+        }
+    }
 }

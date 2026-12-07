@@ -112,8 +112,12 @@ public class RateLimitFilter implements Filter {
     // Este filtro roda antes do CorsFilter do Spring Security, então o 429 saía sem
     // Access-Control-Allow-Origin e o browser o escondia atrás de "Failed to fetch" (status 0).
     // ponytail: campo opcional (null nos testes unitários); só ecoa o CORS, não muda a decisão do limite.
-    @Autowired(required = false)
     private CorsConfigurationSource corsConfigurationSource;
+
+    @Autowired(required = false)
+    public void setCorsConfigurationSource(CorsConfigurationSource corsConfigurationSource) {
+        this.corsConfigurationSource = corsConfigurationSource;
+    }
 
     private void respondTooManyRequests(HttpServletRequest httpRequest, HttpServletResponse httpResponse) throws IOException {
         if (corsConfigurationSource != null) {
