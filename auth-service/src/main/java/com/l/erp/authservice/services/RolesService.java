@@ -19,19 +19,24 @@ import com.l.erp.authservice.services.audit.AuditService;
 import com.l.erp.common.util.Constants;
 import com.l.erp.authservice.util.SecurityUtils;
 import com.l.erp.common.exception.custom.BusinessException;
+import com.l.erp.authservice.infra.config.Roles;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class RolesService {
@@ -195,13 +200,24 @@ public class RolesService {
 
     /** True se o ator autenticado possui a permissão {@code code} (via suas roles). */
     private boolean actorHoldsPermission(String code) {
+        return actorPermissionCodes().contains(code.toUpperCase());
+    }
+
+    /** Códigos (maiúsculos) de todas as permissões efetivas do ator, via suas roles. */
+    private Set<String> actorPermissionCodes() {
         UUID userId = SecurityUtils.getCurrentUserId().orElse(null);
         if (userId == null) {
-            return false;
+            return Set.of();
         }
         return userRoleRepository.findAllByUserId(userId).stream()
                 .flatMap(ur -> rolePermissionRepository.findAllByRoleId(ur.getRole().getId()).stream())
-                .anyMatch(rp -> code.equalsIgnoreCase(rp.getPermission().getCode()));
+                .map(rp -> rp.getPermission().getCode().toUpperCase())
+                .collect(Collectors.toSet());
+    }
+
+    private boolean actorIsAppOwner() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> Roles.APP_OWNER.equals(a.getAuthority()));
     }
 
     public List<Permission> getPermissionsByRoleId(UUID roleId) {
@@ -420,12 +436,17 @@ public class RolesService {
     @Transactional
     public void assignPermissionsToRoleForTenant(UUID roleId, List<UUID> permissionIds, Long tenantId) {
         assertRoleInTenant(roleId, tenantId);
+        // Teto de delegação: ninguém concede o que não tem (APP_OWNER isento).
+        Set<String> permissoesDoAtor = actorIsAppOwner() ? null : actorPermissionCodes();
         // Bloqueio de escopo: o portal do tenant nunca atribui permissão PLATFORM.
         for (UUID permissionId : permissionIds) {
             Permission permission = permissionRepository.findById(permissionId)
                     .orElseThrow(() -> new BusinessException("Permissão ID " + permissionId + " não encontrada", HttpStatus.NOT_FOUND));
             if ("PLATFORM".equalsIgnoreCase(permission.getScope())) {
                 throw new BusinessException("Permissão de escopo PLATFORM não pode ser atribuída neste portal", HttpStatus.FORBIDDEN);
+            }
+            if (permissoesDoAtor != null && !permissoesDoAtor.contains(permission.getCode().toUpperCase())) {
+                throw new BusinessException(Constants.PERMISSAO_DELEGACAO_ACIMA_DO_TETO, HttpStatus.FORBIDDEN);
             }
         }
         self.assignPermissionsToRole(roleId, permissionIds);

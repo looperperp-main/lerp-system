@@ -399,6 +399,10 @@ public class Constants {
     public static final String OWNER_ROLE_CONCESSAO_NAO_AUTORIZADA =
             "Apenas um proprietário do tenant pode conceder a role de proprietário a um usuário";
 
+    // Teto de delegação: não se concede a uma role permissão que o próprio ator não possui
+    public static final String PERMISSAO_DELEGACAO_ACIMA_DO_TETO =
+            "Você não pode conceder uma permissão que você mesmo não possui";
+
     // Origem do cadastro (created_by)
     public static final String SELF_REGISTRATION = "self-registration";
     public static final String SELF_ACTIVATION = "self-activation";
