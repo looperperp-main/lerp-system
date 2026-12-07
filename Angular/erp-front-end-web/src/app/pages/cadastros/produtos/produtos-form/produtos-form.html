@@ -53,10 +53,31 @@
             <small class="text-red-500" *ngIf="form.get('unidade')?.invalid && form.get('unidade')?.touched">Unidade é obrigatória.</small>
           </div>
 
-          <!-- Linha: Classificação Tributária (só p/ tipo=SERVICO) -->
-          <div class="col-span-12 md:col-span-6 flex flex-col gap-2" *ngIf="form.get('tipo')?.value === 'SERVICO'">
-            <label for="classTrib" class="jb-label">Classificação Tributária (cClassTrib) *</label>
+          <!-- Linha: Classificação Tributária e CST do IBS/CBS (obrigatórios, exceto mercadoria de empresa do Simples Nacional) -->
+          <div class="col-span-12 md:col-span-6 flex flex-col gap-2">
+            <label for="classTrib" class="jb-label">Classificação Tributária (cClassTrib){{ exigeCsosn ? '' : ' *' }}</label>
             <input pInputText id="classTrib" formControlName="classTrib" class="w-full" maxlength="10" placeholder="Ex: 000001" />
+            <small class="text-red-500" *ngIf="form.get('classTrib')?.invalid && form.get('classTrib')?.touched">Informe a classificação tributária.</small>
+          </div>
+          <div class="col-span-12 md:col-span-6 flex flex-col gap-2">
+            <label for="cstIbsCbs" class="jb-label">CST do IBS/CBS{{ exigeCsosn ? '' : ' *' }}</label>
+            <input pInputText id="cstIbsCbs" formControlName="cstIbsCbs" class="w-full" maxlength="3" placeholder="Ex: 000" />
+            <small class="text-red-500" *ngIf="form.get('cstIbsCbs')?.invalid && form.get('cstIbsCbs')?.touched">Informe os 3 dígitos do CST.</small>
+          </div>
+
+          <!-- CSOSN do ICMS: só para mercadoria vendida por emitente do Simples Nacional (NF-e) -->
+          <div class="col-span-12 md:col-span-6 flex flex-col gap-2" *ngIf="form.get('tipo')?.value !== 'SERVICO'">
+            <label for="csosn" class="jb-label">CSOSN (Simples Nacional){{ exigeCsosn ? ' *' : '' }}</label>
+            <input pInputText id="csosn" formControlName="csosn" class="w-full" maxlength="3" placeholder="Ex: 102" />
+            <small class="text-red-500" *ngIf="form.get('csosn')?.invalid && form.get('csosn')?.touched">Informe os 3 dígitos do CSOSN.</small>
+            <small class="jb-hint">{{ exigeCsosn ? 'Obrigatório: sua empresa é do Simples Nacional.' : 'Só é usado se a empresa for do Simples Nacional.' }}</small>
+          </div>
+
+          <!-- Linha: Código de Tributação Nacional da NFS-e (só p/ tipo=SERVICO) -->
+          <div class="col-span-12 md:col-span-6 flex flex-col gap-2" *ngIf="form.get('tipo')?.value === 'SERVICO'">
+            <label for="codigoTributacaoNacional" class="jb-label">Código de Tributação Nacional (cTribNac) *</label>
+            <input pInputText id="codigoTributacaoNacional" formControlName="codigoTributacaoNacional" class="w-full" maxlength="6" placeholder="Ex: 010101" />
+            <small class="text-red-500" *ngIf="form.get('codigoTributacaoNacional')?.invalid && form.get('codigoTributacaoNacional')?.touched">Informe os 6 dígitos (item, subitem e desdobro).</small>
           </div>
 
           <!-- Linha: UN Secundária e Fator Conv. -->
@@ -84,9 +105,10 @@
             <label for="cest" class="jb-label">CEST</label>
             <input pInputText id="cest" formControlName="cest" class="w-full" />
           </div>
-          <div class="col-span-12 md:col-span-6 flex flex-col gap-2">
-            <label for="origem" class="jb-label">Origem</label>
-            <input pInputText id="origem" formControlName="origem" class="w-full" />
+          <div class="col-span-12 md:col-span-6 flex flex-col gap-2" *ngIf="form.get('tipo')?.value === 'MERCADORIA'">
+            <label for="origem" class="jb-label">Origem *</label>
+            <p-select [options]="origemOptions" formControlName="origem" optionLabel="label" optionValue="value" placeholder="Selecione" appendTo="body" class="w-full" styleClass="w-full"></p-select>
+            <small class="text-red-500" *ngIf="form.get('origem')?.invalid && form.get('origem')?.touched">Origem é obrigatória.</small>
           </div>
 
           <!-- Linha: Cód. Externo (vai ocupar 50% e empurrar o "Ativo" para a linha de baixo naturalmente) -->

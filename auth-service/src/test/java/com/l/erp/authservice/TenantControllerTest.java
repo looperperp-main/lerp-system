@@ -36,7 +36,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -312,5 +315,57 @@ class TenantControllerTest {
                     .andDo(print())
                     .andExpect(status().isNoContent());
         }
+    }
+
+    @Test
+    @WithMockUser(roles = "APP_OWNER")
+    void ativarTenantPendenteComoOwnerAtivaOTenant() throws Exception {
+        Tenant tenant = new Tenant();
+        tenant.setId(1L);
+        tenant.setName("Empresa X");
+        tenant.setStatus(EnumTenantStatus.PENDENTE);
+
+        when(tenantRepository.findById(1L)).thenReturn(Optional.of(tenant));
+
+        try (MockedStatic<SecurityUtils> securityUtils = Mockito.mockStatic(SecurityUtils.class)) {
+            securityUtils.when(SecurityUtils::getCurrentUserInfo).thenReturn(new CurrentUser(UUID.randomUUID(), "owner@teste.com"));
+
+            mockMvc.perform(patch("/auth/tenants/{tenantId}/ativar", 1L))
+                    .andExpect(status().isNoContent());
+        }
+
+        assertEquals(EnumTenantStatus.ATIVO, tenant.getStatus());
+        assertEquals("owner@teste.com", tenant.getLastUpdatedBy());
+        verify(tenantRepository).save(tenant);
+    }
+
+    @Test
+    @WithMockUser(roles = "APP_OWNER")
+    void ativarTenantQueNaoEstaPendenteRetornaErroDeNegocio() throws Exception {
+        Tenant tenant = new Tenant();
+        tenant.setId(1L);
+        tenant.setStatus(EnumTenantStatus.SUSPENSO);
+
+        when(tenantRepository.findById(1L)).thenReturn(Optional.of(tenant));
+
+        try (MockedStatic<SecurityUtils> securityUtils = Mockito.mockStatic(SecurityUtils.class)) {
+            securityUtils.when(SecurityUtils::getCurrentUserInfo).thenReturn(new CurrentUser(UUID.randomUUID(), "owner@teste.com"));
+
+            mockMvc.perform(patch("/auth/tenants/{tenantId}/ativar", 1L))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("Erro de Negócio"));
+        }
+
+        assertEquals(EnumTenantStatus.SUSPENSO, tenant.getStatus());
+        verify(tenantRepository, never()).save(any());
+    }
+
+    @Test
+    @WithMockUser(authorities = {"TENANT_DELETE", "TENANT_UPDATE"})
+    void ativarTenantSemSerOwnerDoSistemaERecusado() throws Exception {
+        mockMvc.perform(patch("/auth/tenants/{tenantId}/ativar", 1L))
+                .andExpect(status().isForbidden());
+
+        verify(tenantRepository, never()).findById(any());
     }
 }

@@ -4,6 +4,7 @@ import com.l.erp.common.exception.custom.BusinessException;
 import com.l.erp.common.util.Constants;
 import com.l.erp.operacoesservice.domain.vendas.Pedido;
 import com.l.erp.operacoesservice.domain.vendas.PedidoItem;
+import com.l.erp.operacoesservice.domain.vendas.PedidoItemFiscalSnapshot;
 import com.l.erp.operacoesservice.domain.vendas.PedidoStatusHistorico;
 import com.l.erp.operacoesservice.domain.estoque.enumerators.OrigemMovimentoEstoque;
 import com.l.erp.operacoesservice.domain.estoque.enumerators.TipoMovimentoEstoque;
@@ -11,6 +12,8 @@ import com.l.erp.operacoesservice.domain.vendas.enumerators.ModalidadeFrete;
 import com.l.erp.operacoesservice.domain.vendas.enumerators.StatusPedido;
 import com.l.erp.operacoesservice.domain.vendas.enumerators.TipoItemPedido;
 import com.l.erp.operacoesservice.infra.client.CadastroServiceClient;
+import com.l.erp.operacoesservice.infra.client.FiscalServiceClient;
+import com.l.erp.operacoesservice.repository.vendas.PedidoItemFiscalSnapshotRepository;
 import com.l.erp.operacoesservice.repository.vendas.PedidoItemRepository;
 import com.l.erp.operacoesservice.repository.vendas.PedidoRepository;
 import com.l.erp.operacoesservice.repository.vendas.PedidoStatusHistoricoRepository;
@@ -39,9 +42,7 @@ import java.util.UUID;
  * <p>ponytail: item sem {@code precoUnitario} informado é resolvido via motor de preço
  * (spec/modulos/precos/motor-resolucao-preco.md, {@link CadastroServiceClient#resolverPreco}); a validação em lote de
  * referências no cadastro-service (§2: endpoint {@code /interno/referencias/validar} ainda não existe,
- * pendência registrada na Fase 0 do spec) continua pendente. Dados que viriam do cadastro-service por
- * HTTP (limite de crédito do cliente, parcelas da condição de pagamento) entram como parâmetro —
- * resolvidos pelo chamador (Fase 4/controller).</p>
+ * pendência registrada na Fase 0 do spec) continua pendente.</p>
  */
 @Service
 public class PedidoService {
@@ -61,24 +62,30 @@ public class PedidoService {
     private final PedidoRepository pedidoRepository;
     private final PedidoItemRepository pedidoItemRepository;
     private final PedidoStatusHistoricoRepository pedidoStatusHistoricoRepository;
+    private final PedidoItemFiscalSnapshotRepository pedidoItemFiscalSnapshotRepository;
     private final PedidoNumeroService pedidoNumeroService;
     private final ApplicationEventPublisher eventPublisher;
     private final CadastroServiceClient cadastroServiceClient;
+    private final FiscalServiceClient fiscalServiceClient;
     private final EstoqueService estoqueService;
 
     public PedidoService(PedidoRepository pedidoRepository,
                           PedidoItemRepository pedidoItemRepository,
                           PedidoStatusHistoricoRepository pedidoStatusHistoricoRepository,
+                          PedidoItemFiscalSnapshotRepository pedidoItemFiscalSnapshotRepository,
                           PedidoNumeroService pedidoNumeroService,
                           ApplicationEventPublisher eventPublisher,
                           CadastroServiceClient cadastroServiceClient,
+                          FiscalServiceClient fiscalServiceClient,
                           EstoqueService estoqueService) {
         this.pedidoRepository = pedidoRepository;
         this.pedidoItemRepository = pedidoItemRepository;
         this.pedidoStatusHistoricoRepository = pedidoStatusHistoricoRepository;
+        this.pedidoItemFiscalSnapshotRepository = pedidoItemFiscalSnapshotRepository;
         this.pedidoNumeroService = pedidoNumeroService;
         this.eventPublisher = eventPublisher;
         this.cadastroServiceClient = cadastroServiceClient;
+        this.fiscalServiceClient = fiscalServiceClient;
         this.estoqueService = estoqueService;
     }
 
@@ -91,6 +98,7 @@ public class PedidoService {
         }
         aplicarCabecalhoPadrao(pedido);
 
+        resolverTiposDosItens(itens, tenantId, userId);
         validarItensSemDuplicidade(itens);
         Instant agora = Instant.now();
         for (PedidoItem item : itens) {
@@ -112,6 +120,21 @@ public class PedidoService {
 
         registrarHistorico(salvo, null, StatusPedido.ORCAMENTO, null, userId, agora);
         return salvo;
+    }
+
+    /**
+     * Resolve o tipo (mercadoria/serviço) de cada item junto ao cadastro-service e rejeita produto
+     * inativo — precisa acontecer antes da validação de item, que já espera tipoItem setado. Tipo
+     * nunca vem do request: é sempre resolvido aqui, fonte única de verdade (cadastro-service).
+     */
+    private void resolverTiposDosItens(List<PedidoItem> itens, Long tenantId, UUID userId) {
+        for (PedidoItem item : itens) {
+            CadastroServiceClient.ProdutoRef ref = cadastroServiceClient.buscarProduto(item.getProdutoId(), tenantId, userId);
+            if (Boolean.FALSE.equals(ref.ativo())) {
+                throw new BusinessException(String.format(Constants.PEDIDO_PRODUTO_INATIVO, ref.nome()), HttpStatus.BAD_REQUEST);
+            }
+            item.setTipoItem(TipoItemPedido.valueOf(ref.tipo()));
+        }
     }
 
     private void validarItensSemDuplicidade(List<PedidoItem> itens) {
@@ -194,8 +217,7 @@ public class PedidoService {
     // ---------------------------------------------------------------- transições de estado (§4)
 
     @Transactional
-    public Pedido confirmar(UUID pedidoId, Long tenantId, UUID userId, boolean temPermissaoSemLimite,
-                             BigDecimal limiteCredito) {
+    public Pedido confirmar(UUID pedidoId, Long tenantId, UUID userId, boolean temPermissaoSemLimite) {
         Pedido pedido = buscarPedido(pedidoId, tenantId);
         StatusPedido statusAtual = pedido.getStatus();
         if (statusAtual != StatusPedido.ORCAMENTO && statusAtual != StatusPedido.BLOQUEADO_CREDITO) {
@@ -212,7 +234,8 @@ public class PedidoService {
 
         // ponytail: exposição soma só pedidos locais (CONFIRMADO/EXPEDIDO ainda não faturados); o AR
         // do financeiro-service (§7) entra na soma quando esse serviço existir — hoje não existe no
-        // monorepo. limiteCredito vem por parâmetro (Cliente.limiteCredito, via API — Fase 4).
+        // monorepo.
+        BigDecimal limiteCredito = cadastroServiceClient.buscarLimiteCredito(pedido.getClienteId(), tenantId, userId);
         BigDecimal exposicaoLocal = pedidoRepository.somaValorTotalPorStatus(
                 tenantId, pedido.getClienteId(), STATUS_EXPOSICAO_CREDITO, pedido.getId());
         BigDecimal exposicao = pedido.getValorTotal().add(exposicaoLocal);
@@ -294,16 +317,29 @@ public class PedidoService {
         if (!itensMercadoria.isEmpty()) {
             estoqueService.registrarMovimento(new EstoqueService.MovimentoRequisicao(tenantId, userId,
                     TipoMovimentoEstoque.SAIDA_VENDA, OrigemMovimentoEstoque.PEDIDO_VENDA, pedido.getId(),
-                    depositoId, agora, null, linhasDoEstoque(itensMercadoria)));
+                    depositoId, agora, null, null, null, null, linhasDoEstoque(itensMercadoria)));
         }
         return pedido;
     }
 
     @Transactional
-    public FaturamentoResultado faturar(UUID pedidoId, Long tenantId, UUID userId,
-                                         List<ParcelaDefinicao> parcelasDefinicao,
-                                         ResultadoFiscalAgregado fiscal) {
+    public FaturamentoResultado faturar(UUID pedidoId, Long tenantId, UUID userId) {
+        return faturar(pedidoId, tenantId, userId, null);
+    }
+
+    /**
+     * {@code estabelecimentoId} escolhe o emitente da nota (matriz ou filial própria); sem ele vale o estabelecimento
+     * do depósito da expedição e, não havendo, o próprio. Serve pra mercadoria e pra serviço.
+     */
+    @Transactional
+    public FaturamentoResultado faturar(UUID pedidoId, Long tenantId, UUID userId, UUID estabelecimentoId) {
         Pedido pedido = buscarPedido(pedidoId, tenantId);
+        if (estabelecimentoId != null) {
+            pedido.setEstabelecimentoId(estabelecimentoId);
+        }
+        if (pedido.getCondicaoPagamentoId() == null) {
+            throw new BusinessException(Constants.PEDIDO_CONDICAO_PAGAMENTO_OBRIGATORIA, HttpStatus.BAD_REQUEST);
+        }
         // Pedido só-serviço fatura direto de CONFIRMADO (D3, spec/modulos/o2c-vendas/o2c-vendas.md) — não passa por
         // EXPEDIDO porque não existe estoque pra dar baixa. Pedido com mercadoria segue a tabela normal.
         boolean faturamentoDiretoDeServico = pedido.getStatus() == StatusPedido.CONFIRMADO && somenteServicos(pedido);
@@ -311,6 +347,8 @@ public class PedidoService {
             validarTransicao(pedido.getStatus(), StatusPedido.FATURADO);
         }
 
+        List<ParcelaDefinicao> parcelasDefinicao =
+                cadastroServiceClient.buscarParcelas(pedido.getCondicaoPagamentoId(), tenantId, userId);
         BigDecimal somaPercentuais = parcelasDefinicao.stream()
                 .map(ParcelaDefinicao::percentual)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -322,13 +360,18 @@ public class PedidoService {
 
         StatusPedido statusAnterior = pedido.getStatus();
         Instant agora = Instant.now();
+
+        // D4: agregado de POST /fiscal/calcular por item (fiscal-service) — valorTotalNf é a base da
+        // nota fiscal (spec/modulos/o2c-vendas/o2c-vendas.md §8). Grava também o snapshot fiscal por
+        // item (spec/modulos/emissao-fiscal/emissao-fiscal.md §3 item 11), que alimenta a emissão da
+        // NF-e mais tarde sem precisar recalcular o que já foi faturado.
+        ResultadoFiscalAgregado fiscal = calcularFiscal(pedido, tenantId, userId, agora);
+
         LocalDate dataFaturamento = LocalDate.now();
         pedido.setStatus(StatusPedido.FATURADO);
         pedido.setDataFaturamento(agora);
         pedido.setUpdatedAt(agora);
         pedido.setLastUpdatedBy(userId);
-        // D4: agregado de POST /fiscal/calcular por item (fiscal-service), montado pelo controller
-        // antes de chamar faturar() — valorTotalNf é a base da nota fiscal (spec/modulos/o2c-vendas/o2c-vendas.md §8).
         BigDecimal valorTotalNf = pedido.getValorTotal()
                 .add(fiscal.valorIbs()).add(fiscal.valorCbs()).add(fiscal.valorIs()).add(fiscal.valorIss());
         pedido.setValorTotalNf(valorTotalNf);
@@ -345,6 +388,181 @@ public class PedidoService {
         List<PedidoItem> itens = pedidoItemRepository.findAllByPedidoId(pedido.getId());
         eventPublisher.publishEvent(new PedidoFaturadoEvent(pedido, itens, parcelas));
         return new FaturamentoResultado(pedido, parcelas);
+    }
+
+    /**
+     * D4: chama POST /fiscal/calcular (fiscal-service) por item do pedido e soma o resultado —
+     * dataCompetencia = hoje, já que o cálculo só acontece no momento do faturamento (§8). UF/IBGE de
+     * destino vêm do endereço fiscal do cliente; UF de origem vem do endereço fiscal do estabelecimento
+     * "próprio" do tenant (spec/estabelecimentos-filiais.md §6.1). Grava um
+     * {@link PedidoItemFiscalSnapshot} (versão 1, imutável) por item, espelhando o resultado completo
+     * do fiscal-service — spec/modulos/emissao-fiscal/emissao-fiscal.md §3 item 11.
+     */
+    private ResultadoFiscalAgregado calcularFiscal(Pedido pedido, Long tenantId, UUID userId, Instant agora) {
+        LocalDate dataCompetencia = LocalDate.now();
+        ContextoFiscal ctx = contextoFiscal(pedido, tenantId, userId);
+        CadastroServiceClient.EnderecoFiscalRef endereco = ctx.endereco();
+        String crt = ctx.crt();
+        String ufOrigem = ctx.ufOrigem();
+        BigDecimal ibs = BigDecimal.ZERO, cbs = BigDecimal.ZERO, is = BigDecimal.ZERO,
+                iss = BigDecimal.ZERO, retencoes = BigDecimal.ZERO;
+        List<PedidoItemFiscalSnapshot> snapshots = new ArrayList<>();
+        for (PedidoItem item : pedidoItemRepository.findAllByPedidoId(pedido.getId())) {
+            CadastroServiceClient.ProdutoRef produto = cadastroServiceClient.buscarProduto(item.getProdutoId(), tenantId, userId);
+            FiscalServiceClient.ResultadoFiscalItem r =
+                    fiscalServiceClient.calcularItem(item, produto, dataCompetencia, tenantId, endereco, ufOrigem, crt);
+            snapshots.add(criarSnapshot(item, r, tenantId, userId, agora, 1, null));
+            ibs = ibs.add(r.valorIbs());
+            cbs = cbs.add(r.valorCbs());
+            is = is.add(r.valorIs());
+            iss = iss.add(r.valorIss());
+            retencoes = retencoes.add(r.valorRetencoes());
+        }
+        pedidoItemFiscalSnapshotRepository.saveAll(snapshots);
+        return new ResultadoFiscalAgregado(ibs, cbs, is, iss, retencoes);
+    }
+
+    /** Dados de contexto do cálculo fiscal do pedido: endereço do cliente e UF/CRT do emitente. */
+    private record ContextoFiscal(CadastroServiceClient.EnderecoFiscalRef endereco, String ufOrigem, String crt) {
+    }
+
+    private ContextoFiscal contextoFiscal(Pedido pedido, Long tenantId, UUID userId) {
+        UUID pessoaId = cadastroServiceClient.buscarClientePessoaId(pedido.getClienteId(), tenantId, userId);
+        CadastroServiceClient.EnderecoFiscalRef endereco = pessoaId != null
+                ? cadastroServiceClient.buscarEnderecoFiscal(pessoaId, tenantId, userId) : null;
+        // emitente do pedido: o escolhido no faturamento, senão o do depósito, senão o próprio (matriz)
+        CadastroServiceClient.EstabelecimentoProprioRef proprio = cadastroServiceClient.buscarEstabelecimentoEmitente(
+                tenantId, userId, pedido.getEstabelecimentoId(), pedido.getDepositoId());
+        UUID pessoaIdProprio = proprio != null ? proprio.pessoaId() : null;
+        String ufOrigem = proprio != null ? proprio.uf() : null;
+        if (ufOrigem == null && pessoaIdProprio != null) {
+            CadastroServiceClient.EnderecoFiscalRef enderecoOrigem =
+                    cadastroServiceClient.buscarEnderecoFiscal(pessoaIdProprio, tenantId, userId);
+            ufOrigem = enderecoOrigem != null ? enderecoOrigem.uf() : null;
+        }
+        return new ContextoFiscal(endereco, ufOrigem, proprio != null ? proprio.crt() : null);
+    }
+
+    /**
+     * Fallback do reenvio da nota: item de mercadoria em regime normal (Lucro Presumido) cujo snapshot mais
+     * recente não tem PIS/COFINS é recalculado com a competência de hoje e grava uma <b>nova versão</b> do snapshot
+     * (append-only; a anterior continua no banco) com o motivo em {@code motivo_correcao} e auditoria. A emissão
+     * passa a usar a versão mais recente. Se o motor também não calcular PIS/COFINS (Lucro Real, regime especial,
+     * competência após 2026), nada é gravado e a guarda 422 do {@code EmissaoFaturamentoService} segue valendo.
+     * Simples/MEI ficam de fora: PIS/COFINS deles não vem do motor. Os totais do pedido não são alterados.
+     */
+    @Transactional
+    public void recalcularSnapshotsSemPisCofins(UUID pedidoId, Long tenantId, UUID userId) {
+        Pedido pedido = buscarPedido(pedidoId, tenantId);
+        List<PedidoItem> mercadorias = pedidoItemRepository.findAllByPedidoId(pedidoId).stream()
+                .filter(i -> i.getTipoItem() == TipoItemPedido.MERCADORIA).toList();
+        if (mercadorias.isEmpty()) {
+            return;
+        }
+        ContextoFiscal ctx = contextoFiscal(pedido, tenantId, userId);
+        if (!Constants.REGIME_LUCRO_PRESUMIDO.equals(FiscalServiceClient.regimeDoMotor(ctx.crt()))) {
+            return;
+        }
+        Map<UUID, PedidoItemFiscalSnapshot> ultimos = new java.util.HashMap<>();
+        for (PedidoItemFiscalSnapshot s : pedidoItemFiscalSnapshotRepository.findAllByPedidoItemIn(mercadorias)) {
+            ultimos.merge(s.getPedidoItem().getId(), s, (a, b) -> versaoDe(a) >= versaoDe(b) ? a : b);
+        }
+        LocalDate competencia = LocalDate.now();
+        Instant agora = Instant.now();
+        List<PedidoItemFiscalSnapshot> novos = new ArrayList<>();
+        for (PedidoItem item : mercadorias) {
+            PedidoItemFiscalSnapshot atual = ultimos.get(item.getId());
+            if (atual == null || atual.getCstPisCofins() != null) {
+                continue;
+            }
+            CadastroServiceClient.ProdutoRef produto =
+                    cadastroServiceClient.buscarProduto(item.getProdutoId(), tenantId, userId);
+            FiscalServiceClient.ResultadoFiscalItem r = fiscalServiceClient.calcularItem(
+                    item, produto, competencia, tenantId, ctx.endereco(), ctx.ufOrigem(), ctx.crt());
+            if (r.cstPisCofins() == null) {
+                continue;
+            }
+            novos.add(criarSnapshot(item, r, tenantId, userId, agora, versaoDe(atual) + 1,
+                    String.format(Constants.FISCAL_MOTIVO_RECALCULO_PIS_COFINS, competencia)));
+        }
+        if (novos.isEmpty()) {
+            return;
+        }
+        pedidoItemFiscalSnapshotRepository.saveAll(novos);
+        pedido.setLastUpdatedBy(userId);
+        eventPublisher.publishEvent(
+                new PedidoAuditoriaEvent(Constants.AUDIT_ACAO_PEDIDO_SNAPSHOT_FISCAL_RECALCULADO, pedido));
+    }
+
+    /** Registra em audit.events que o usuário pediu o reenvio da nota (só chamar depois de o reenvio aceito). */
+    @Transactional
+    public void registrarReenvioNota(Pedido pedido) {
+        eventPublisher.publishEvent(new PedidoAuditoriaEvent(Constants.AUDIT_ACAO_PEDIDO_NOTA_REENVIADA, pedido));
+    }
+
+    private static int versaoDe(PedidoItemFiscalSnapshot s) {
+        return s.getVersao() == null ? 1 : s.getVersao();
+    }
+
+    /** Versão 1 no faturamento; versão 2+ (com motivo) só no recálculo do reenvio. */
+    private PedidoItemFiscalSnapshot criarSnapshot(PedidoItem item, FiscalServiceClient.ResultadoFiscalItem r,
+                                                    Long tenantId, UUID userId, Instant agora, int versao,
+                                                    String motivoCorrecao) {
+        PedidoItemFiscalSnapshot snapshot = PedidoItemFiscalSnapshot.builder()
+                .pedidoItem(item)
+                .versao(versao)
+                .motivoCorrecao(motivoCorrecao)
+                .baseCalculo(r.baseCalculo())
+                .valorIbsEstadual(r.valorIbsEstadual())
+                .valorIbsMunicipal(r.valorIbsMunicipal())
+                .valorIbs(r.valorIbs())
+                .valorCbs(r.valorCbs())
+                .valorSplitIbs(r.valorSplitIbs())
+                .valorSplitCbs(r.valorSplitCbs())
+                .valorIcms(r.valorIcms())
+                .valorIs(r.valorIs())
+                .valorIss(r.valorIss())
+                .valorIssRetido(r.valorIssRetido())
+                .valorIrrf(r.valorIrrf())
+                .valorCsrf(r.valorCsrf())
+                .valorInss(r.valorInss())
+                .valorCreditoIbs(r.valorCreditoIbs())
+                .valorCreditoCbs(r.valorCreditoCbs())
+                .regimeAplicado(r.regimeAplicado())
+                .cClassTrib(r.cClassTrib())
+                .percentualIbsUf(r.percentualIbsUf())
+                .percentualIbsMunicipal(r.percentualIbsMunicipal())
+                .percentualCbs(r.percentualCbs())
+                .percentualReducaoAplicado(r.percentualReducaoAplicado())
+                .cfop(r.cfop())
+                .cst(r.cst())
+                .cstIcms(r.cstIcms())
+                .csosn(r.csosn())
+                .percentualIcmsNominal(r.percentualIcmsNominal())
+                .percentualReducaoBaseIcms(r.percentualReducaoBaseIcms())
+                .modalidadeBaseCalculoIcms(r.modalidadeBaseCalculoIcms())
+                .percentualFcp(r.percentualFcp())
+                .valorFcp(r.valorFcp())
+                .percentualIcmsInterestadual(r.percentualIcmsInterestadual())
+                .baseCalculoUfDestino(r.baseCalculoUfDestino())
+                .baseCalculoFcpUfDestino(r.baseCalculoFcpUfDestino())
+                .percentualIcmsUfDestino(r.percentualIcmsUfDestino())
+                .percentualFcpUfDestino(r.percentualFcpUfDestino())
+                .percentualPartilhaDestino(r.percentualPartilhaDestino())
+                .valorIcmsUfDestino(r.valorIcmsUfDestino())
+                .valorFcpUfDestino(r.valorFcpUfDestino())
+                .valorIcmsUfRemetente(r.valorIcmsUfRemetente())
+                .cstPisCofins(r.cstPisCofins())
+                .baseCalculoPisCofins(r.baseCalculoPisCofins())
+                .percentualPis(r.percentualPis())
+                .valorPis(r.valorPis())
+                .percentualCofins(r.percentualCofins())
+                .valorCofins(r.valorCofins())
+                .createdAt(agora)
+                .createdBy(userId)
+                .build();
+        snapshot.setTenantId(tenantId);
+        return snapshot;
     }
 
     @Transactional
@@ -376,7 +594,8 @@ public class PedidoService {
             if (!itensMercadoria.isEmpty()) {
                 estoqueService.registrarMovimento(new EstoqueService.MovimentoRequisicao(tenantId, userId,
                         TipoMovimentoEstoque.ESTORNO_SAIDA_VENDA, OrigemMovimentoEstoque.PEDIDO_VENDA,
-                        pedido.getId(), pedido.getDepositoId(), agora, null, linhasDoEstoque(itensMercadoria)));
+                        pedido.getId(), pedido.getDepositoId(), agora, null, null, null, null,
+                        linhasDoEstoque(itensMercadoria)));
             }
         }
         return pedido;
@@ -403,6 +622,7 @@ public class PedidoService {
         pedido.setObservacao(dados.getObservacao());
         aplicarCabecalhoPadrao(pedido);
 
+        resolverTiposDosItens(itens, tenantId, userId);
         validarItensSemDuplicidade(itens);
         Map<UUID, PedidoItem> existentesPorProduto = pedidoItemRepository.findAllByPedidoId(pedidoId).stream()
                 .collect(java.util.stream.Collectors.toMap(PedidoItem::getProdutoId, item -> item));
@@ -586,7 +806,7 @@ public class PedidoService {
     public record FaturamentoResultado(Pedido pedido, List<ParcelaFaturamento> parcelas) {
     }
 
-    /** Agregado das chamadas a POST /fiscal/calcular por item, montado pelo controller (D4, §8). */
+    /** Agregado das chamadas a POST /fiscal/calcular por item (D4, §8). */
     public record ResultadoFiscalAgregado(BigDecimal valorIbs, BigDecimal valorCbs, BigDecimal valorIs,
                                            BigDecimal valorIss, BigDecimal valorRetencoes) {
         public static ResultadoFiscalAgregado zero() {

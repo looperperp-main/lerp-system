@@ -12,6 +12,8 @@ import com.l.erp.cadastroservice.services.EstabelecimentoService;
 import com.l.erp.cadastroservice.services.PessoaService;
 import com.l.erp.cadastroservice.util.Utils;
 import com.l.erp.common.exception.custom.BusinessException;
+import com.l.erp.common.util.Constants;
+import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -25,6 +27,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -152,6 +155,61 @@ class EnderecoServiceTest {
 
         assertThat(result.getEstabelecimento()).isEqualTo(matriz);
         assertThat(result.getPessoa()).isNull();
+    }
+
+    /** A filial emite nota com o próprio endereço: com estabelecimentoId o endereço da PJ vai pra ela, não pra matriz. */
+    @Test
+    void shouldRouteToFilialWhenEstabelecimentoIdInformado() {
+        UUID pessoaId = UUID.randomUUID();
+        Pessoa pessoa = buildPessoa(pessoaId);
+        pessoa.setTipo(TipoPessoa.PJ);
+        EnderecoRequestDTO dto = buildDto(TipoEndereco.FISCAL, true);
+
+        Estabelecimento filial = new Estabelecimento();
+        filial.setId(UUID.randomUUID());
+
+        when(pessoaService.findByIdAndTenant(pessoaId, TENANT_ID)).thenReturn(pessoa);
+        when(estabelecimentoService.findById(filial.getId(), pessoaId, TENANT_ID)).thenReturn(filial);
+        when(enderecoRepository.save(any(Endereco.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Endereco result = enderecoService.create(pessoaId, dto, TENANT_ID, USER_ID, filial.getId());
+
+        assertThat(result.getEstabelecimento()).isSameAs(filial);
+        assertThat(result.getPessoa()).isNull();
+        verify(estabelecimentoService, never()).buscarMatrizPorPessoa(any(), any());
+    }
+
+    /** Filial de outra pessoa/tenant não pode receber endereço: o findById do estabelecimento confere e lança 404. */
+    @Test
+    void shouldRejectFilialDeOutraPessoa() {
+        UUID pessoaId = UUID.randomUUID();
+        UUID filialAlheiaId = UUID.randomUUID();
+        Pessoa pessoa = buildPessoa(pessoaId);
+        pessoa.setTipo(TipoPessoa.PJ);
+
+        when(pessoaService.findByIdAndTenant(pessoaId, TENANT_ID)).thenReturn(pessoa);
+        when(estabelecimentoService.findById(filialAlheiaId, pessoaId, TENANT_ID))
+                .thenThrow(new BusinessException(Constants.ESTABELECIMENTO_NOT_FOUND, HttpStatus.NOT_FOUND));
+
+        assertThatThrownBy(() -> enderecoService.create(
+                pessoaId, buildDto(TipoEndereco.FISCAL, true), TENANT_ID, USER_ID, filialAlheiaId))
+                .isInstanceOf(BusinessException.class);
+        verify(enderecoRepository, never()).save(any(Endereco.class));
+    }
+
+    /** Pessoa física não tem estabelecimento: informar um é erro de cliente (400), não grava em lugar nenhum. */
+    @Test
+    void shouldRejectEstabelecimentoIdParaPessoaFisica() {
+        UUID pessoaId = UUID.randomUUID();
+        Pessoa pessoa = buildPessoa(pessoaId);
+
+        when(pessoaService.findByIdAndTenant(pessoaId, TENANT_ID)).thenReturn(pessoa);
+
+        assertThatThrownBy(() -> enderecoService.create(
+                pessoaId, buildDto(TipoEndereco.FISCAL, true), TENANT_ID, USER_ID, UUID.randomUUID()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(Constants.END_ESTABELECIMENTO_SO_PESSOA_JURIDICA);
+        verify(enderecoRepository, never()).save(any(Endereco.class));
     }
 
     /** cMun obrigatório no XML da NF-e pro emitente — endereço de Estabelecimento sem ibgeCodigo é 400. */

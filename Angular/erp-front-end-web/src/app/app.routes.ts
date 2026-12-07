@@ -42,6 +42,13 @@ export const routes: Routes = [
         data: { breadcrumb: [{ label: 'Overview' }] },
       },
       {
+        path: 'novidades',
+        loadComponent: () => import('./pages/novidades/novidades').then((m) => m.Novidades),
+        data: {
+          breadcrumb: [{ label: 'Home', link: '/web/home' }, { label: 'Novidades' }],
+        },
+      },
+      {
         path: 'assinar',
         loadComponent: () => import('./pages/assinar/assinar').then((m) => m.Assinar),
         data: {
@@ -114,6 +121,41 @@ export const routes: Routes = [
             { label: 'Home', link: '/web/home' },
             { label: 'Dados & Migração' },
             { label: 'Importar Dados' },
+          ],
+        },
+      },
+      {
+        path: 'estoque/pendencias',
+        loadComponent: () =>
+          import('./pages/estoque/pendencias/pendencias').then((m) => m.Pendencias),
+        data: {
+          breadcrumb: [
+            { label: 'Home', link: '/web/home' },
+            { label: 'Estoque & Produtos' },
+            { label: 'Pendências de Estoque' },
+          ],
+        },
+      },
+      {
+        path: 'producao/fichas-tecnicas',
+        loadComponent: () =>
+          import('./pages/producao/fichas-tecnicas/fichas-tecnicas').then((m) => m.FichasTecnicas),
+        data: {
+          breadcrumb: [
+            { label: 'Home', link: '/web/home' },
+            { label: 'Produção' },
+            { label: 'Fichas Técnicas' },
+          ],
+        },
+      },
+      {
+        path: 'producao/ordens',
+        loadComponent: () => import('./pages/producao/ordens/ordens').then((m) => m.Ordens),
+        data: {
+          breadcrumb: [
+            { label: 'Home', link: '/web/home' },
+            { label: 'Produção' },
+            { label: 'Ordens de Produção' },
           ],
         },
       },
@@ -242,6 +284,22 @@ export const routes: Routes = [
             { label: 'Parceiros de Negócio' },
             { label: 'Pessoas (Geral)', link: '/web/cadastros/pessoas' },
             { label: 'Filiais' },
+          ],
+        },
+      },
+      {
+        path: 'cadastros/pessoas/:pessoaId/estabelecimentos/:estabelecimentoId/emissao-fiscal',
+        loadComponent: () =>
+          import('./pages/cadastros/estabelecimento/emissao-fiscal/emissao-fiscal').then(
+            (m) => m.EmissaoFiscalConfig,
+          ),
+        data: {
+          breadcrumb: [
+            { label: 'Home', link: '/web/home' },
+            { label: 'Parceiros de Negócio' },
+            { label: 'Pessoas (Geral)', link: '/web/cadastros/pessoas' },
+            { label: 'Filiais' },
+            { label: 'Emissão Fiscal' },
           ],
         },
       },
@@ -378,6 +436,18 @@ export const routes: Routes = [
             { label: 'Home', link: '/web/home' },
             { label: 'Segurança' },
             { label: 'Configurar Roles' },
+          ],
+        },
+      },
+      {
+        path: 'config/emissao-fiscal',
+        loadComponent: () =>
+          import('./pages/config/emissao-fiscal-redirect').then((m) => m.EmissaoFiscalRedirect),
+        data: {
+          breadcrumb: [
+            { label: 'Home', link: '/web/home' },
+            { label: 'Configurações' },
+            { label: 'Emissão Fiscal' },
           ],
         },
       },

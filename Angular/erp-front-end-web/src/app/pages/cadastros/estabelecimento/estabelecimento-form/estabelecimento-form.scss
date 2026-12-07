@@ -7,6 +7,7 @@
 :host ::ng-deep {
   // Campos com o mesmo "vidro" translúcido do card de login
   .p-inputtext,
+  .p-select,
   .p-textarea,
   .p-checkbox .p-checkbox-box {
     background: rgba(255, 255, 255, 0.04);
@@ -32,9 +33,17 @@
   }
 
   .p-inputtext:enabled:focus,
+  .p-select:not(.p-disabled).p-focus,
   .p-textarea:enabled:focus {
     border-color: var(--syax);
     background: rgba(255, 255, 255, 0.06);
+  }
+
+  .p-select-label { color: var(--ink); }
+  .p-select-overlay {
+    background: var(--bg-panel-2);
+    border: 1px solid var(--line-2);
+    color: var(--ink-2);
   }
 
   .p-checkbox-box.p-highlight {

@@ -84,4 +84,13 @@ public class TenantController {
         tenantService.updateTenantStatusById(tenantId,status);
         return ResponseEntity.noContent().build();
     }
+
+    /** Ativação manual (PENDENTE → ATIVO): exclusiva do owner do sistema, diferente do PATCH de status acima. */
+    @PatchMapping("/tenants/{tenantId}/ativar")
+    @PreAuthorize("hasRole('APP_OWNER')")
+    public ResponseEntity<Void> ativarTenant(@PathVariable Long tenantId) {
+        log.debug("REST request to manually activate the given tenant");
+        tenantService.ativarTenant(tenantId);
+        return ResponseEntity.noContent().build();
+    }
 }

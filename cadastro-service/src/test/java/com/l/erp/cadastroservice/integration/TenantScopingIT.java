@@ -5,6 +5,7 @@ import com.l.erp.cadastroservice.domain.Pessoa;
 import com.l.erp.cadastroservice.domain.Produto;
 import com.l.erp.cadastroservice.domain.TabelaPreco;
 import com.l.erp.cadastroservice.domain.Transportadora;
+import com.l.erp.cadastroservice.domain.enumerators.FinalidadeProduto;
 import com.l.erp.cadastroservice.domain.enumerators.TipoPessoa;
 import com.l.erp.cadastroservice.domain.enumerators.TipoProduto;
 import com.l.erp.cadastroservice.repository.FornecedorRepository;
@@ -117,6 +118,7 @@ class TenantScopingIT extends AbstractIntegrationTest {
         p.setNome("Produto " + sku);
         p.setTipo(TipoProduto.MERCADORIA);
         p.setUnidade("UN");
+        p.setFinalidade(FinalidadeProduto.REVENDA);
         p.setAtivo(true);
         p.setCreatedAt(Instant.now());
         p.setCreatedBy(UUID.randomUUID());

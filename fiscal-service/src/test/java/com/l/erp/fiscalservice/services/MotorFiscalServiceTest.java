@@ -82,6 +82,48 @@ class MotorFiscalServiceTest {
         assertValor("500", r.getBaseCalculo());
     }
 
+    /**
+     * Conflito entre anexos (princípio da especialidade): o NCM 21069090 está em dois anexos —
+     * Anexo I (100%, fórmula infantil) e Anexo VI (60%, demais preparações). Sem declaração vale a
+     * retaguarda de 60%; declarando o cClassTrib do Anexo I, o contribuinte afirma que o produto
+     * atende à descrição e leva a alíquota zero. Os dois no mesmo teste porque o que importa é a
+     * diferença entre eles.
+     */
+    @Test
+    void conflitoEntreAnexos_cClassTribDeclaradoVenceNcm() {
+        MotorFiscalRequest.MotorFiscalRequestBuilder base = MotorFiscalRequest.builder()
+                .cfop("5102").ncm("21069090").ibgeDestino(SP)
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL);
+
+        // Sem cClassTrib: retaguarda do NCM, 60% de redução (IBS 18,50% → 7,40%; CBS 8,50% → 3,40%).
+        OperacaoFiscalDTO retaguarda = motor.calcular(base.build(), null);
+        assertEquals("ANEXO_VI_60", retaguarda.getRegimeAplicado());
+        assertValor("74.00", retaguarda.getValorIbs());
+        assertValor("34.00", retaguarda.getValorCbs());
+
+        // Com o cClassTrib do Anexo I declarado: vence o NCM e zera.
+        OperacaoFiscalDTO declarado = motor.calcular(base.cClassTrib("200001").build(), null);
+        assertEquals("ANEXO_I_ZERO", declarado.getRegimeAplicado());
+        assertValor("0", declarado.getValorIbs());
+        assertValor("0", declarado.getValorCbs());
+        assertTrue(declarado.getMemoriaCalculo().contains(
+                Constants.FISCAL_MEMORIA_CCLASSTRIB_VENCE_NCM
+                        .formatted("ANEXO_I_ZERO", "200001", "21069090")));
+    }
+
+    /** cClassTrib declarado em produto mas sem linha na tabela: não vira PADRAO, cai no NCM. */
+    @Test
+    void conflitoEntreAnexos_cClassTribSemLinha_caiNoNcm() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5102").ncm("21069090").ibgeDestino(SP).cClassTrib("999999")
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+
+        assertEquals("ANEXO_VI_60", r.getRegimeAplicado());
+        assertValor("74.00", r.getValorIbs());
+    }
+
     @Test
     void ex3_cigarro_fabricante_1aEtapa_comIS() {
         OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
@@ -225,6 +267,7 @@ class MotorFiscalServiceTest {
         assertValor("0", r.getValorIbs());
         assertValor("0", r.getValorCbs());
         assertValor("10000", r.getBaseCalculo());
+        assertEquals("5101", r.getCfop()); // caminho zerado() também devolve o CFOP declarado
     }
 
     @Test
@@ -485,6 +528,7 @@ class MotorFiscalServiceTest {
         assertValor("1850.00", r.getValorCreditoIbs());
         assertValor("850.00", r.getValorCreditoCbs());
         assertEquals("PADRAO", r.getRegimeAplicado());
+        assertEquals("1102", r.getCfop()); // CFOP de entrada declarado sai no resultado
         // entrada não é tributo devido: campos de saída não se aplicam
         assertNull(r.getValorIbs());
         assertNull(r.getValorCbs());
@@ -558,6 +602,123 @@ class MotorFiscalServiceTest {
         assertEquals(Constants.FISCAL_CFOP_NAO_ENCONTRADO, ex.getCodigo());
     }
 
+    // ── Etapa 0 (§11) — CST-ICMS/CSOSN resolvido ──
+
+    @Test
+    void cstIcms_regimeNormal_integral() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)   // sem linha de regime -> PADRAO -> INTEGRAL
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertEquals("00", r.getCstIcms());
+        assertNull(r.getCsosn());
+    }
+
+    @Test
+    void cstIcms_regimeNormal_reduzida() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5102").ncm("21069090").ibgeDestino(SP)   // retaguarda ANEXO_VI_60 (redução 60%)
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertEquals("20", r.getCstIcms());
+    }
+
+    /** ISENTA é o caso que passa pelo early-return de zerado() — precisa resolver ANTES dele. */
+    @Test
+    void cstIcms_regimeNormal_isenta_mesmoNoCaminhoZerado() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5102").ncm("10063021").ibgeDestino(SP)   // ANEXO_I_ZERO
+                .valorOperacao(new BigDecimal("500")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertEquals("40", r.getCstIcms());
+    }
+
+    @Test
+    void csosn_simplesNacional_integral() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_SIMPLES_NACIONAL).build(), null);
+        assertEquals("102", r.getCsosn());
+        assertNull(r.getCstIcms());
+    }
+
+    @Test
+    void csosn_simplesNacional_isenta() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5102").ncm("10063021").ibgeDestino(SP)
+                .valorOperacao(new BigDecimal("500")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_SIMPLES_NACIONAL).build(), null);
+        assertEquals("400", r.getCsosn());
+    }
+
+    /** Serviço não tem ICMS: CST/CSOSN saem null mesmo em regime normal integral. */
+    @Test
+    void servico_naoResolveCstIcms() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5933").codigoServico("1.01").cClassTrib("000001").ibgeLocalPrestacao(SP)
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertNull(r.getCstIcms());
+        assertNull(r.getCsosn());
+    }
+
+    // ── Etapa 0 (§11) — CFOP resolvido por naturezaOperacao + UF ──
+
+    @Test
+    void cfopResolvido_ambitoInterno() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .naturezaOperacao(Constants.NATUREZA_OPERACAO_VENDA).ufOrigem("SP").ufDestino("SP")
+                .ncm("84713012").ibgeDestino(SP)
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertTrue(r.getMemoriaCalculo().stream().anyMatch(l -> l.contains("CFOP resolvido: 5102")));
+        assertEquals("5102", r.getCfop());
+    }
+
+    @Test
+    void cfopResolvido_ambitoInterestadual() {
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .naturezaOperacao(Constants.NATUREZA_OPERACAO_VENDA).ufOrigem("SP").ufDestino("RJ")
+                .ncm("84713012").ibgeDestino(SP)
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(COMP)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertTrue(r.getMemoriaCalculo().stream().anyMatch(l -> l.contains("CFOP resolvido: 6102")));
+        assertEquals("6102", r.getCfop());
+    }
+
+    @Test
+    void cfopAusente_semNaturezaOperacao_lancaFiscalException() {
+        FiscalException ex = assertThrows(FiscalException.class, () -> motor.calcular(
+                MotorFiscalRequest.builder()
+                        .ncm("84713012").ibgeDestino(SP)
+                        .valorOperacao(new BigDecimal("100")).dataCompetencia(COMP)
+                        .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null));
+        assertEquals(Constants.FISCAL_NATUREZA_OPERACAO_OBRIGATORIA, ex.getCodigo());
+    }
+
+    @Test
+    void cfopAusente_semUf_lancaFiscalException() {
+        FiscalException ex = assertThrows(FiscalException.class, () -> motor.calcular(
+                MotorFiscalRequest.builder()
+                        .naturezaOperacao(Constants.NATUREZA_OPERACAO_VENDA)
+                        .ncm("84713012").ibgeDestino(SP)
+                        .valorOperacao(new BigDecimal("100")).dataCompetencia(COMP)
+                        .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null));
+        assertEquals(Constants.FISCAL_UF_OBRIGATORIA_RESOLUCAO_CFOP, ex.getCodigo());
+    }
+
+    @Test
+    void cfopAusente_naturezaSemRegraCadastrada_lancaFiscalException() {
+        FiscalException ex = assertThrows(FiscalException.class, () -> motor.calcular(
+                MotorFiscalRequest.builder()
+                        .naturezaOperacao("DEVOLUCAO").ufOrigem("SP").ufDestino("SP")
+                        .ncm("84713012").ibgeDestino(SP)
+                        .valorOperacao(new BigDecimal("100")).dataCompetencia(COMP)
+                        .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null));
+        assertEquals(Constants.FISCAL_CFOP_REGRA_NAO_ENCONTRADA, ex.getCodigo());
+    }
+
     @Test
     void memoriaCalculo_naoVazia_paraOperacaoTributada() {
         OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
@@ -623,6 +784,54 @@ class MotorFiscalServiceTest {
         assertTrue(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
     }
 
+    private static MotorFiscalRequest.MotorFiscalRequestBuilder vendaProduto2026(String regime) {
+        return MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("SP").ufDestino("SP")
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(LocalDate.of(2026, 3, 15))
+                .regimeEmpresa(regime);
+    }
+
+    @Test
+    void pisCofins_lucroPresumido2026_calculaCumulativoSemIcmsNaBase() {
+        OperacaoFiscalDTO r = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO).build(), null);
+
+        assertValor("1800.00", r.getValorIcms());
+        assertValor("8200.00", r.getBaseCalculoPisCofins()); // 10000 − ICMS 1800 (Tema 69)
+        assertValor("53.30", r.getValorPis());               // 0,65%
+        assertValor("246.00", r.getValorCofins());           // 3,00%
+        assertEquals(Constants.FISCAL_CST_PIS_COFINS_TRIBUTAVEL_BASICA, r.getCstPisCofins());
+        assertFalse(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+    }
+
+    @Test
+    void pisCofins_regimeEspecialDeclarado_ficaNullComAviso() {
+        OperacaoFiscalDTO r = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO)
+                .pisCofinsRegimeEspecial(true).build(), null);
+
+        assertNull(r.getValorPis());
+        assertNull(r.getValorCofins());
+        assertNull(r.getCstPisCofins());
+        assertTrue(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_REGIME_ESPECIAL));
+    }
+
+    @Test
+    void pisCofins_lucroReal2026_naoCalcula() {
+        OperacaoFiscalDTO r = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_REAL).build(), null);
+
+        assertNull(r.getValorPis());
+        assertTrue(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+    }
+
+    @Test
+    void pisCofins_competencia2027_tributoExtintoSemCalculoNemAviso() {
+        OperacaoFiscalDTO r = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO)
+                .dataCompetencia(LocalDate.of(2027, 3, 15)).build(), null);
+
+        assertNull(r.getValorPis());
+        assertFalse(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+    }
+
     @Test
     void legado_iss_servico_transicao2029() {
         OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
@@ -663,14 +872,177 @@ class MotorFiscalServiceTest {
 
     @Test
     void legado_icmsSemCobertura_lancaFiscalException() {
-        // RJ→RJ não está na matriz do fake (só SP→SP): 400 em vez de assumir ICMS zero.
+        // PR→PR não está na matriz do fake (só SP/MG/BA/RJ, issue #103): 400 em vez de assumir
+        // ICMS zero.
         FiscalException ex = assertThrows(FiscalException.class, () -> motor.calcular(
                 MotorFiscalRequest.builder()
                         .cfop("5101").ncm("84713012").ibgeDestino(SP)
-                        .ufOrigem("RJ").ufDestino("RJ")
+                        .ufOrigem("PR").ufDestino("PR")
                         .valorOperacao(new BigDecimal("10000")).dataCompetencia(LocalDate.of(2029, 3, 15))
                         .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null));
         assertEquals(Constants.FISCAL_ICMS_SEM_COBERTURA, ex.getCodigo());
+    }
+
+    // Issue #103: venda interestadual de produto passou a exigir indFinal/indIEDest — os testes
+    // abaixo declaram indIEDest=1 (contribuinte) para exercitar só o ICMS interestadual (achado
+    // 2.2/#102), sem entrar no ramo de DIFAL (testado à parte mais abaixo).
+
+    @Test
+    void legado_icmsInterestadual_geralQuandoOrigemEDestinoSaoSulSudeste() {
+        // Issue #102: SP→RJ retornava 400. Origem e destino são Sul/Sudeste (exceto ES) —
+        // sem a redução de 7%, aplica a alíquota geral (Resolução do Senado 22/89).
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("SP").ufDestino("RJ").indFinal("0").indIEDest("1")
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertValor("1080.00", r.getValorIcms()); // 10000 * 12% * 90% remanescente
+        assertValor("12.00", r.getPercentualIcmsNominal());
+        assertValor("0", r.getPercentualReducaoBaseIcms());
+        assertValor("12.00", r.getPercentualIcmsInterestadual()); // issue #103: pICMSInter sempre sai
+        assertNull(r.getValorIcmsUfDestino()); // contribuinte: sem DIFAL
+    }
+
+    @Test
+    void legado_icmsInterestadual_reduzidaDeSulSudesteParaDemaisRegioes() {
+        // SP→BA: origem Sul/Sudeste (exceto ES) para Nordeste — 7% (Resolução do Senado 22/89).
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("SP").ufDestino("BA").indFinal("0").indIEDest("1")
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertValor("630.00", r.getValorIcms()); // 10000 * 7% * 90% remanescente
+        assertValor("7.00", r.getPercentualIcmsNominal());
+    }
+
+    @Test
+    void legado_icmsInterestadual_baParaSp_geral12Porcento() {
+        // BA→SP: origem FORA de Sul/Sudeste — sempre alíquota geral, mesmo com destino nela.
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("BA").ufDestino("SP").indFinal("0").indIEDest("1")
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertValor("1080.00", r.getValorIcms());
+        assertValor("12.00", r.getPercentualIcmsInterestadual());
+    }
+
+    @Test
+    void legado_icmsInterestadual_esParaSp_geral12Porcento() {
+        // ES→SP: ES fica de fora do conjunto Sul/Sudeste (só SP/RJ/MG/PR/SC/RS) — geral, mesmo
+        // origem estando na região Sudeste.
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("ES").ufDestino("SP").indFinal("0").indIEDest("1")
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertValor("1080.00", r.getValorIcms());
+        assertValor("12.00", r.getPercentualIcmsInterestadual());
+    }
+
+    @Test
+    void legado_icmsInterestadual_produtoEstrangeiro_calcula4Porcento() {
+        // Issue #103: Resolução 13/2012 (4% em bem importado) agora é real — antes só avisava e
+        // caía na alíquota padrão (ver AliquotaInterestadual, ponytail sobre conteúdo de importação).
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("SP").ufDestino("BA").origemProduto(Constants.FISCAL_ORIGEM_ESTRANGEIRO)
+                .indFinal("0").indIEDest("1")
+                .valorOperacao(new BigDecimal("10000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertValor("360.00", r.getValorIcms()); // 10000 * 4% * 90% remanescente
+        assertValor("4.00", r.getPercentualIcmsInterestadual());
+    }
+
+    @Test
+    void legado_interestadualSemIndicadoresDestinatario_lancaFiscalException() {
+        // Issue #103, achado 2.2: sem indFinal/indIEDest não dá pra saber se cabe DIFAL.
+        FiscalException ex = assertThrows(FiscalException.class, () -> motor.calcular(
+                MotorFiscalRequest.builder()
+                        .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                        .ufOrigem("SP").ufDestino("MG")
+                        .valorOperacao(new BigDecimal("10000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                        .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null));
+        assertEquals(Constants.FISCAL_DESTINATARIO_INDICADORES_OBRIGATORIOS, ex.getCodigo());
+    }
+
+    @Test
+    void legado_interestadualContribuinte_semDifal() {
+        // indIEDest=1 (contribuinte): DIFAL não se aplica, mesmo com indFinal=1 — o recolhimento é
+        // do destinatário, fora do motor (§5.1 do plano de Fase B).
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("SP").ufDestino("MG").indFinal("1").indIEDest("1")
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertNull(r.getBaseCalculoUfDestino());
+        assertNull(r.getValorIcmsUfDestino());
+        assertNull(r.getValorFcpUfDestino());
+        assertValor("12.00", r.getPercentualIcmsInterestadual());
+    }
+
+    @Test
+    void legado_interestadualConsumidorFinalNaoContribuinte_baseUnica_calculaDifal() {
+        // SP→MG, consumidor final não contribuinte (indFinal=1, indIEDest=9). MG é UNICA no fake.
+        // pInter=12% (ambos Sul/Sudeste); interno MG=18%, sem FCP.
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("SP").ufDestino("MG").indFinal("1").indIEDest("9")
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertValor("108.00", r.getValorIcms());              // ICMS origem: 1000*12%*90%
+        assertValor("1000.00", r.getBaseCalculoUfDestino());  // base única = valor tributável
+        assertValor("18.00", r.getPercentualIcmsUfDestino());
+        assertValor("54.00", r.getValorIcmsUfDestino());      // (1000*(18-12)%)*90% = 60*0,9
+        assertValor("0.00", r.getValorFcpUfDestino());
+        assertValor("100", r.getPercentualPartilhaDestino());
+        assertValor("0.00", r.getValorIcmsUfRemetente());
+    }
+
+    @Test
+    void legado_interestadualConsumidorFinalNaoContribuinte_baseDupla_calculaDifal() {
+        // SP→BA, consumidor final não contribuinte. BA é DUPLA no fake. pInter=7% (SP Sul/Sudeste
+        // → BA fora); interno BA=20%, sem FCP. Números escolhidos pra dividir exato (issue #103,
+        // Conv. ICMS 236/2021 — conferir com o contador antes de produção real).
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("SP").ufDestino("BA").indFinal("1").indIEDest("9")
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertValor("63.00", r.getValorIcms());                // ICMS origem: 1000*7%*90%
+        assertValor("1162.50", r.getBaseCalculoUfDestino());   // (1000-70)/(1-20%) = 930/0,8
+        assertValor("146.25", r.getValorIcmsUfDestino());      // (232,5-70)*90% = 162,5*0,9
+        assertValor("0.00", r.getValorFcpUfDestino());
+    }
+
+    @Test
+    void legado_interestadualConsumidorFinalNaoContribuinte_destinoRj_separaFcp() {
+        // SP→RJ, consumidor final não contribuinte. RJ interno pós-desmembramento (issue #103):
+        // 20% ICMS + 2% FCP (era 22% cheio antes do fiscal-schema-019). RJ é UNICA no fake.
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("SP").ufDestino("RJ").indFinal("1").indIEDest("9")
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertValor("108.00", r.getValorIcms());               // ICMS origem: 1000*12%*90%
+        assertValor("1000.00", r.getBaseCalculoUfDestino());
+        assertValor("72.00", r.getValorIcmsUfDestino());       // (1000*(20-12)%)*90% = 80*0,9
+        assertValor("18.00", r.getValorFcpUfDestino());        // (1000*2%)*90% = 20*0,9
+        assertValor("2.00", r.getPercentualFcpUfDestino());
+    }
+
+    @Test
+    void legado_icmsInterno_comFcp_calculaValorFcp() {
+        // Operação interna RJ→RJ (achado 2.3): FCP embutido antes (22%) sai à parte agora — ICMS
+        // 20% + FCP 2% somam o mesmo total, só itemizado.
+        OperacaoFiscalDTO r = motor.calcular(MotorFiscalRequest.builder()
+                .cfop("5101").ncm("84713012").ibgeDestino(SP)
+                .ufOrigem("RJ").ufDestino("RJ")
+                .valorOperacao(new BigDecimal("1000")).dataCompetencia(LocalDate.of(2029, 3, 15))
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL).build(), null);
+        assertValor("180.00", r.getValorIcms()); // 1000*20%*90%
+        assertValor("18.00", r.getValorFcp());   // 1000*2%*90%
+        assertValor("2.00", r.getPercentualFcp());
     }
 
     @Test

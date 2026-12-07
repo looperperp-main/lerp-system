@@ -1,6 +1,46 @@
 export type StatusPedido =
   'ORCAMENTO' | 'BLOQUEADO_CREDITO' | 'CONFIRMADO' | 'EXPEDIDO' | 'FATURADO' | 'CANCELADO';
 
+// Último passo conhecido do envio ao emissor; o desfecho na SEFAZ vem do documento fiscal.
+export type StatusEmissaoPedido = 'ENVIADO' | 'FALHA_ENVIO';
+
+export type StatusDocumentoFiscal =
+  | 'RASCUNHO'
+  | 'ASSINADO'
+  | 'TRANSMITIDO'
+  | 'AUTORIZADO'
+  | 'REJEITADO'
+  | 'DENEGADO'
+  | 'CONTINGENCIA'
+  | 'CANCELADO'
+  | 'INUTILIZADO'
+  | 'ERRO';
+
+export interface DocumentoFiscal {
+  id: string;
+  documento: string;
+  serie: string;
+  numero: number;
+  status: StatusDocumentoFiscal;
+  chaveAcesso?: string | null;
+  mensagem?: string | null;
+  protocolo?: string | null;
+  ultimaMensagemSefaz?: string | null;
+}
+
+export const STATUS_DOCUMENTO_FISCAL_LABEL: Record<StatusDocumentoFiscal, string> = {
+  RASCUNHO: 'Em preparação',
+  ASSINADO: 'Assinada, aguardando envio',
+  TRANSMITIDO: 'Enviada, aguardando retorno da SEFAZ',
+  AUTORIZADO: 'Autorizada',
+  REJEITADO: 'Rejeitada',
+  DENEGADO: 'Denegada',
+  CONTINGENCIA: 'Em contingência',
+  CANCELADO: 'Cancelada',
+  INUTILIZADO: 'Inutilizada',
+  ERRO: 'Erro na emissão',
+};
+
 export type ModalidadeFrete = 'CIF' | 'FOB' | 'SEM_FRETE';
 
 export type TipoItemPedido = 'MERCADORIA' | 'SERVICO';
@@ -63,6 +103,7 @@ export interface Pedido {
   condicaoPagamentoId?: string;
   transportadoraId?: string;
   depositoId?: string;
+  estabelecimentoId?: string;
   modalidadeFrete?: ModalidadeFrete;
   valorFrete?: number;
   valorItens?: number;
@@ -82,6 +123,12 @@ export interface Pedido {
   dataCancelamento?: string;
   motivoCancelamento?: string;
   observacao?: string;
+  documentoFiscalId?: string;
+  statusEmissao?: StatusEmissaoPedido;
+  mensagemEmissao?: string;
+  documentoFiscalNfseId?: string;
+  statusEmissaoNfse?: StatusEmissaoPedido;
+  mensagemEmissaoNfse?: string;
   createdAt?: string;
   updatedAt?: string;
   createdBy?: string;

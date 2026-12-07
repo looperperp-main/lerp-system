@@ -16,6 +16,8 @@ public interface EnderecoRepository extends JpaRepository<Endereco, UUID> {
     @Query("select e from Endereco e left join e.estabelecimento est where e.tenantId = :tenantId and (e.pessoa.id = :pessoaId or (est is not null and est.pessoa.id = :pessoaId))")
     List<Endereco> findAllByPessoaIdAndTenantId(@Param("pessoaId") UUID pessoaId, @Param("tenantId") Long tenantId);
 
+    List<Endereco> findAllByEstabelecimentoIdAndTenantId(UUID estabelecimentoId, Long tenantId);
+
     @Query("select e from Endereco e left join e.estabelecimento est where e.id = :id and e.tenantId = :tenantId and (e.pessoa.id = :pessoaId or (est is not null and est.pessoa.id = :pessoaId))")
     Optional<Endereco> findByIdAndPessoaIdAndTenantId(@Param("id") UUID id, @Param("pessoaId") UUID pessoaId, @Param("tenantId") Long tenantId);
 

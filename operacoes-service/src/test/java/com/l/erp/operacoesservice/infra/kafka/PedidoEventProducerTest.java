@@ -141,6 +141,22 @@ class PedidoEventProducerTest {
     }
 
     @Test
+    void auditar_publicaAcaoNoTopicoDeAuditoriaComOPedidoComoEntidade() {
+        producer = new PedidoEventProducer(kafkaTemplate, objectMapper, cadastroServiceClient);
+        Pedido p = pedido();
+        when(objectMapper.writeValueAsString(any())).thenReturn("{}");
+
+        producer.auditar(Constants.AUDIT_ACAO_PEDIDO_NOTA_REENVIADA, p);
+
+        ArgumentCaptor<Object> dto = ArgumentCaptor.forClass(Object.class);
+        verify(objectMapper).writeValueAsString(dto.capture());
+        assertThat(dto.getValue().toString())
+                .contains(Constants.AUDIT_ACAO_PEDIDO_NOTA_REENVIADA)
+                .contains(p.getId().toString());
+        verify(kafkaTemplate).send(Constants.AUDIT_TOPIC, p.getId().toString(), "{}");
+    }
+
+    @Test
     void enviar_quandoSerializacaoFalha_apenasLoga() {
         producer = new PedidoEventProducer(kafkaTemplate, objectMapper, cadastroServiceClient);
         Pedido p = pedido();

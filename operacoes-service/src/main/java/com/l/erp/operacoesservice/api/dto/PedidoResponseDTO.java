@@ -2,6 +2,7 @@ package com.l.erp.operacoesservice.api.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.l.erp.operacoesservice.domain.vendas.enumerators.ModalidadeFrete;
+import com.l.erp.operacoesservice.domain.vendas.enumerators.StatusEmissaoPedido;
 import com.l.erp.operacoesservice.domain.vendas.enumerators.StatusPedido;
 import lombok.Getter;
 import lombok.Setter;
@@ -32,6 +33,7 @@ public class PedidoResponseDTO extends RepresentationModel<PedidoResponseDTO> {
     private UUID condicaoPagamentoId;
     private UUID transportadoraId;
     private UUID depositoId;
+    private UUID estabelecimentoId;
     private ModalidadeFrete modalidadeFrete;
     private BigDecimal valorFrete;
     private BigDecimal valorItens;
@@ -51,6 +53,13 @@ public class PedidoResponseDTO extends RepresentationModel<PedidoResponseDTO> {
     private Instant dataCancelamento;
     private String motivoCancelamento;
     private String observacao;
+    // Resumo da emissão fiscal (NF-e e NFS-e); o desfecho na SEFAZ/provedor se consulta no emissao-fiscal-service.
+    private UUID documentoFiscalId;
+    private StatusEmissaoPedido statusEmissao;
+    private String mensagemEmissao;
+    private UUID documentoFiscalNfseId;
+    private StatusEmissaoPedido statusEmissaoNfse;
+    private String mensagemEmissaoNfse;
     private Instant createdAt;
     private Instant updatedAt;
     private UUID createdBy;

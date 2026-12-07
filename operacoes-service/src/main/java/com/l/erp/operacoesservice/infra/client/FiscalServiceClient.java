@@ -5,6 +5,7 @@ import com.l.erp.common.exception.custom.BusinessException;
 import com.l.erp.common.util.Constants;
 import com.l.erp.operacoesservice.domain.vendas.PedidoItem;
 import com.l.erp.operacoesservice.domain.vendas.enumerators.TipoItemPedido;
+import lombok.Builder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.http.HttpStatus;
@@ -20,11 +21,24 @@ import java.time.LocalDate;
  * Client HTTP pro fiscal-service via Eureka (D4, spec/modulos/o2c-vendas/o2c-vendas.md §8): calcula IBS/CBS/IS/ISS
  * de saída por item do pedido no momento do faturamento (POST /fiscal/calcular).
  *
- * ponytail: cfop/regimeEmpresa/tipoDocumento vêm de defaults (Constants.PEDIDO_FISCAL_CFOP_*,
- * Constants.REGIME_LUCRO_PRESUMIDO) — Tenant ainda não modela regime tributário real. ufOrigem
- * (Fase 6, spec/estabelecimentos-filiais.md §6.1) já vem do endereço fiscal do estabelecimento
- * "próprio" do tenant. cClassTrib (Produto) e UF/IBGE de destino (Endereco do cliente) já vêm de
- * dado real desde P1/P2.
+ * Mercadoria não manda cfop pronto: manda naturezaOperacao=VENDA e deixa o fiscal-service resolver
+ * o CFOP real por UF (fiscal.cfop_regra, Etapa 0 — spec/modulos/emissao-fiscal/emissao-fiscal.md
+ * §11), corrigindo o '5102' fixo que antes saía errado em toda venda interestadual. Serviço
+ * continua com cfop fixo (Constants.PEDIDO_FISCAL_CFOP_SERVICO_DEFAULT): NFS-e não tem CFOP no
+ * XML, o valor só serve de sinal interno de SAÍDA para o motor — não precisa de resolução real.
+ *
+ * regimeEmpresa vem do CRT do estabelecimento "próprio" do tenant ({@link #regimeDoMotor}).
+ * ponytail: o CRT não distingue Lucro Presumido de Lucro Real — REGIME_NORMAL (e SIMPLES_EXCESSO,
+ * que apura IBS/CBS por fora do Simples) caem em LUCRO_PRESUMIDO; sobe pra dado real se o
+ * cadastro do estabelecimento passar a modelar o regime de apuração. ufOrigem (Fase 6,
+ * spec/estabelecimentos-filiais.md §6.1) vem do endereço fiscal do mesmo estabelecimento.
+ * cClassTrib (Produto) e UF/IBGE de destino (Endereco do cliente) já vêm de dado real desde P1/P2.
+ *
+ * <p>indFinal/indIEDest (issue #103, DIFAL/FCP): o pedido/Cliente ainda não modela se o
+ * destinatário é consumidor final não contribuinte — manda o par fixo "0"/"1" (não é consumidor
+ * final / contribuinte), que preserva o comportamento de antes do #103 (só ICMS interestadual,
+ * sem DIFAL) sem travar com o 400 novo de indicador obrigatório. Upgrade: subir dado real do
+ * cliente quando o cadastro de Cliente ganhar esse campo.
  */
 @Component
 public class FiscalServiceClient {
@@ -38,25 +52,30 @@ public class FiscalServiceClient {
 
     public ResultadoFiscalItem calcularItem(PedidoItem item, CadastroServiceClient.ProdutoRef produto,
                                              LocalDate dataCompetencia, Long tenantId,
-                                             CadastroServiceClient.EnderecoFiscalRef endereco, String ufOrigem) {
+                                             CadastroServiceClient.EnderecoFiscalRef endereco, String ufOrigem,
+                                             String crt) {
         boolean servico = item.getTipoItem() == TipoItemPedido.SERVICO;
         String ibge = endereco != null ? endereco.ibgeCodigo() : null;
         String uf = endereco != null ? endereco.uf() : null;
         MotorFiscalRequestLocal req = new MotorFiscalRequestLocal(
-                servico ? Constants.PEDIDO_FISCAL_CFOP_SERVICO_DEFAULT : Constants.PEDIDO_FISCAL_CFOP_MERCADORIA_DEFAULT,
+                servico ? Constants.PEDIDO_FISCAL_CFOP_SERVICO_DEFAULT : null,
+                servico ? null : Constants.NATUREZA_OPERACAO_VENDA,
                 servico ? null : produto.ncm(),
                 servico ? produto.codigoServico() : null,
-                servico ? produto.classTrib() : null,
+                // Mercadoria também declara o cClassTrib: o motor o usa sobre o NCM e o devolve no snapshot.
+                produto.classTrib(),
                 // ponytail: local da prestação = endereço do cliente (não há campo dedicado de
                 // "local da prestação" no pedido); sobe pra dado real se serviço prestado alhures.
                 servico ? null : ibge,
                 servico ? ibge : null,
                 item.getValorTotal(),
                 dataCompetencia,
-                Constants.REGIME_LUCRO_PRESUMIDO,
+                regimeDoMotor(crt),
                 servico ? "NFSe" : "NFe",
                 uf,
-                ufOrigem);
+                ufOrigem,
+                Constants.FISCAL_IND_FINAL_NORMAL,
+                Constants.FISCAL_IND_IE_DEST_CONTRIBUINTE);
         try {
             OperacaoFiscalResultado resultado = restClient.post()
                     .uri("/fiscal/calcular")
@@ -74,31 +93,124 @@ public class FiscalServiceClient {
         }
     }
 
-    private record MotorFiscalRequestLocal(String cfop, String ncm, String codigoServico, String cClassTrib,
-                                            String ibgeDestino, String ibgeLocalPrestacao,
+    /**
+     * CRT do cadastro (nome do enum) → regime que o fiscal-service entende. SIMPLES_NACIONAL e MEI
+     * têm o mesmo nome nos dois lados (Constants.REGIME_*); o resto (inclusive CRT ausente) vai pro
+     * LUCRO_PRESUMIDO, o default de antes — o mais conservador (tributa cheio).
+     */
+    public static String regimeDoMotor(String crt) {
+        if (Constants.REGIME_SIMPLES_NACIONAL.equals(crt) || Constants.REGIME_MEI.equals(crt)) {
+            return crt;
+        }
+        return Constants.REGIME_LUCRO_PRESUMIDO;
+    }
+
+    private record MotorFiscalRequestLocal(String cfop, String naturezaOperacao, String ncm, String codigoServico,
+                                            String cClassTrib, String ibgeDestino, String ibgeLocalPrestacao,
                                             BigDecimal valorOperacao, LocalDate dataCompetencia,
                                             String regimeEmpresa, String tipoDocumento, String ufDestino,
-                                            String ufOrigem) {
+                                            String ufOrigem, String indFinal, String indIEDest) {
     }
 
+    /**
+     * Espelha {@code OperacaoFiscalDTO} (fiscal-service) campo a campo — deixou de truncar em 8
+     * valores (spec/modulos/emissao-fiscal/emissao-fiscal.md §3 item 11, opção b): é este resultado,
+     * sem recálculo, que alimenta {@code PedidoItemFiscalSnapshot} no faturamento.
+     * {@code @JsonIgnoreProperties(ignoreUnknown = true)} cobre só {@code memoriaCalculo} (lista de
+     * auditoria, não consumida pelo snapshot).
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record OperacaoFiscalResultado(BigDecimal valorIbs, BigDecimal valorCbs, BigDecimal valorIs,
+    private record OperacaoFiscalResultado(String cfop, BigDecimal baseCalculo, BigDecimal valorIs, BigDecimal valorIbsEstadual,
+                                            BigDecimal valorIbsMunicipal, BigDecimal valorIbs, BigDecimal valorCbs,
+                                            BigDecimal valorSplitIbs, BigDecimal valorSplitCbs, BigDecimal valorIcms,
                                             BigDecimal valorIss, BigDecimal valorIssRetido, BigDecimal valorIrrf,
-                                            BigDecimal valorCsrf, BigDecimal valorInss) {
+                                            BigDecimal valorCsrf, BigDecimal valorInss, BigDecimal valorCreditoIbs,
+                                            BigDecimal valorCreditoCbs, String regimeAplicado, String cClassTrib,
+                                            BigDecimal percentualIbsUf, BigDecimal percentualIbsMunicipal,
+                                            BigDecimal percentualCbs, BigDecimal percentualReducaoAplicado,
+                                            String cst, String cstIcms, String csosn,
+                                            BigDecimal percentualIcmsNominal, BigDecimal percentualReducaoBaseIcms,
+                                            String modalidadeBaseCalculoIcms, BigDecimal percentualFcp,
+                                            BigDecimal valorFcp, BigDecimal percentualIcmsInterestadual,
+                                            BigDecimal baseCalculoUfDestino, BigDecimal baseCalculoFcpUfDestino,
+                                            BigDecimal percentualIcmsUfDestino, BigDecimal percentualFcpUfDestino,
+                                            BigDecimal percentualPartilhaDestino, BigDecimal valorIcmsUfDestino,
+                                            BigDecimal valorFcpUfDestino, BigDecimal valorIcmsUfRemetente,
+                                            String cstPisCofins, BigDecimal baseCalculoPisCofins,
+                                            BigDecimal percentualPis, BigDecimal valorPis,
+                                            BigDecimal percentualCofins, BigDecimal valorCofins) {
     }
 
-    public record ResultadoFiscalItem(BigDecimal valorIbs, BigDecimal valorCbs, BigDecimal valorIs,
-                                       BigDecimal valorIss, BigDecimal valorRetencoes) {
+    @Builder
+    public record ResultadoFiscalItem(String cfop, BigDecimal baseCalculo,BigDecimal valorIs, BigDecimal valorIbsEstadual,
+                                       BigDecimal valorIbsMunicipal, BigDecimal valorIbs, BigDecimal valorCbs,
+                                       BigDecimal valorSplitIbs, BigDecimal valorSplitCbs, BigDecimal valorIcms,
+                                       BigDecimal valorIss, BigDecimal valorIssRetido, BigDecimal valorIrrf,
+                                       BigDecimal valorCsrf, BigDecimal valorInss, BigDecimal valorCreditoIbs,
+                                       BigDecimal valorCreditoCbs, String regimeAplicado, String cClassTrib,
+                                       BigDecimal percentualIbsUf, BigDecimal percentualIbsMunicipal,
+                                       BigDecimal percentualCbs, BigDecimal percentualReducaoAplicado,
+                                       String cst, String cstIcms, String csosn,
+                                       BigDecimal percentualIcmsNominal, BigDecimal percentualReducaoBaseIcms,
+                                       String modalidadeBaseCalculoIcms, BigDecimal percentualFcp,
+                                       BigDecimal valorFcp, BigDecimal percentualIcmsInterestadual,
+                                       BigDecimal baseCalculoUfDestino, BigDecimal baseCalculoFcpUfDestino,
+                                       BigDecimal percentualIcmsUfDestino, BigDecimal percentualFcpUfDestino,
+                                       BigDecimal percentualPartilhaDestino, BigDecimal valorIcmsUfDestino,
+                                       BigDecimal valorFcpUfDestino, BigDecimal valorIcmsUfRemetente,
+                                       String cstPisCofins, BigDecimal baseCalculoPisCofins,
+                                       BigDecimal percentualPis, BigDecimal valorPis,
+                                       BigDecimal percentualCofins, BigDecimal valorCofins) {
         private static BigDecimal ou0(BigDecimal v) {
             return v != null ? v : BigDecimal.ZERO;
         }
 
+        public BigDecimal valorIbs() {
+            return ou0(valorIbs);
+        }
+
+        public BigDecimal valorCbs() {
+            return ou0(valorCbs);
+        }
+
+        public BigDecimal valorIs() {
+            return ou0(valorIs);
+        }
+
+        public BigDecimal valorIss() {
+            return ou0(valorIss);
+        }
+
+        public BigDecimal valorRetencoes() {
+            return ou0(valorIssRetido).add(ou0(valorIrrf)).add(ou0(valorCsrf)).add(ou0(valorInss));
+        }
+
         static ResultadoFiscalItem from(OperacaoFiscalResultado r) {
             if (r == null) {
-                return new ResultadoFiscalItem(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+                return ResultadoFiscalItem.builder().build();
             }
-            BigDecimal retencoes = ou0(r.valorIssRetido()).add(ou0(r.valorIrrf())).add(ou0(r.valorCsrf())).add(ou0(r.valorInss()));
-            return new ResultadoFiscalItem(ou0(r.valorIbs()), ou0(r.valorCbs()), ou0(r.valorIs()), ou0(r.valorIss()), retencoes);
+            return ResultadoFiscalItem.builder()
+                    .cfop(r.cfop()).baseCalculo(r.baseCalculo()).valorIs(r.valorIs()).valorIbsEstadual(r.valorIbsEstadual())
+                    .valorIbsMunicipal(r.valorIbsMunicipal()).valorIbs(r.valorIbs()).valorCbs(r.valorCbs())
+                    .valorSplitIbs(r.valorSplitIbs()).valorSplitCbs(r.valorSplitCbs()).valorIcms(r.valorIcms())
+                    .valorIss(r.valorIss()).valorIssRetido(r.valorIssRetido()).valorIrrf(r.valorIrrf())
+                    .valorCsrf(r.valorCsrf()).valorInss(r.valorInss()).valorCreditoIbs(r.valorCreditoIbs())
+                    .valorCreditoCbs(r.valorCreditoCbs()).regimeAplicado(r.regimeAplicado())
+                    .cClassTrib(r.cClassTrib()).percentualIbsUf(r.percentualIbsUf())
+                    .percentualIbsMunicipal(r.percentualIbsMunicipal()).percentualCbs(r.percentualCbs())
+                    .percentualReducaoAplicado(r.percentualReducaoAplicado()).cst(r.cst()).cstIcms(r.cstIcms())
+                    .csosn(r.csosn()).percentualIcmsNominal(r.percentualIcmsNominal())
+                    .percentualReducaoBaseIcms(r.percentualReducaoBaseIcms())
+                    .modalidadeBaseCalculoIcms(r.modalidadeBaseCalculoIcms()).percentualFcp(r.percentualFcp())
+                    .valorFcp(r.valorFcp()).percentualIcmsInterestadual(r.percentualIcmsInterestadual())
+                    .baseCalculoUfDestino(r.baseCalculoUfDestino()).baseCalculoFcpUfDestino(r.baseCalculoFcpUfDestino())
+                    .percentualIcmsUfDestino(r.percentualIcmsUfDestino()).percentualFcpUfDestino(r.percentualFcpUfDestino())
+                    .percentualPartilhaDestino(r.percentualPartilhaDestino()).valorIcmsUfDestino(r.valorIcmsUfDestino())
+                    .valorFcpUfDestino(r.valorFcpUfDestino()).valorIcmsUfRemetente(r.valorIcmsUfRemetente())
+                    .cstPisCofins(r.cstPisCofins()).baseCalculoPisCofins(r.baseCalculoPisCofins())
+                    .percentualPis(r.percentualPis()).valorPis(r.valorPis())
+                    .percentualCofins(r.percentualCofins()).valorCofins(r.valorCofins())
+                    .build();
         }
     }
 }

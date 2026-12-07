@@ -75,4 +75,11 @@ export class TenantService {
   updateTenantStatus(tenantId: number, status: string): Observable<void> {
     return this.http.patch<void>(`${this.apiUrl}/${tenantId}/status`, status);
   }
+
+  /**
+   * Ativação manual (PATCH /auth/tenants/{id}/ativar): PENDENTE → ATIVO, só owner do sistema.
+   */
+  ativarTenant(tenantId: number): Observable<void> {
+    return this.http.patch<void>(`${this.apiUrl}/${tenantId}/ativar`, null);
+  }
 }

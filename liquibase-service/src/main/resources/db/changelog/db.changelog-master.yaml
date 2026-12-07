@@ -65,6 +65,15 @@ databaseChangeLog:
       file: auth/auth-schema-020.yaml
       relativeToChangelogFile: true
   - include:
+      file: auth/auth-schema-021.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: auth/auth-schema-022.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: auth/auth-schema-023.yaml
+      relativeToChangelogFile: true
+  - include:
       file: audit/audit-schema-001.yaml
       relativeToChangelogFile: true
   - include:
@@ -113,6 +122,18 @@ databaseChangeLog:
       relativeToChangelogFile: true
   - include:
       file: cadastro/cadastro-schema-016.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: cadastro/cadastro-schema-017.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: cadastro/cadastro-schema-018.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: cadastro/cadastro-schema-019.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: cadastro/cadastro-schema-020.yaml
       relativeToChangelogFile: true
 
   # 3. Schema de Billing
@@ -252,6 +273,21 @@ databaseChangeLog:
   - include:
       file: fiscal/fiscal-schema-015.yaml
       relativeToChangelogFile: true
+  - include:
+      file: fiscal/fiscal-schema-016.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: fiscal/fiscal-schema-017.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: fiscal/fiscal-schema-018.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: fiscal/fiscal-schema-019.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: fiscal/fiscal-schema-020.yaml
+      relativeToChangelogFile: true
 
   # 7. Schema de Vendas — O2C (operacoes-service)
   - include:
@@ -263,10 +299,37 @@ databaseChangeLog:
   - include:
       file: vendas/vendas-schema-003.yaml
       relativeToChangelogFile: true
+  - include:
+      file: vendas/vendas-schema-004.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: vendas/vendas-schema-005.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: vendas/vendas-schema-006.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: vendas/vendas-schema-007.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: vendas/vendas-schema-008.yaml
+      relativeToChangelogFile: true
 
   # 8. Schema de Estoque — saldo e movimento (operacoes-service)
   - include:
       file: estoque/estoque-schema-001.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: estoque/estoque-schema-002.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: estoque/estoque-schema-003.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: estoque/estoque-schema-004.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: estoque/estoque-schema-005.yaml
       relativeToChangelogFile: true
 
   # 9. Schema de Compras — P2P, Fase 1a (operacoes-service)
@@ -289,7 +352,45 @@ databaseChangeLog:
       file: compras/compras-schema-003.yaml
       relativeToChangelogFile: true
 
-  # 13. Schema de Migração — export/import de dados (migracao-service)
+  # 13. Schema de Emissão Fiscal — Etapa 1: infra comum (emissao-fiscal-service)
+  - include:
+      file: emissao/emissao-schema-001.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-002.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-003.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-004.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-005.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-006.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-007.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-008.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-009.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-010.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-011.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-012.yaml
+      relativeToChangelogFile: true
+
+  # 14. Schema de Migração — export/import de dados (migracao-service)
   - include:
       file: migracao/migracao-schema-001.yaml
       relativeToChangelogFile: true

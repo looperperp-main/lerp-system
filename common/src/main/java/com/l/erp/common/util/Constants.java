@@ -56,6 +56,9 @@ public class Constants {
     public static final String TENANT_CREATION = TENANT + "_" + INSERT;
     public static final String TENANT_UPDATE = TENANT + "_" + UPDATE;
     public static final String TENANT_CANCEL= "TENANT" + "_" + CANCEL;
+    public static final String TENANT_ACTIVATE = TENANT + "_ACTIVATE";
+    public static final String TENANT_ATIVACAO_APENAS_PENDENTE =
+            "Só é possível ativar manualmente um tenant com status Pendente.";
     public static final String TENANT_SUBSCRIPTION_ACTIVATED = TENANT + "_SUBSCRIPTION_ACTIVATED";
 
     public static final String ASSINATURA = "ASSINATURA";
@@ -181,6 +184,41 @@ public class Constants {
     public static final String ESTABELECIMENTO_PROPRIO_JA_DEFINIDO = "Este tenant ja possui um estabelecimento proprio definido!";
     public static final String ESTABELECIMENTO_MATRIZ_NAO_PODE_SER_INATIVADA = "A matriz nao pode ser inativada, pois nao e possivel criar outra em seu lugar!";
     public static final String ESTABELECIMENTO_PROPRIO_NAO_ENCONTRADO = "Estabelecimento proprio do tenant nao encontrado!";
+    public static final String END_ESTABELECIMENTO_SO_PESSOA_JURIDICA = "Só pessoa jurídica tem estabelecimento: endereço de pessoa física não leva estabelecimento.";
+    public static final String ESTABELECIMENTO_FILIAL_SEM_ENDERECO ="A filial não tem endereço próprio cadastrado, necessário para emitir a nota fiscal por ela.";
+    public static final String ESTABELECIMENTO_EMITENTE_INVALIDO ="O estabelecimento emitente precisa ser a matriz ou uma filial da própria empresa.";
+    public static final String EMISSAO_ENVIO_FALHA_GENERICA = "Falha ao enviar o documento para a emissão fiscal.";
+    public static final String EMISSAO_NATUREZA_OPERACAO_VENDA ="VENDA DE MERCADORIA";
+    public static final String EMISSAO_NFSE_OPCAO_SIMPLES_NAO_OPTANTE = "1";
+    public static final String EMISSAO_NFSE_OPCAO_SIMPLES_ME_EPP = "3";
+    public static final String EMISSAO_NFSE_REGIME_APURACAO_SIMPLES_FEDERAIS_E_MUNICIPAL_PELO_SN = "1";
+    public static final String EMISSAO_NFSE_REGIME_ESPECIAL_NENHUM = "0";
+    public static final String EMISSAO_NFSE_ISSQN_TRIBUTAVEL = "1";
+    public static final String EMISSAO_NFSE_ISS_NAO_RETIDO = "1";
+    public static final String EMISSAO_NFSE_ISS_RETIDO_TOMADOR = "2";
+    public static final int EMISSAO_NFSE_DESCRICAO_MAX = 2000;
+    public static final String EMISSAO_NFSE_ERRO_CRT_NAO_SUPORTADO =
+            "Emissão de NFS-e ainda não suporta o regime tributário do emitente (CRT %s).";
+    public static final String EMISSAO_NFSE_ERRO_SERVICOS_DISTINTOS =
+            "Pedido com serviços de códigos de tributação diferentes ainda não é suportado (uma NFS-e por pedido).";
+    public static final String EMISSAO_NFSE_ERRO_SEM_CODIGO_TRIBUTACAO =
+            "Serviço %s sem código de tributação nacional (cTribNac) no cadastro do produto.";
+    public static final String EMISSAO_DOCUMENTO_NFE = "NFE";
+    public static final String EMISSAO_MODELO_NFE = "55";
+    public static final int EMISSAO_TIPO_OPERACAO_SAIDA = 1;
+    public static final int EMISSAO_IND_PRESENCA_OUTROS = 9;
+    // Sem padrão de origem: emitir "0" para produto que não informou esconde dado faltando (NF-e errada).
+    public static final String EMISSAO_PRODUTO_DADO_FISCAL_FALTANDO =
+            "Produto %s sem %s no cadastro. Complete o cadastro do produto antes de emitir a nota.";
+    // PIS/COFINS de regime normal vêm do snapshot (cálculo cumulativo do fiscal-service, item 7.9). Snapshot sem eles
+    // (regime especial, Lucro Real, competência após 2026 ou snapshot anterior ao cálculo) bloqueia a emissão.
+    public static final String EMISSAO_ERRO_SNAPSHOT_SEM_PIS_COFINS =
+            "Item %s: o cálculo fiscal não trouxe PIS/COFINS (regime especial, Lucro Real ou competência após 2026). "
+                    + "Revise o cadastro fiscal do produto antes de emitir a nota.";
+    // CST 49 = outras operações de saída; no Simples Nacional PIS/COFINS vão com esse CST e valor zero (PISOutr/COFINSOutr).
+    public static final String EMISSAO_CST_PIS_COFINS_SIMPLES = "49";
+    public static final String EMISSAO_DADOS_PARTE_INDISPONIVEIS ="Não foi possível obter os dados do emitente ou do destinatário para emitir o documento fiscal.";
+    public static final String EMISSAO_PESSOA_SEM_ENDERECO ="A pessoa não tem endereço cadastrado, necessário para emitir o documento fiscal.";
 
     public static final String VENDEDOR = "VENDEDOR";
     public static final String VENDEDOR_CREATION = VENDEDOR + "_" + INSERT;
@@ -242,6 +280,20 @@ public class Constants {
     // exigida pelo fiscal-service (MotorFiscalService) sempre que codigoServico vem preenchido.
     public static final String PRODUTO_CLASS_TRIB_OBRIGATORIO_SERVICO =
             "Classificação tributária (cClassTrib) é obrigatória para produto do tipo SERVICO";
+    // NF-e (grupo UB12) exige CST e cClassTrib do IBS/CBS em todo item; origem (orig) só em mercadoria.
+    public static final String PRODUTO_CLASS_TRIB_OBRIGATORIO_MERCADORIA =
+            "Classificação tributária (cClassTrib) é obrigatória para produto do tipo MERCADORIA";
+    public static final String PRODUTO_CST_IBS_CBS_OBRIGATORIO =
+            "CST do IBS/CBS é obrigatório e deve ter 3 dígitos";
+    public static final String PRODUTO_CSOSN_INVALIDO =
+            "CSOSN deve ter 3 dígitos (ex.: 102)";
+    // Emitente do Simples Nacional: o ICMS vai por CSOSN (não há CST de ICMS/IBS/CBS na NF-e).
+    public static final String PRODUTO_CSOSN_OBRIGATORIO_SIMPLES =
+            "CSOSN é obrigatório para mercadoria de empresa do Simples Nacional e deve ter 3 dígitos (ex.: 102)";
+    public static final String PRODUTO_ORIGEM_OBRIGATORIA_MERCADORIA =
+            "Origem da mercadoria é obrigatória para produto do tipo MERCADORIA e deve ser de 0 a 8";
+    public static final String PRODUTO_CODIGO_TRIBUTACAO_NACIONAL_INVALIDO =
+            "Código de tributação nacional (cTribNac) é obrigatório para produto do tipo SERVICO e deve ter 6 dígitos";
     public static final String PRODUTO_PRECO_VIGENCIA_INVALIDA =
             "Início de vigência do preço não pode ser posterior ao fim de vigência";
     public static final String PRODUTO_PRECO_VIGENCIA_SOBREPOSTA =
@@ -388,6 +440,165 @@ public class Constants {
     public static final String JOB_STATUS_OK = "OK";
     public static final String JOB_STATUS_ERROR = "ERRO";
 
+    // emissao-fiscal-service — Etapa 1 (spec/modulos/emissao-fiscal/emissao-fiscal.md §3)
+    public static final String JOB_KEY_CERTIFICADO_VENCIMENTO = "certificado-vencimento";
+    public static final String JOB_KEY_OUTBOX_PUBLICACAO = "outbox-publicacao";
+    public static final String AUDIT_ACTION_ALERTA_VENCIMENTO_CERTIFICADO = "ALERTA_VENCIMENTO_CERTIFICADO";
+    public static final String TARGET_TYPE_CERTIFICADO_DIGITAL = "CERTIFICADO_DIGITAL";
+    public static final String EMISSAO_DOCUMENTO_EVENTO_TOPIC = "emissao.documento.evento";
+
+    // emissao-fiscal-service — Etapa 2, guardas do POST /emissao/documentos
+    // (spec/modulos/emissao-fiscal/emissao-fiscal.md §3 itens 9 e 11; NT 2025.002 v1.51, cronograma CRT 3)
+    public static final String EMISSAO_CRT_REGIME_NORMAL = "3";
+    public static final String EMISSAO_CRT_SIMPLES_NACIONAL = "1";
+    // NF-e de emitente do Simples Nacional (spec/modulos/emissao-fiscal/nfe-simples-nacional.md): ICMS por CSOSN.
+    // 102/103/300/400 saem como ICMSSN102 (sem crédito, sem destaque); 500 (ST já retida) como ICMSSN500.
+    public static final java.util.Set<String> EMISSAO_CSOSN_SEM_CREDITO = java.util.Set.of("102", "103", "300", "400");
+    public static final String EMISSAO_CSOSN_ST_RETIDO = "500";
+    public static final String EMISSAO_IND_IE_DEST_NAO_CONTRIBUINTE = "9";
+    public static final int EMISSAO_IND_FINAL_CONSUMIDOR_FINAL = 1;
+    public static final String EMISSAO_TRIBUTO_ICMS_ST = "ICMS-ST";
+    public static final String EMISSAO_TRIBUTO_IPI = "IPI";
+    public static final String EMISSAO_TRIBUTO_FCP = "FCP";
+    public static final String EMISSAO_TRIBUTO_DIFAL = "DIFAL";
+    public static final String EMISSAO_ERRO_DOCUMENTO_NAO_SUPORTADO =
+            "Tipo de documento '%s' inválido ou ainda não suportado. Por ora só a NF-e (NFE) é emitida.";
+    public static final String EMISSAO_ERRO_NFSE_SEM_MUNICIPIO =
+            "Pedido de NFS-e sem o município do emissor. Informe o código IBGE no endereço do prestador.";
+    public static final String EMISSAO_ERRO_NFSE_PROVEDOR_INDISPONIVEL =
+            "Provedor de NFS-e '%s' não está disponível neste serviço.";
+    /** Tipo de inscrição federal no id da DPS (1 = CPF, 2 = CNPJ). A CONFIRMAR em homologação: não consta nas planilhas. */
+    public static final String NFSE_TIPO_INSCRICAO_CNPJ = "2";
+    public static final String NFSE_EMITENTE_DPS_PRESTADOR = "1";
+    /** indTotTrib = 0: o emitente opta por não informar valor aproximado de tributos. A CONFIRMAR para ME/EPP. */
+    public static final String NFSE_IND_TOT_TRIB_NAO_INFORMA = "0";
+    public static final int NFSE_MENSAGEM_MAX = 500;
+    public static final String NFSE_VERSAO_LEIAUTE = "1.00";
+    public static final String NFSE_VERSAO_APLICATIVO = "ERP-VSD-1.0";
+    public static final String NFSE_CODIGO_EVENTO_CANCELAMENTO = "101101";
+    public static final String NFSE_DESCRICAO_EVENTO_CANCELAMENTO = "Cancelamento de NFS-e";
+    /** cMotivo 9 = "Outros" (1 = erro na emissão, 2 = serviço não prestado); o texto livre vai em xMotivo. */
+    public static final String NFSE_MOTIVO_CANCELAMENTO_OUTROS = "9";
+    public static final int NFSE_MOTIVO_CANCELAMENTO_MIN = 15;
+    public static final int NFSE_MOTIVO_CANCELAMENTO_MAX = 255;
+    public static final String EMISSAO_ERRO_NFSE_MOTIVO_CANCELAMENTO =
+            "O motivo do cancelamento deve ter entre 15 e 255 caracteres.";
+    public static final String EMISSAO_ERRO_NFSE_SEM_CHAVE =
+            "A NFS-e ainda não foi autorizada (sem chave de acesso); não há o que cancelar.";
+    public static final String EMISSAO_ERRO_NFSE_CERTIFICADO_RECUSADO =
+            "O Emissor Nacional recusou o certificado digital (HTTP %d). Confira a validade, a cadeia ICP-Brasil e o cadastro do prestador.";
+    public static final String EMISSAO_ERRO_NFSE_DANFSE_INDISPONIVEL =
+            "A representação gráfica (DANFS-e) ainda não está disponível neste serviço.";
+    public static final String EMISSAO_ERRO_NFSE_CANCELAMENTO_NAO_PERMITIDO =
+            "Só uma NFS-e autorizada pode ser cancelada.";
+    public static final String EMISSAO_ERRO_NFSE_CANCELAMENTO_RECUSADO =
+            "O provedor recusou o cancelamento: %s";
+    public static final String EMISSAO_ERRO_NFSE_PRODUCAO_SEM_DANFSE =
+            "Emissão de NFS-e em produção ainda não liberada: a DANFS-e não está disponível.";
+    public static final String EMISSAO_ERRO_NFSE_MEI_NAO_SUPORTADO =
+            "Emissão de NFS-e para MEI ainda não é suportada.";
+    public static final String EMISSAO_ERRO_NFSE_SIMPLES_SEM_REGIME_APURACAO =
+            "Prestador ME/EPP do Simples Nacional deve informar o regime de apuração dos tributos.";
+    public static final String EMISSAO_ERRO_NFSE_ALIQUOTA_OBRIGATORIA =
+            "Prestador fora do Simples Nacional deve informar a alíquota do ISSQN quando o serviço é tributável.";
+    public static final String EMISSAO_ERRO_NFSE_COMPETENCIA_FUTURA =
+            "A competência da NFS-e não pode ser uma data futura.";
+    public static final String EMISSAO_ERRO_AMBIENTE_INVALIDO =
+            "Ambiente '%s' inválido. Use HOMOLOGACAO ou PRODUCAO.";
+    public static final String EMISSAO_ERRO_CRT_NAO_SUPORTADO =
+            "Emitente com CRT %s ainda não é suportado. Por ora só o Regime Normal (CRT 3) e o "
+                    + "Simples Nacional (CRT 1) emitem NF-e; Simples com excesso de sublimite (CRT 2) e MEI (CRT 4) não.";
+    public static final String EMISSAO_ERRO_CSOSN_NAO_SUPORTADO =
+            "Item %d: CSOSN %s não é suportado na NF-e. Informe 102, 103, 300, 400 ou 500 no cadastro do produto.";
+    public static final String EMISSAO_ERRO_EMITENTE_SEM_IE =
+            "Emitente sem Inscrição Estadual (contribuinte exclusivo de IBS/CBS) ainda não é suportado na emissão.";
+    public static final String EMISSAO_ERRO_TOTAL_DIVERGENTE =
+            "O valorTotal informado (%s) não confere com a soma dos itens (%s).";
+    public static final String EMISSAO_ERRO_PIS_COFINS_AUSENTE =
+            "Item %d: PIS/COFINS é obrigatório em NF-e de produto (Regime Normal) e não foi informado. "
+                    + "Este serviço não calcula PIS/COFINS; envie CST e valores no snapshot fiscal do item.";
+    public static final String EMISSAO_ERRO_TRIBUTO_NAO_SUPORTADO =
+            "Item %d: %s ainda não é suportado na emissão. A nota não pode ser emitida sem o valor devido.";
+    public static final String EMISSAO_ERRO_DIFAL_OPERACAO_INTERESTADUAL =
+            "Operação interestadual para consumidor final não contribuinte exige DIFAL/FCP, "
+                    + "que ainda não é suportado na emissão. A nota não pode ser emitida sem o valor devido.";
+    public static final String EMISSAO_ERRO_CERTIFICADO_AUSENTE =
+            "Nenhum certificado digital ativo cadastrado para o emitente informado.";
+    public static final String EMISSAO_ERRO_CERTIFICADO_VENCIDO =
+            "O certificado digital do emitente está vencido. Envie um certificado válido.";
+    public static final String EMISSAO_ERRO_CERTIFICADO_CNPJ_DIVERGENTE =
+            "O CNPJ do certificado digital (%s) não confere com o CNPJ do emitente informado.";
+    // Trava de posse (assinatura/transmissão): nunca revela de quem é o certificado nem o outro tenant.
+    public static final String EMISSAO_ERRO_CERTIFICADO_DE_OUTRO_TENANT =
+            "O certificado digital localizado não pertence ao emitente deste documento. A emissão foi bloqueada.";
+    public static final String EMISSAO_ERRO_DOCUMENTO_NAO_ENCONTRADO = "Documento fiscal não encontrado.";
+    public static final String EMISSAO_ERRO_CST_ICMS_NAO_SUPORTADO =
+            "Item %d: CST de ICMS '%s' ainda não é suportado na emissão. Suportados: 00, 20, 40, 41 e 50.";
+    public static final String EMISSAO_ERRO_ICMS_CAMPO_AUSENTE =
+            "Item %d: o CST de ICMS %s exige base de cálculo, alíquota e valor do ICMS no snapshot fiscal"
+                    + " (e percentual de redução da base no CST 20).";
+    public static final String EMISSAO_ERRO_PIS_COFINS_BASE_AUSENTE =
+            "Item %d: PIS/COFINS com CST %s exige base de cálculo e alíquota no snapshot fiscal.";
+    public static final String EMISSAO_ERRO_IBS_CBS_AUSENTE =
+            "Item %d: IBS/CBS é obrigatório para emitente em Regime Normal e faltam campos no snapshot fiscal "
+                    + "(base de cálculo, alíquotas e valores de IBS UF/município e CBS).";
+    public static final String EMISSAO_ERRO_REDUCAO_IBS_CBS_NAO_SUPORTADA =
+            "Item %d: redução de alíquota de IBS/CBS ainda não é suportada na emissão.";
+
+    // Falha do passo assíncrono de assinatura (spec/modulos/emissao-fiscal/emissao-fiscal.md §3 item 10):
+    // falha de sistema é retentada com backoff exponencial (10s, 20s, 40s, 80s) até o limite; falha de
+    // negócio (ex. certificado ausente/vencido) vai pra ERRO na 1ª tentativa — repetir não resolve.
+    public static final int EMISSAO_ASSINATURA_MAX_TENTATIVAS = 5;
+    public static final long EMISSAO_ASSINATURA_BACKOFF_BASE_SEGUNDOS = 10;
+    public static final String EMISSAO_ERRO_ASSINATURA_INTERNO =
+            "Falha interna ao assinar o documento. A equipe técnica foi avisada.";
+    public static final String EMISSAO_ERRO_RETORNO_SEFAZ_INVALIDO =
+            "Retorno da SEFAZ em formato inesperado.";
+    // Alerta operacional: o emissao-fiscal-service não envia e-mail (não tem SMTP e é vendável por fora);
+    // publica este evento e quem tem SMTP (auth-service) entrega ao responsável técnico do SYAX.
+    public static final String EMISSAO_ALERTA_OPERACIONAL_TOPIC = "emissao.alerta.operacional";
+    public static final String EMISSAO_EVENTO_ALERTA_OPERACIONAL = "ALERTA_OPERACIONAL";
+    public static final String EMISSAO_ALERTA_TIPO_DOCUMENTO_EM_ERRO = "DOCUMENTO_EM_ERRO";
+
+    // Transmissão à SEFAZ (spec/modulos/emissao-fiscal/emissao-fiscal.md §3 item 10, Etapa 2 Fatia 4).
+    // Timeout/erro de rede nunca reenvia às cegas: consulta por chave antes (cStat 217 = SEFAZ não recebeu).
+    public static final int EMISSAO_TRANSMISSAO_MAX_TENTATIVAS = 5;
+    public static final long EMISSAO_TRANSMISSAO_BACKOFF_BASE_SEGUNDOS = 10;
+    public static final long EMISSAO_TRANSMISSAO_ESPERA_LOTE_SEGUNDOS = 5;
+    public static final String EMISSAO_ERRO_TRANSMISSAO_INTERNO =
+            "Falha interna ao transmitir o documento. A equipe técnica foi avisada.";
+    public static final String EMISSAO_ERRO_TRANSMISSAO_SEM_RESPOSTA =
+            "A SEFAZ não respondeu ao documento após várias tentativas. A equipe técnica foi avisada.";
+    public static final String NFE_CSTAT_LOTE_RECEBIDO = "103";
+    public static final String NFE_CSTAT_LOTE_EM_PROCESSAMENTO = "105";
+    public static final String NFE_CSTAT_LOTE_PROCESSADO = "104";
+    public static final String NFE_CSTAT_DUPLICIDADE = "204";
+    public static final String NFE_CSTAT_NAO_CONSTA_NA_BASE = "217";
+    public static final java.util.Set<String> NFE_CSTAT_AUTORIZADA = java.util.Set.of("100", "150");
+    public static final java.util.Set<String> NFE_CSTAT_DENEGADA = java.util.Set.of("110", "301", "302", "303");
+
+    public static final String EMISSAO_METRICA_DOCUMENTOS = "emissao_documentos";
+
+    // Reconciliação: TRANSMITIDO sem desfecho além da janela vai pra ERRO e avisa (spec §3 item 10).
+    public static final long EMISSAO_RECONCILIACAO_JANELA_MINUTOS = 30;
+    public static final String EMISSAO_ERRO_TRANSMITIDO_SEM_DESFECHO =
+            "A SEFAZ não devolveu o resultado do documento no prazo. Confira a situação pela chave de acesso no portal da SEFAZ.";
+
+    // NF-e 4.00 — valores fixos do leiaute nesta etapa (spec/modulos/emissao-fiscal/emissao-fiscal.md §5)
+    public static final String NFE_VERSAO_LEIAUTE = "4.00";
+    public static final String NFE_MODELO_55 = "55";
+    public static final String NFE_VER_PROC = "erp-vsd-emissao-1.0";
+    public static final String NFE_SEM_GTIN = "SEM GTIN";
+    /** indIntermed 0 = operação sem intermediador (site ou plataforma própria). */
+    public static final String NFE_SEM_INTERMEDIADOR = "0";
+    public static final String NFE_MOD_BC_VALOR_OPERACAO = "3";
+    public static final String NFE_PAGAMENTO_SEM_PAGAMENTO = "90";
+    public static final String NFE_FRETE_SEM_OCORRENCIA = "9";
+    // Ambiente de homologação: textos exigidos pela SEFAZ no xNome do destinatário (máx. 60) e no xProd do
+    // 1º item (máx. 120). NÃO confirmados no Anexo I — se a SEFAZ rejeitar em homologação, o xMotivo indica a regra.
+    public static final String NFE_TEXTO_HOMOLOGACAO_DESTINATARIO = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+    public static final String NFE_TEXTO_HOMOLOGACAO_PRODUTO = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+
     // Regime tributário do emitente (motor fiscal — Fin.md §1.4)
     public static final String REGIME_MEI = "MEI";
     public static final String REGIME_SIMPLES_NACIONAL = "SIMPLES_NACIONAL";
@@ -430,6 +641,14 @@ public class Constants {
                     + "Se o item é desonerado pela LC 214, falta carga fiscal";
     public static final String FISCAL_TIPO_CODIGO_NCM = "NCM";
     public static final String FISCAL_TIPO_CODIGO_CCLASSTRIB = "cClassTrib";
+
+    // Produto cujo cClassTrib declarado no documento venceu o regime do NCM (principio da
+    // especialidade — ver MotorFiscalService#regimeDoItem). Vai so para a memoria de calculo: nao e
+    // anomalia, e a via legitima de o contribuinte afirmar que o item atende a descricao do anexo
+    // mais benefico. Placeholders: regime aplicado, cClassTrib declarado, NCM preterido.
+    public static final String FISCAL_MEMORIA_CCLASSTRIB_VENCE_NCM =
+            "Regime %s: cClassTrib '%s' declarado no documento prevalece sobre o NCM '%s' "
+                    + "(princípio da especialidade, §1.4.4)";
 
     // Codigo IBGE sentinela da linha-base de fiscal.aliq_ibs_municipio: a aliquota de REFERENCIA
     // (fixada pelo Senado) e uniforme por tipo de ente, entao ela vive numa linha por ano em vez de
@@ -482,14 +701,61 @@ public class Constants {
     public static final String FISCAL_ICMS_SEM_COBERTURA = "FISCAL_ICMS_SEM_COBERTURA";
     // Idem para ISS: nem o município nem a referência nacional tem linha para o item.
     public static final String FISCAL_ISS_SEM_COBERTURA = "FISCAL_ISS_SEM_COBERTURA";
+
+    // Interestadual (Resolução do Senado 22/89 + 13/2012) é regra FIXA sobre lista de UF, não dado
+    // que muda (comentário de fiscal-schema-011.yaml) — por isso não mora na matriz_tributaria.
+    // 7% quando origem é Sul/Sudeste (exceto ES) e destino é Norte/Nordeste/Centro-Oeste ou ES;
+    // 12% nos demais pares de UF diferentes.
+    public static final java.util.Set<String> FISCAL_UF_SUL_SUDESTE_SEM_ES =
+            java.util.Set.of("SP", "RJ", "MG", "PR", "SC", "RS");
+    public static final BigDecimal FISCAL_ICMS_INTERESTADUAL_REDUZIDA = new BigDecimal("7");
+    public static final BigDecimal FISCAL_ICMS_INTERESTADUAL_GERAL = new BigDecimal("12");
+    // Resolução do Senado 13/2012: 4% em bem importado (issue #103) — antes só avisava e caía na
+    // alíquota padrão; AliquotaInterestadual.de() agora calcula de verdade (ponytail: ignora a
+    // nuance de conteúdo de importação ≤ 40%, origens 3/5/8 da NF-e, que o cadastro não modela).
+    public static final String FISCAL_ORIGEM_ESTRANGEIRO = "ESTRANGEIRO";
+    public static final BigDecimal FISCAL_ICMS_INTERESTADUAL_IMPORTADO = new BigDecimal("4");
+
+    // Fase B (issue #103) — DIFAL/FCP de venda interestadual a consumidor final NÃO CONTRIBUINTE
+    // do ICMS (EC 87/2015 + LC 190/2022 + Convênio ICMS 236/2021). Valores da NF-e (indFinal:
+    // "0"|"1"; indIEDest: "1" contribuinte | "2" contribuinte isento | "9" não contribuinte).
+    public static final String FISCAL_IND_FINAL_NORMAL = "0";
+    public static final String FISCAL_IND_FINAL_CONSUMIDOR_FINAL = "1";
+    public static final String FISCAL_IND_IE_DEST_CONTRIBUINTE = "1";
+    public static final String FISCAL_IND_IE_DEST_NAO_CONTRIBUINTE = "9";
+    // Indicadores obrigatórios em TODA saída de produto interestadual — sem eles não dá pra
+    // distinguir "sem DIFAL" de "esqueceram" (combinação que já dava 400 antes do #103, achado 2.2).
+    public static final String FISCAL_DESTINATARIO_INDICADORES_OBRIGATORIOS =
+            "FISCAL_DESTINATARIO_INDICADORES_OBRIGATORIOS";
+    // UF de destino sem linha vigente em fiscal.difal_uf — nunca assume base única calado.
+    public static final String FISCAL_DIFAL_SEM_COBERTURA = "FISCAL_DIFAL_SEM_COBERTURA";
+    // fiscal.difal_uf.metodo_base — os dois métodos de cálculo do Convênio ICMS 236/2021 (§5.4 de
+    // spec/fiscal/pis-cofins-difal-calculo.md).
+    public static final String FISCAL_DIFAL_METODO_BASE_UNICA = "UNICA";
+    public static final String FISCAL_DIFAL_METODO_BASE_DUPLA = "DUPLA";
+    // Partilha 100% para a UF de destino desde 2019 (ADCT art. 99) — constante, não tabela;
+    // valorIcmsUfRemetente sai sempre 0.
+    public static final BigDecimal FISCAL_DIFAL_PARTILHA_DESTINO_INTEGRAL = new BigDecimal("100");
     // PIS/COFINS ainda vigentes (só 2026): por decisão de escopo (item 7.9), o motor nunca calcula
     // o tributo — não é dado faltando. O art. 348 da LC 214/2025 dispensa o recolhimento de
     // IBS/CBS no ano de teste para quem cumprir as obrigações acessórias (§1º) e exige PIS/COFINS
     // integral do mesmo jeito (§2º); só o contribuinte que descumprir recolhe IBS/CBS e compensa
     // contra PIS/COFINS — cálculo de apuração multi-competência, fora do escopo de uma nota isolada.
+    // Atualização (6/12/2026): o motor passa a calcular o valor da NOTA para Lucro Presumido em produto
+    // (spec/fiscal/pis-cofins-difal-calculo.md §4); o aviso abaixo só sai nos demais casos de 2026.
     public static final String FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA =
-            "AVISO: PIS/COFINS ainda vigentes nesta competência (art. 348 da LC 214/2025) — "
-                    + "recolhimento e eventual compensação com IBS/CBS são apurados fora do motor fiscal";
+            "AVISO: PIS/COFINS ainda vigentes nesta competência (art. 348 da LC 214/2025) e não calculados "
+                    + "pelo motor para este caso — recolhimento e eventual compensação com IBS/CBS são apurados fora do motor fiscal";
+    public static final String FISCAL_AVISO_PIS_COFINS_REGIME_ESPECIAL =
+            "AVISO: PIS/COFINS não calculados — item declarado em regime especial (monofásico/alíquota zero); "
+                    + "informe CST e valores à parte";
+    public static final String FISCAL_MEMORIA_PIS_COFINS_CUMULATIVO =
+            "PIS/COFINS cumulativo (Lucro Presumido, base = valor − ICMS, Tema 69 STF; assumido regime básico): "
+                    + "PIS %s | COFINS %s";
+    // Lei 9.715/1998 e Lei 9.718/1998; CST 01 = operação tributável com alíquota básica.
+    public static final BigDecimal FISCAL_PIS_CUMULATIVO_PCT = new BigDecimal("0.65");
+    public static final BigDecimal FISCAL_COFINS_CUMULATIVO_PCT = new BigDecimal("3.00");
+    public static final String FISCAL_CST_PIS_COFINS_TRIBUTAVEL_BASICA = "01";
 
     // Fatia 3e — retenção na fonte (ISS/IRRF/CSRF/INSS), dentro do motor (spec §3, decisão de
     // 30/07/2026). Tributo de fiscal.retencao_config; mesmos valores de Constants.TRIBUTO_*.
@@ -531,9 +797,42 @@ public class Constants {
     // alíquota nominal + redução de base, nunca pauta fiscal (modBC 1) ou preço tabelado (modBC 2).
     public static final String FISCAL_ICMS_MODBC_VALOR_OPERACAO = "3";
 
+    // Etapa 0 — resolução de CST-ICMS/CSOSN e CFOP real (spec/modulos/emissao-fiscal/emissao-fiscal.md
+    // §11, revisão 22/09/2026). fiscal.cst_icms_regra agrupa o regime do emitente em dois baldes —
+    // CST (regime normal) e CSOSN (Simples Nacional, inclusive excesso de sublimite) — cruzados com a
+    // situação derivada de RegimeDiferenciado (aliquotaZero/reducaoPercentual). ST/pauta/DIFAL
+    // seguem fora de escopo (spec/fiscal/motor-fiscal-proximos-passos.md linha 163) — sem linha
+    // nessas situações o motor não inventa código, cstIcms/csosn saem null.
+    public static final String FISCAL_CST_GRUPO_NORMAL = "NORMAL";
+    public static final String FISCAL_CST_GRUPO_SIMPLES = "SIMPLES";
+    public static final String FISCAL_CST_SITUACAO_INTEGRAL = "INTEGRAL";
+    public static final String FISCAL_CST_SITUACAO_REDUZIDA = "REDUZIDA";
+    public static final String FISCAL_CST_SITUACAO_ISENTA = "ISENTA";
+
+    // fiscal.cfop_regra resolve o CFOP real quando o chamador declara a natureza da operação em vez
+    // de um código pronto. Âmbito deriva de ufOrigem x ufDestino; exterior fica de fora por falta de
+    // sinal de país no request (gap documentado na spec). Só VENDA tem consumidor real hoje
+    // (FiscalServiceClient) — as demais foram semeadas a partir da tabela oficial de CFOP
+    // (spec/tabela_cfop.pdf) pra já existirem quando um fluxo real de devolução/transferência/
+    // remessa precisar (P2P, Estoque); nenhum código Java as chama ainda.
+    public static final String NATUREZA_OPERACAO_VENDA = "VENDA";
+    public static final String NATUREZA_OPERACAO_DEVOLUCAO_COMPRA = "DEVOLUCAO_COMPRA";
+    public static final String NATUREZA_OPERACAO_TRANSFERENCIA = "TRANSFERENCIA";
+    public static final String NATUREZA_OPERACAO_REMESSA_BONIFICACAO = "REMESSA_BONIFICACAO";
+    public static final String NATUREZA_OPERACAO_REMESSA_AMOSTRA = "REMESSA_AMOSTRA";
+    public static final String FISCAL_CFOP_AMBITO_INTERNO = "INTERNO";
+    public static final String FISCAL_CFOP_AMBITO_INTERESTADUAL = "INTERESTADUAL";
+    // cfop ausente e sem naturezaOperacao para resolver — nada a calcular no escuro.
+    public static final String FISCAL_NATUREZA_OPERACAO_OBRIGATORIA = "FISCAL_NATUREZA_OPERACAO_OBRIGATORIA";
+    // Resolução de CFOP por natureza/UF exige as duas UFs, igual à transição legado (fatia 3c).
+    public static final String FISCAL_UF_OBRIGATORIA_RESOLUCAO_CFOP = "FISCAL_UF_OBRIGATORIA_RESOLUCAO_CFOP";
+    // naturezaOperacao/âmbito sem linha em fiscal.cfop_regra — 400 em vez de chutar um CFOP.
+    public static final String FISCAL_CFOP_REGRA_NAO_ENCONTRADA = "FISCAL_CFOP_REGRA_NAO_ENCONTRADA";
+
     // O2C — Pedido de venda (operacoes-service, schema vendas — spec/modulos/o2c-vendas/o2c-vendas.md §4/§7/§8, Fase 3)
     public static final String PEDIDO = "PEDIDO";
     public static final String PEDIDO_NOT_FOUND = "Pedido não encontrado!";
+    public static final String PEDIDO_SEM_FALHA_DE_ENVIO = "O pedido não tem nota com falha de envio para reenviar.";
     public static final String PEDIDO_SEM_ITENS = "Pedido deve ter ao menos um item";
     public static final String PEDIDO_ITEM_QUANTIDADE_INVALIDA = "Quantidade do item deve ser maior que zero";
     public static final String PEDIDO_ITEM_DESCONTO_INVALIDO =
@@ -588,10 +887,10 @@ public class Constants {
     public static final String FISCAL_SERVICE_INDISPONIVEL = "Serviço fiscal indisponível, tente novamente";
     // Placeholders: produtoId, motivo devolvido pelo fiscal-service (ex.: FISCAL_CCLASSTRIB_OBRIGATORIO).
     public static final String PEDIDO_FISCAL_CALCULO_REJEITADO = "Cálculo fiscal rejeitado para o produto %s: %s";
-    // Defaults do request ao fiscal-service — CFOP (dentro do estado) e regime tributário do
-    // emitente ainda não são campos modelados no ERP (UF do cliente/tenant, regime do Tenant);
-    // ver ponytail em FiscalServiceClient.
-    public static final String PEDIDO_FISCAL_CFOP_MERCADORIA_DEFAULT = "5102";
+    // Default do request ao fiscal-service para serviço — NFS-e não tem CFOP no XML, o valor só é
+    // sinal interno de SAÍDA para o motor (mercadoria resolve o CFOP real via fiscal.cfop_regra,
+    // Etapa 0 — ver ponytail em FiscalServiceClient). Regime tributário do emitente ainda não é
+    // campo modelado no pedido (ver ponytail em FiscalServiceClient).
     public static final String PEDIDO_FISCAL_CFOP_SERVICO_DEFAULT = "5933";
 
     // O2C — Fase 5: eventos Kafka das transições de pedido (spec/modulos/o2c-vendas/o2c-vendas.md §8)
@@ -601,13 +900,18 @@ public class Constants {
     public static final String AUDIT_ACAO_PEDIDO_CONFIRMADO = "PEDIDO_CONFIRMADO";
     public static final String AUDIT_ACAO_PEDIDO_FATURADO = "PEDIDO_FATURADO";
     public static final String AUDIT_ACAO_PEDIDO_CANCELADO = "PEDIDO_CANCELADO";
+    public static final String AUDIT_ACAO_PEDIDO_SNAPSHOT_FISCAL_RECALCULADO = "PEDIDO_SNAPSHOT_FISCAL_RECALCULADO";
+    public static final String AUDIT_ACAO_PEDIDO_NOTA_REENVIADA = "PEDIDO_NOTA_REENVIADA";
+    /** Motivo gravado na versão 2+ do snapshot fiscal criada no reenvio (%s = data da competência). */
+    public static final String FISCAL_MOTIVO_RECALCULO_PIS_COFINS =
+            "Recálculo no reenvio: snapshot anterior sem PIS/COFINS; competência %s";
 
     // Estoque — saldo e movimento (operacoes-service, schema estoque — spec/modulos/estoque/estoque.md §4/§6, Fase E3)
     public static final String ESTOQUE_DEPOSITO_OBRIGATORIO =
             "Depósito é obrigatório para registrar movimento de estoque";
     public static final String ESTOQUE_SEM_LINHAS = "Movimento de estoque deve ter ao menos uma linha";
     public static final String ESTOQUE_QUANTIDADE_INVALIDA = "Quantidade do movimento deve ser maior que zero";
-    public static final String ESTOQUE_MOTIVO_OBRIGATORIO = "Motivo é obrigatório para ajuste ou inventário";
+    // [superado por ESTOQUE_TIPO_AJUSTE_OBRIGATORIO, RN-EST-11/D9, §12] motivo virou opcional.
     public static final String ESTOQUE_MOTIVO_TAMANHO_INVALIDO = "Motivo deve ter no máximo 500 caracteres";
     public static final String ESTOQUE_ORIGEM_ID_OBRIGATORIO =
             "Documento de origem é obrigatório para este tipo de movimento";
@@ -621,6 +925,40 @@ public class Constants {
             "Quantidade contada não pode ser negativa";
     public static final String ESTOQUE_ORIGEM_AJUSTE_INVALIDA =
             "Origem do ajuste deve ser AJUSTE ou INVENTARIO";
+    // RN-EST-10 [D7, §12] — sem centro de custo não há contrapartida contábil (D Despesa / C Estoque).
+    public static final String ESTOQUE_CENTRO_CUSTO_OBRIGATORIO =
+            "Centro de custo é obrigatório para consumo interno (requisição de almoxarifado)";
+    // RN-EST-11 [D9, §12] — substitui motivo livre como campo obrigatório de ajuste/inventário.
+    public static final String ESTOQUE_TIPO_AJUSTE_OBRIGATORIO =
+            "Tipo de ajuste é obrigatório para ajuste ou inventário";
+    // RN-EST-11 [D9, §12] — ajuste positivo sem lastro de valor não entra (exceto carga de saldo inicial).
+    public static final String ESTOQUE_AJUSTE_ENTRADA_SEM_CUSTO =
+            "Ajuste de entrada exige custo informado, exceto para SALDO_INICIAL";
+    // RN-EST-12 [D10, §12] — bloqueio de saldo negativo por finalidade do produto, substitui a flag
+    // única estoque.bloquear-saida (REVENDA/USO_CONSUMO/MATERIA_PRIMA sem override reaproveita
+    // ESTOQUE_SALDO_INSUFICIENTE; PRODUTO_ACABADO nunca bloqueia).
+    public static final String ESTOQUE_PENDENCIA_NOT_FOUND = "Pendência de estoque não encontrada";
+    public static final String ESTOQUE_PENDENCIA_JA_RESOLVIDA = "Pendência de estoque já foi resolvida";
+    // RN-EST-13 [D10, §12] — fechamento de período não fecha com pendência aberta ou saldo negativo.
+    public static final String ESTOQUE_FECHAMENTO_COMPETENCIA_INVALIDA = "Competência deve estar no formato aaaa-mm";
+    public static final String ESTOQUE_FECHAMENTO_JA_REALIZADO = "Esta competência já foi fechada";
+    public static final String ESTOQUE_FECHAMENTO_PENDENCIA_ABERTA =
+            "Existem pendências de estoque não resolvidas — fechamento bloqueado";
+    public static final String ESTOQUE_FECHAMENTO_SALDO_NEGATIVO =
+            "Existem saldos de estoque negativos — fechamento bloqueado";
+    // RN-EST-13: período fechado trava novo movimento com data dentro da competência já fechada.
+    public static final String ESTOQUE_PERIODO_FECHADO =
+            "Período de estoque já fechado para esta competência — reabra o fechamento para lançar movimentos retroativos";
+
+    // Produção própria (Fase 2, D11, §12) — ficha técnica + ordem de produção.
+    public static final String PRODUCAO_FICHA_TECNICA_SEM_ITENS = "Ficha técnica deve ter ao menos um componente";
+    public static final String PRODUCAO_FICHA_TECNICA_PRODUTO_PROPRIO_COMPONENTE =
+            "Produto acabado não pode ser componente da própria ficha técnica";
+    public static final String PRODUCAO_FICHA_TECNICA_INEXISTENTE_PARA_PRODUTO =
+            "Não existe ficha técnica ativa para este produto acabado";
+    public static final String PRODUCAO_ORDEM_NOT_FOUND = "Ordem de produção não encontrada";
+    public static final String PRODUCAO_ORDEM_STATUS_INVALIDO = "Ordem de produção não está aberta";
+    public static final String PRODUCAO_QUANTIDADE_PRODUZIDA_INVALIDA = "Quantidade produzida deve ser maior que zero";
 
     // P2P — Requisição de compra (operacoes-service, schema compras — spec/p2p-compras.md, Fase 1b)
     public static final String REQUISICAO_COMPRA_NOT_FOUND = "Requisição de compra não encontrada";

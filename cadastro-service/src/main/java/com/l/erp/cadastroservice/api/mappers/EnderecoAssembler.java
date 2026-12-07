@@ -23,6 +23,7 @@ public class EnderecoAssembler extends RepresentationModelAssemblerSupport<Ender
         EnderecoResponseDTO dto = instantiateModel(entity);
 
         dto.setId(entity.getId());
+        dto.setEstabelecimentoId(entity.getEstabelecimento() != null ? entity.getEstabelecimento().getId() : null);
         dto.setTipo(entity.getTipo());
         dto.setLogradouro(entity.getLogradouro());
         dto.setNumero(entity.getNumero());

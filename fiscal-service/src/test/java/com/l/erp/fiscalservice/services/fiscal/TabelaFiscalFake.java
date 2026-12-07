@@ -36,10 +36,15 @@ public class TabelaFiscalFake implements TabelaFiscal {
     private final Map<String, RegimeIcms> matrizMap = new HashMap<>();
     private final Map<String, AliquotaRetencao> retencaoMap = new HashMap<>();
     private final Map<String, List<RegimeTributoOverride>> overridesMap = new HashMap<>();
+    private final Map<String, String> cstIcmsMap = new HashMap<>();
+    private final Map<String, String> cfopRegraMap = new HashMap<>();
+    private final Map<String, String> difalUfMap = new HashMap<>();
 
     public TabelaFiscalFake() {
         cfopMap.put("5101", new CfopInfo("5101", TipoOperacaoFiscal.SAIDA, true, true, true));
         cfopMap.put("5102", new CfopInfo("5102", TipoOperacaoFiscal.SAIDA, true, true, false));
+        // Etapa 0 (§11) — par interestadual do 5102, resolvido via fiscal.cfop_regra em testes de resolverCfop.
+        cfopMap.put("6102", new CfopInfo("6102", TipoOperacaoFiscal.SAIDA, true, true, false));
         cfopMap.put("5405", new CfopInfo("5405", TipoOperacaoFiscal.SAIDA, true, true, false));
         cfopMap.put("5933", new CfopInfo("5933", TipoOperacaoFiscal.SAIDA, true, true, false));
         // ENTRADA, com as mesmas flags do cfop.csv: compra para comercialização gera crédito de IBS
@@ -51,6 +56,9 @@ public class TabelaFiscalFake implements TabelaFiscal {
 
         ncmMap.put("10063021", RegimeDiferenciado.de("ANEXO_I_ZERO", new BigDecimal("100"))); // arroz
         ncmMap.put("24022000", RegimeDiferenciado.de(Constants.REGIME_DIF_MONOFASICO, BigDecimal.ZERO));
+        // Conflito entre anexos (fiscal-052): o NCM guarda a RETAGUARDA de 60%; a alíquota zero do
+        // Anexo I só é alcançada se o contribuinte declarar o cClassTrib dela.
+        ncmMap.put("21069090", RegimeDiferenciado.de("ANEXO_VI_60", new BigDecimal("60")));
 
         // 200029 = "Redução de 60% ... (Anexo III)" — serviços de saúde do item 4.01 da LC 116.
         servicoMap.put("200029", RegimeDiferenciado.de("ANEXO_III_60", new BigDecimal("60")));
@@ -59,6 +67,10 @@ public class TabelaFiscalFake implements TabelaFiscal {
         // logo o regime aplicado é INTEGRAL — não PADRAO, que é o fallback de cClassTrib SEM linha lá.
         servicoMap.put("000001", RegimeDiferenciado.de("INTEGRAL", BigDecimal.ZERO));
         paresAdmitidos.add(par("1.01", "000001"));   // Anexo VIII: análise/desenvolvimento de sistemas
+        // cClassTrib de PRODUTO (Anexo I, alíquota zero). Não tem par admitido: a checagem do
+        // Anexo VIII é por item LC 116, ou seja, só existe para serviço. Em produto o código é
+        // declaração do contribuinte, como na NF-e.
+        servicoMap.put("200001", RegimeDiferenciado.de("ANEXO_I_ZERO", new BigDecimal("100")));
 
         // 2033 = regime permanente, com as alíquotas REAIS do portal do piloto CBS (16,0 + 2,5 de
         // IBS e 8,5 de CBS; ver fiscal-022). Não é 2027 de propósito: na transição a referência é
@@ -72,6 +84,9 @@ public class TabelaFiscalFake implements TabelaFiscal {
         ibsMap.put(chave("3304557", 2033),
                 new AliquotaIbs(new BigDecimal("16.00"), new BigDecimal("2.50"), true));
         cbsMap.put(chave(Constants.REGIME_LUCRO_REAL, 2033), new BigDecimal("8.50"));
+        // Etapa 0 (§11) — mesmo valor de LUCRO_REAL só para exercitar resolverCstIcms/CSOSN no
+        // caminho de cálculo completo (o fake não modela a curva real do Simples por ano).
+        cbsMap.put(chave(Constants.REGIME_SIMPLES_NACIONAL, 2033), new BigDecimal("8.50"));
         isMap.put("24022000", new BigDecimal("150"));
 
         // Curva da transição inteira (as 8 linhas do fiscal-025): aqui não vale escolher ano, é a
@@ -95,7 +110,23 @@ public class TabelaFiscalFake implements TabelaFiscal {
         // recorte da carga real (27 linhas, uma por UF, sem override de tenant ainda). Precedência
         // dos 4 níveis é testada no TabelaFiscalJdbcTest; aqui é só o suficiente pro oráculo.
         matrizMap.put(chaveMatriz(null, Constants.FISCAL_NCM_NBS_FALLBACK, "SP", "SP"),
-                new RegimeIcms(new BigDecimal("18.00"), BigDecimal.ZERO, true));
+                new RegimeIcms(new BigDecimal("18.00"), BigDecimal.ZERO, true, BigDecimal.ZERO));
+        // Issue #103 (Fase B) — alíquota interna do DESTINO, usada pelo DIFAL. MG/BA sem FCP;
+        // RJ já desmembrado (20 ICMS + 2 FCP) só pra exercitar a separação (números de teste, não
+        // a carga real do Liquibase, que "conferir com o contador" antes de produção).
+        matrizMap.put(chaveMatriz(null, Constants.FISCAL_NCM_NBS_FALLBACK, "MG", "MG"),
+                new RegimeIcms(new BigDecimal("18.00"), BigDecimal.ZERO, true, BigDecimal.ZERO));
+        matrizMap.put(chaveMatriz(null, Constants.FISCAL_NCM_NBS_FALLBACK, "BA", "BA"),
+                new RegimeIcms(new BigDecimal("20.00"), BigDecimal.ZERO, true, BigDecimal.ZERO));
+        matrizMap.put(chaveMatriz(null, Constants.FISCAL_NCM_NBS_FALLBACK, "RJ", "RJ"),
+                new RegimeIcms(new BigDecimal("20.00"), BigDecimal.ZERO, true, new BigDecimal("2.00")));
+
+        // Issue #103 (Fase B) — método de base do DIFAL por UF de destino (fiscal.difal_uf).
+        // Mistura os dois métodos do Convênio 236/2021 só pra exercitar a aritmética dos dois
+        // ramos; não reflete a classificação real de cada UF (fica pro Liquibase real).
+        difalUfMap.put("MG", Constants.FISCAL_DIFAL_METODO_BASE_UNICA);
+        difalUfMap.put("RJ", Constants.FISCAL_DIFAL_METODO_BASE_UNICA);
+        difalUfMap.put("BA", Constants.FISCAL_DIFAL_METODO_BASE_DUPLA);
 
         // 2029 = degrau intermediário da transição (pctRemanescente 90%, fiscal-025) — só pra
         // exercitar o legado (fatia 3c) fora do regime permanente de 2033. Mesmos valores de
@@ -110,6 +141,13 @@ public class TabelaFiscalFake implements TabelaFiscal {
         ibsMap.put(chave("3550308", 2026),
                 new AliquotaIbs(new BigDecimal("0.10"), new BigDecimal("0.00"), true));
         cbsMap.put(chave(Constants.REGIME_LUCRO_REAL, 2026), new BigDecimal("0.90"));
+        // PIS/COFINS cumulativo (Lucro Presumido) precisa da mesma curva de CBS que o Lucro Real.
+        cbsMap.put(chave(Constants.REGIME_LUCRO_PRESUMIDO, 2026), new BigDecimal("0.90"));
+
+        // 2027: PIS/COFINS extintos — o motor ainda calcula IBS/CBS, só não calcula PIS/COFINS.
+        ibsMap.put(chave("3550308", 2027),
+                new AliquotaIbs(new BigDecimal("0.05"), new BigDecimal("0.05"), true));
+        cbsMap.put(chave(Constants.REGIME_LUCRO_PRESUMIDO, 2027), new BigDecimal("8.40"));
 
         // Retenção (fatia 3e): só a linha-base nacional (tenant_id NULL) de cada tributo — igual
         // ao recorte do ISS/ICMS acima, sem override de tenant nesta carga.
@@ -138,6 +176,17 @@ public class TabelaFiscalFake implements TabelaFiscal {
         overridesMap.put("SERVICO_FINANCEIRO", List.of(
                 new RegimeTributoOverride(Constants.FISCAL_TRIBUTO_TOTAL,
                         Constants.FISCAL_TIPO_ALIQUOTA_ABSOLUTA, new BigDecimal("13.50"))));
+
+        // Etapa 0 (§11) — espelha o seed de fiscal-schema-018.yaml.
+        cstIcmsMap.put(chaveCst(Constants.FISCAL_CST_GRUPO_NORMAL, Constants.FISCAL_CST_SITUACAO_INTEGRAL), "00");
+        cstIcmsMap.put(chaveCst(Constants.FISCAL_CST_GRUPO_NORMAL, Constants.FISCAL_CST_SITUACAO_REDUZIDA), "20");
+        cstIcmsMap.put(chaveCst(Constants.FISCAL_CST_GRUPO_NORMAL, Constants.FISCAL_CST_SITUACAO_ISENTA), "40");
+        cstIcmsMap.put(chaveCst(Constants.FISCAL_CST_GRUPO_SIMPLES, Constants.FISCAL_CST_SITUACAO_INTEGRAL), "102");
+        cstIcmsMap.put(chaveCst(Constants.FISCAL_CST_GRUPO_SIMPLES, Constants.FISCAL_CST_SITUACAO_REDUZIDA), "102");
+        cstIcmsMap.put(chaveCst(Constants.FISCAL_CST_GRUPO_SIMPLES, Constants.FISCAL_CST_SITUACAO_ISENTA), "400");
+
+        cfopRegraMap.put(chaveCfopRegra(Constants.NATUREZA_OPERACAO_VENDA, Constants.FISCAL_CFOP_AMBITO_INTERNO), "5102");
+        cfopRegraMap.put(chaveCfopRegra(Constants.NATUREZA_OPERACAO_VENDA, Constants.FISCAL_CFOP_AMBITO_INTERESTADUAL), "6102");
     }
 
     @Override
@@ -216,6 +265,12 @@ public class TabelaFiscalFake implements TabelaFiscal {
                 matrizMap.get(chaveMatriz(null, Constants.FISCAL_NCM_NBS_FALLBACK, ufOrigem, ufDestino)));
     }
 
+    /** Sem versão por data no fake (item 7.8) — só a linha corrente; real é o TabelaFiscalJdbcTest. */
+    @Override
+    public Optional<String> metodoBaseDifal(String ufDestino, LocalDate competencia) {
+        return Optional.ofNullable(difalUfMap.get(ufDestino));
+    }
+
     /** Tenant > nacional; real é o SQL/JdbcTest. */
     @Override
     public Optional<AliquotaRetencao> retencao(String tenantId, String tributo) {
@@ -252,5 +307,32 @@ public class TabelaFiscalFake implements TabelaFiscal {
 
     private static String chaveRetencao(String tenantId, String tributo) {
         return tenantId + "|" + tributo;
+    }
+
+    @Override
+    public Optional<String> resolverCstIcms(String regimeEmpresa, RegimeDiferenciado regime) {
+        String grupo = Constants.REGIME_SIMPLES_NACIONAL.equals(regimeEmpresa)
+                ? Constants.FISCAL_CST_GRUPO_SIMPLES
+                : Constants.FISCAL_CST_GRUPO_NORMAL;
+        String situacao = regime.aliquotaZero() ? Constants.FISCAL_CST_SITUACAO_ISENTA
+                : regime.reducaoPercentual().signum() > 0 ? Constants.FISCAL_CST_SITUACAO_REDUZIDA
+                : Constants.FISCAL_CST_SITUACAO_INTEGRAL;
+        return Optional.ofNullable(cstIcmsMap.get(chaveCst(grupo, situacao)));
+    }
+
+    @Override
+    public Optional<String> resolverCfop(String naturezaOperacao, String ufOrigem, String ufDestino) {
+        String ambito = ufOrigem.equals(ufDestino)
+                ? Constants.FISCAL_CFOP_AMBITO_INTERNO
+                : Constants.FISCAL_CFOP_AMBITO_INTERESTADUAL;
+        return Optional.ofNullable(cfopRegraMap.get(chaveCfopRegra(naturezaOperacao, ambito)));
+    }
+
+    private static String chaveCst(String grupo, String situacao) {
+        return grupo + "|" + situacao;
+    }
+
+    private static String chaveCfopRegra(String natureza, String ambito) {
+        return natureza + "|" + ambito;
     }
 }

@@ -106,6 +106,48 @@
     </div>
   </div>
 
+  <div class="jb-panel" *ngIf="notas().length">
+    <h3><i class="pi pi-file"></i> Nota fiscal</h3>
+    <p class="jb-nota-aviso" *ngIf="emitenteDaNota() as emitente">Emitente: {{ emitente }}</p>
+    <div class="jb-nota" *ngFor="let n of notas()">
+      <div class="jb-nota-head">
+        <strong>{{ n.titulo }}</strong>
+        <span class="jb-status neutral" *ngIf="n.carregando">Consultando...</span>
+        <span class="jb-status" *ngIf="n.documento as d" [class]="badgeDocumento(d.status)">{{ statusDocumentoLabel[d.status] }}</span>
+        <span class="jb-status bad" *ngIf="!n.documento && n.statusEnvio === 'FALHA_ENVIO'">Falha no envio</span>
+        <span class="jb-status info" *ngIf="!n.documento && !n.carregando && !n.erro && n.statusEnvio === 'ENVIADO'">Enviada</span>
+      </div>
+
+      <div class="jb-info-grid" *ngIf="n.documento as d">
+        <div class="jb-info-item">
+          <label>Número / Série</label>
+          <span>{{ d.numero }} / {{ d.serie }}</span>
+        </div>
+        <div class="jb-info-item" *ngIf="d.protocolo">
+          <label>Protocolo de autorização</label>
+          <span>{{ d.protocolo }}</span>
+        </div>
+        <div class="jb-info-item" *ngIf="d.chaveAcesso">
+          <label>Chave de acesso</label>
+          <span class="jb-nota-chave">{{ d.chaveAcesso }}</span>
+        </div>
+      </div>
+
+      <p class="jb-nota-aviso bad" *ngIf="n.documento?.status === 'REJEITADO' || n.documento?.status === 'DENEGADO' || n.documento?.status === 'ERRO'">
+        {{ n.documento?.mensagem || n.documento?.ultimaMensagemSefaz || 'A nota não foi autorizada. Verifique os dados do pedido e do cadastro.' }}
+      </p>
+      <p class="jb-nota-aviso bad" *ngIf="n.statusEnvio === 'FALHA_ENVIO'">
+        {{ n.mensagemEnvio || 'Não foi possível enviar a nota ao emissor.' }}
+      </p>
+      <p class="jb-nota-aviso" *ngIf="n.erro">Não foi possível consultar a situação da nota agora. Atualize a página para tentar de novo.</p>
+    </div>
+  </div>
+
+  <div class="jb-panel" *ngIf="!notas().length && p.status === 'FATURADO'">
+    <h3><i class="pi pi-file"></i> Nota fiscal</h3>
+    <p class="jb-sem-acoes">Nenhuma nota fiscal foi gerada para este pedido.</p>
+  </div>
+
   <div class="jb-panel" *ngIf="p.status === 'FATURADO' && p.parcelas?.length">
     <h3><i class="pi pi-wallet"></i> Parcelas de Faturamento</h3>
     <div class="table-container">
@@ -136,7 +178,8 @@
       <button pButton icon="pi pi-check" label="Confirmar" *ngIf="podeConfirmar()" [disabled]="processando()" (click)="confirmar()"></button>
       <button pButton icon="pi pi-refresh" label="Recalcular Preços" class="p-button-text" *ngIf="podeRecalcularPrecos()" [disabled]="processando()" (click)="recalcularPrecos()"></button>
       <button pButton icon="pi pi-send" label="Expedir" *ngIf="podeExpedir()" [disabled]="processando()" (click)="abrirExpedir()"></button>
-      <button pButton icon="pi pi-file-check" label="Faturar" *ngIf="podeFaturar()" [disabled]="processando()" (click)="faturar()"></button>
+      <button pButton icon="pi pi-file-check" label="Faturar" *ngIf="podeFaturar()" [disabled]="processando()" (click)="abrirFaturar()"></button>
+      <button pButton icon="pi pi-refresh" label="Reenviar nota fiscal" *ngIf="podeReenviarNota()" [disabled]="processando()" (click)="reenviarNota()"></button>
       <button pButton icon="pi pi-undo" label="Reabrir para Orçamento" class="p-button-text" *ngIf="podeReabrir()" [disabled]="processando()" (click)="reabrir()"></button>
       <button pButton icon="pi pi-times" label="Cancelar Pedido" class="p-button-danger p-button-text" *ngIf="podeCancelar()" [disabled]="processando()" (click)="abrirCancelar()"></button>
     </div>
@@ -169,6 +212,26 @@
     <div class="jb-form-footer">
       <button pButton type="button" label="Voltar" class="p-button-secondary" (click)="displayCancelarDialog = false"></button>
       <button pButton type="submit" label="Confirmar Cancelamento" class="p-button-danger" [loading]="processando()"></button>
+    </div>
+  </form>
+</p-dialog>
+
+<p-dialog [(visible)]="displayFaturarDialog" [style]="{width: '480px'}" [modal]="true" header="Faturar Pedido">
+  <form [formGroup]="faturarForm" (ngSubmit)="confirmarFaturamento()">
+    <div class="jb-field">
+      <label class="jb-label">Emitente da nota fiscal *</label>
+      <p-select
+        [options]="estabelecimentosOptions"
+        formControlName="estabelecimentoId"
+        optionLabel="label"
+        optionValue="value"
+        placeholder="Selecione o estabelecimento"
+        appendTo="body">
+      </p-select>
+    </div>
+    <div class="jb-form-footer">
+      <button pButton type="button" label="Voltar" class="p-button-secondary" (click)="displayFaturarDialog = false"></button>
+      <button pButton type="submit" label="Confirmar Faturamento" [disabled]="faturarForm.invalid" [loading]="processando()"></button>
     </div>
   </form>
 </p-dialog>
