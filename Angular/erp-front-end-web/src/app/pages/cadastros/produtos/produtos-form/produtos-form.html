@@ -45,7 +45,7 @@
           <!-- Linha: Código do Serviço (só p/ tipo=SERVICO) e UN -->
           <div class="col-span-12 md:col-span-6 flex flex-col gap-2" *ngIf="form.get('tipo')?.value === 'SERVICO'">
             <label for="codigoServico" class="jb-label">Código do Serviço *</label>
-            <input pInputText id="codigoServico" formControlName="codigoServico" class="w-full" placeholder="Ex: LC116-01.01" />
+            <input pInputText id="codigoServico" formControlName="codigoServico" class="w-full" placeholder="Item da LC 116. Ex: 01.06" />
           </div>
           <div class="col-span-12 flex flex-col gap-2" [ngClass]="form.get('tipo')?.value === 'SERVICO' ? 'md:col-span-6' : 'md:col-span-12'">
             <label for="unidade" class="jb-label">UN *</label>

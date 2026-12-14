@@ -61,6 +61,25 @@ public class EmissaoNfseService {
         this.provedorResolver = provedorResolver;
     }
 
+    /**
+     * Grava em {@code ultimo_erro} a falha inesperada do job (que só ia pro log), pra tela mostrar o motivo.
+     * Transação própria (a do passo que falhou já foi desfeita); só toca documento ainda em RASCUNHO/TRANSMITIDO
+     * e nunca propaga — registrar o erro não pode derrubar o ciclo do job.
+     */
+    @Transactional
+    public void registrarFalhaInesperada(UUID documentoId, Exception falha) {
+        try {
+            documentoFiscalRepository.findById(documentoId)
+                    .filter(d -> d.getStatus() == StatusDocumentoFiscal.RASCUNHO || d.getStatus() == StatusDocumentoFiscal.TRANSMITIDO)
+                    .ifPresent(d -> {
+                        d.setUltimoErro(falha instanceof BusinessException ? falha.getMessage() : Constants.EMISSAO_ERRO_TRANSMISSAO_INTERNO);
+                        documentoFiscalRepository.save(d);
+                    });
+        } catch (RuntimeException ignorada) {
+            log.warn("Não foi possível gravar o erro do documento {}", documentoId);
+        }
+    }
+
     /** RASCUNHO → TRANSMITIDO, comitado antes do envio. {@code false} se o documento já não é RASCUNHO. */
     @Transactional
     public boolean iniciar(UUID documentoId) {
@@ -70,6 +89,10 @@ public class EmissaoNfseService {
         }
         DocumentoFiscal documento = travado.get();
         documento.setProximaTentativaEm(null);
+        // ponytail: o mapa de transições (compartilhado com a NF-e) exige RASCUNHO → ASSINADO → TRANSMITIDO;
+        // a DPS da NFS-e é assinada dentro do provedor, então os dois passos são só de estado. Não mexer no
+        // mapa: a NF-e depende dele.
+        documentoFiscalService.aplicarTransicao(documento, StatusDocumentoFiscal.ASSINADO);
         documentoFiscalService.aplicarTransicao(documento, StatusDocumentoFiscal.TRANSMITIDO);
         return true;
     }
@@ -163,7 +186,7 @@ public class EmissaoNfseService {
             log.error("Falha ao cancelar a NFS-e {} (tentativa {}/{})", documento.getId(), tentativas,
                     Constants.EMISSAO_TRANSMISSAO_MAX_TENTATIVAS, falha);
             if (tentativas >= Constants.EMISSAO_TRANSMISSAO_MAX_TENTATIVAS) {
-                desistirDoCancelamento(documento, Constants.EMISSAO_ERRO_TRANSMISSAO_SEM_RESPOSTA);
+                desistirDoCancelamento(documento, Constants.EMISSAO_ERRO_NFSE_SEM_RESPOSTA);
             } else {
                 documento.setProximaTentativaEm(OffsetDateTime.now().plusSeconds(TransmissaoDocumentoService.atrasoEmSegundos(tentativas)));
                 documentoFiscalRepository.save(documento);
@@ -258,7 +281,7 @@ public class EmissaoNfseService {
                 Constants.EMISSAO_TRANSMISSAO_MAX_TENTATIVAS, falha);
         if (tentativas >= Constants.EMISSAO_TRANSMISSAO_MAX_TENTATIVAS) {
             documento.setUltimoErro(falha instanceof WebServiceComunicacaoException
-                    ? Constants.EMISSAO_ERRO_TRANSMISSAO_SEM_RESPOSTA : Constants.EMISSAO_ERRO_TRANSMISSAO_INTERNO);
+                    ? Constants.EMISSAO_ERRO_NFSE_SEM_RESPOSTA : Constants.EMISSAO_ERRO_TRANSMISSAO_INTERNO);
             encerrarEmErro(documento);
             return;
         }

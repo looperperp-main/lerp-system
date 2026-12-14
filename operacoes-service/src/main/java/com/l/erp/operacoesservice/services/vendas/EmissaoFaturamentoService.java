@@ -214,12 +214,12 @@ public class EmissaoFaturamentoService {
 
         return new EmissaoFiscalClient.NfseRequest(
                 emitente.emitenteId(), ambiente, serie, LocalDate.now(FUSO_BRASIL),
-                new EmissaoFiscalClient.NfsePrestador(emitente.cnpj(), blankParaNull(emitente.inscricaoMunicipal()), emitente.razaoSocial(),
+                new EmissaoFiscalClient.NfsePrestador(apenasDigitos(emitente.cnpj()), blankParaNull(emitente.inscricaoMunicipal()), emitente.razaoSocial(),
                         endereco(emitente.endereco()), null,
                         meEpp ? Constants.EMISSAO_NFSE_OPCAO_SIMPLES_ME_EPP : Constants.EMISSAO_NFSE_OPCAO_SIMPLES_NAO_OPTANTE,
                         meEpp ? Constants.EMISSAO_NFSE_REGIME_APURACAO_SIMPLES_FEDERAIS_E_MUNICIPAL_PELO_SN : null,
                         Constants.EMISSAO_NFSE_REGIME_ESPECIAL_NENHUM),
-                new EmissaoFiscalClient.NfseTomador(tomador.documento(), tomador.nome(), null,
+                new EmissaoFiscalClient.NfseTomador(apenasDigitos(tomador.documento()), tomador.nome(), null,
                         tomador.endereco() == null ? null : endereco(tomador.endereco())),
                 // ponytail: local da prestação = município do prestador (regra geral da LC 116, art. 3º), mas o
                 // motor calcula o ISS no município do cliente; unifica quando o pedido tiver "local da prestação".

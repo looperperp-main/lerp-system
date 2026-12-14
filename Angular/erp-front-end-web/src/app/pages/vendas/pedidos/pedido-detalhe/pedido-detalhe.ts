@@ -76,6 +76,7 @@ export class PedidoDetalhe implements OnInit {
   pedido = signal<Pedido | null>(null);
   loading = signal<boolean>(true);
   processando = signal<boolean>(false);
+  atualizandoNotas = signal<boolean>(false);
 
   clientesMap = new Map<string, string>();
   vendedoresMap = new Map<string, string>();
@@ -177,6 +178,34 @@ export class PedidoDetalhe implements OnInit {
         error: () => this.atualizarNota(nota.titulo, { carregando: false, erro: true }),
       });
     });
+  }
+
+  /** Recarrega o pedido e, a partir dele, as notas (mesmo caminho do carregamento inicial). */
+  atualizarNotas(): void {
+    const id = this.pedido()?.id;
+    if (!id || this.atualizandoNotas()) return;
+    this.atualizandoNotas.set(true);
+    this.pedidoService.buscarPorId(id).subscribe({
+      next: (pedido) => {
+        this.pedido.set(pedido);
+        this.atualizandoNotas.set(false);
+        this.carregarNotas(pedido);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.atualizandoNotas.set(false);
+        this.handleError(err, 'Erro ao atualizar a nota fiscal.');
+      },
+    });
+  }
+
+  /** Esconde o botão Atualizar quando toda nota já chegou a um estado final. */
+  podeAtualizarNotas(): boolean {
+    const finais: StatusDocumentoFiscal[] = ['AUTORIZADO', 'REJEITADO', 'CANCELADO', 'DENEGADO'];
+    const lista = this.notas();
+    // FALHA_ENVIO sem documento não muda por recarregar (tem o "Reenviar nota fiscal").
+    return lista.some((n) =>
+      n.documento ? !finais.includes(n.documento.status) : n.statusEnvio !== 'FALHA_ENVIO',
+    );
   }
 
   /** Emitente efetivo da nota: o escolhido no faturamento, senão o do depósito, senão a matriz própria. */

@@ -78,7 +78,9 @@ class EmissaoNfseServiceTest {
 
         assertTrue(service.iniciar(ID));
 
-        verify(documentoService).aplicarTransicao(documento, StatusDocumentoFiscal.TRANSMITIDO);
+        var ordem = org.mockito.Mockito.inOrder(documentoService);
+        ordem.verify(documentoService).aplicarTransicao(documento, StatusDocumentoFiscal.ASSINADO);
+        ordem.verify(documentoService).aplicarTransicao(documento, StatusDocumentoFiscal.TRANSMITIDO);
         verifyNoInteractions(provedor);
     }
 
@@ -168,7 +170,7 @@ class EmissaoNfseServiceTest {
 
         service.processar(ID, false);
 
-        assertEquals(Constants.EMISSAO_ERRO_TRANSMISSAO_SEM_RESPOSTA, documento.getUltimoErro());
+        assertEquals(Constants.EMISSAO_ERRO_NFSE_SEM_RESPOSTA, documento.getUltimoErro());
         assertNull(documento.getProximaTentativaEm());
         verify(documentoService).aplicarTransicao(documento, StatusDocumentoFiscal.ERRO);
         verify(alerta).alertarDocumentoEmErro(documento);

@@ -146,9 +146,26 @@ export class PedidoForm implements OnInit, OnChanges {
     this.produtoService.getAll(0, 1000).subscribe((res) => {
       const content = res._embedded ? Object.values(res._embedded)[0] : res.content || [];
       this.produtosOptions.set(
-        (content as any[]).map((p: any) => ({ label: `${p.sku} - ${p.nome}`, value: p.id })),
+        (content as any[]).map((p: any) => ({
+          label: `${p.sku} - ${p.nome}`,
+          value: p.id,
+          precos: p.precos ?? [],
+        })),
       );
     });
+  }
+
+  /** Sugere o preço de cadastro ao escolher o produto; o usuário ainda pode alterar. */
+  preencherPreco(index: number, produtoId: string): void {
+    if (!produtoId) return;
+    // preços já vêm na listagem de produtos; vale o vigente hoje (se houver vários, o de início mais recente)
+    const hoje = new Date().toISOString().slice(0, 10);
+    const vigente = (this.produtosOptions().find((o) => o.value === produtoId)?.precos ?? [])
+      .filter((p: any) => p.inicioVigencia <= hoje && (!p.fimVigencia || p.fimVigencia >= hoje))
+      .sort((a: any, b: any) => b.inicioVigencia.localeCompare(a.inicioVigencia))[0];
+    if (vigente) {
+      this.itensArray.at(index).patchValue({ precoUnitario: vigente.preco });
+    }
   }
 
   addItem(

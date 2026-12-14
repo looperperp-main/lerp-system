@@ -76,7 +76,7 @@ class ProvedorNfseAdnTest {
                 case Timeout t -> throw new WebServiceComunicacaoException("timeout");
             };
         };
-        provedor = new ProvedorNfseAdn(new AdnXmlBuilder(), new XmlSignatureService(), falso,
+        provedor = new ProvedorNfseAdn(new AdnXmlBuilder("1.02"), new XmlSignatureService(), falso,
                 json, "https://homologacao.exemplo/sefin", "https://producao.exemplo/sefin");
     }
 
@@ -104,6 +104,17 @@ class ProvedorNfseAdnTest {
 
         assertEquals(Situacao.REJEITADA, resultado.situacao());
         assertTrue(resultado.mensagem().contains("regra violada"));
+    }
+
+    @Test
+    void rejeicaoNoFormatoRealDoAdnVirouTextoLegivel() {
+        proxima = new Status(400, "{\"tipoAmbiente\":2,\"erros\":[{\"Codigo\":\"E1235\","
+                + "\"Descricao\":\"Falha no esquema XML do DF-e.\",\"Complemento\":\"versao invalida\"}]}");
+
+        ResultadoNfse resultado = provedor.emitir(documento(null), sessao);
+
+        assertEquals(Situacao.REJEITADA, resultado.situacao());
+        assertEquals("E1235 - Falha no esquema XML do DF-e. (versao invalida)", resultado.mensagem());
     }
 
     @Test

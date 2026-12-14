@@ -15,6 +15,13 @@ class GzipBase64Test {
     void idaEVoltaPreservaAcentosEOTextoExato() {
         String xml = "<DPS><xDescServ>Desenvolvimento de software — manutenção</xDescServ></DPS>";
 
+        assertEquals("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + xml, GzipBase64.descompactar(GzipBase64.compactar(xml)));
+    }
+
+    @Test
+    void naoDuplicaADeclaracaoQuandoJaExiste() {
+        String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS/>";
+
         assertEquals(xml, GzipBase64.descompactar(GzipBase64.compactar(xml)));
     }
 
@@ -25,7 +32,8 @@ class GzipBase64Test {
         // cabeçalho GZip = 1f 8b; ZIP começaria com "PK"
         assertEquals((byte) 0x1f, bytes[0]);
         assertEquals((byte) 0x8b, bytes[1]);
-        assertEquals("<DPS/>", new String(new GZIPInputStream(new ByteArrayInputStream(bytes)).readAllBytes()));
+        assertEquals("<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS/>",
+                new String(new GZIPInputStream(new ByteArrayInputStream(bytes)).readAllBytes()));
     }
 
     @Test

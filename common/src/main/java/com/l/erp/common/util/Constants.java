@@ -479,7 +479,10 @@ public class Constants {
     /** indTotTrib = 0: o emitente opta por não informar valor aproximado de tributos. A CONFIRMAR para ME/EPP. */
     public static final String NFSE_IND_TOT_TRIB_NAO_INFORMA = "0";
     public static final int NFSE_MENSAGEM_MAX = 500;
-    public static final String NFSE_VERSAO_LEIAUTE = "1.00";
+    // finNFSe (NT 009, leiaute 1.02): 0 = NFS-e regular.
+    public static final String NFSE_FINALIDADE_REGULAR = "0";
+    // indDest (leiaute 1.02): 0 = o destinatário é o próprio tomador/adquirente.
+    public static final String NFSE_IND_DEST_PROPRIO_TOMADOR = "0";
     public static final String NFSE_VERSAO_APLICATIVO = "ERP-VSD-1.0";
     public static final String NFSE_CODIGO_EVENTO_CANCELAMENTO = "101101";
     public static final String NFSE_DESCRICAO_EVENTO_CANCELAMENTO = "Cancelamento de NFS-e";
@@ -575,6 +578,8 @@ public class Constants {
             "Falha interna ao transmitir o documento. A equipe técnica foi avisada.";
     public static final String EMISSAO_ERRO_TRANSMISSAO_SEM_RESPOSTA =
             "A SEFAZ não respondeu ao documento após várias tentativas. A equipe técnica foi avisada.";
+    public static final String EMISSAO_ERRO_NFSE_SEM_RESPOSTA =
+            "O provedor da NFS-e não respondeu ao documento após várias tentativas. A equipe técnica foi avisada.";
     public static final String NFE_CSTAT_LOTE_RECEBIDO = "103";
     public static final String NFE_CSTAT_LOTE_EM_PROCESSAMENTO = "105";
     public static final String NFE_CSTAT_LOTE_PROCESSADO = "104";
@@ -905,6 +910,29 @@ public class Constants {
     public static final String FISCAL_SERVICE_INDISPONIVEL = "Serviço fiscal indisponível, tente novamente";
     // Placeholders: produtoId, motivo devolvido pelo fiscal-service (ex.: FISCAL_CCLASSTRIB_OBRIGATORIO).
     public static final String PEDIDO_FISCAL_CALCULO_REJEITADO = "Cálculo fiscal rejeitado para o produto %s: %s";
+    // Códigos do motor fiscal que chegam ao usuário no faturamento, traduzidos (PT-BR). Código fora
+    // desta lista é mostrado como veio.
+    public static final java.util.Map<String, String> FISCAL_MENSAGENS_AMIGAVEIS = java.util.Map.ofEntries(
+            java.util.Map.entry(FISCAL_CCLASSTRIB_OBRIGATORIO,
+                    "informe a classificação tributária (cClassTrib) no cadastro do serviço."),
+            java.util.Map.entry(FISCAL_CCLASSTRIB_INVALIDO_PARA_SERVICO,
+                    "o cClassTrib informado não vale para o Código do Serviço (item da LC 116, ex.: 01.06). Confira os dois no cadastro do produto."),
+            java.util.Map.entry(FISCAL_NCM_OU_SERVICO_OBRIGATORIO,
+                    "o produto precisa de NCM (mercadoria) ou Código do Serviço (serviço)."),
+            java.util.Map.entry(FISCAL_NCM_E_SERVICO_CONFLITANTES,
+                    "o produto tem NCM e Código do Serviço ao mesmo tempo. Deixe só um."),
+            java.util.Map.entry(FISCAL_NCM_NAO_ENCONTRADO,
+                    "o NCM do produto não existe na tabela fiscal."),
+            java.util.Map.entry(FISCAL_ISS_SEM_COBERTURA,
+                    "não há alíquota de ISS cadastrada para o município e o serviço."),
+            java.util.Map.entry(FISCAL_ICMS_SEM_COBERTURA,
+                    "não há alíquota de ICMS cadastrada para as UFs da operação."),
+            java.util.Map.entry(FISCAL_VIGENCIA_SEM_COBERTURA,
+                    "não há tabela fiscal vigente para a data da operação."),
+            java.util.Map.entry(FISCAL_UF_OBRIGATORIA_TRANSICAO,
+                    "falta a UF do cliente. Confira o endereço dele."));
+    public static final String PEDIDO_FISCAL_CALCULO_REJEITADO_SEM_DETALHE =
+            "confira a classificação tributária (cClassTrib), o NCM ou código do serviço do produto e o endereço do cliente.";
     // Default do request ao fiscal-service para serviço — NFS-e não tem CFOP no XML, o valor só é
     // sinal interno de SAÍDA para o motor (mercadoria resolve o CFOP real via fiscal.cfop_regra,
     // Etapa 0 — ver ponytail em FiscalServiceClient). Regime tributário do emitente ainda não é

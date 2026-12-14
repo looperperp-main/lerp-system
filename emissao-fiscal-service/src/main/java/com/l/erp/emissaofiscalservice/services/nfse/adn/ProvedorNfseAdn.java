@@ -70,11 +70,13 @@ public class ProvedorNfseAdn implements ProvedorNfse {
         String assinado = XmlSignatureService.serializar(
                 assinatura.assinar(XmlSignatureService.parse(dps), idDps, sessao.keyStore(), sessao.senha()));
 
+        documento.setXmlAssinado(assinado); // guarda a DPS enviada, para diagnosticar rejeições
+
         var resposta = chamar("POST", documento, "/nfse", sessao,
                 objectMapper.writeValueAsString(Map.of("dpsXmlGZipB64", GzipBase64.compactar(assinado))));
         return switch (resposta.status()) {
             case 201 -> new ResultadoNfse(Situacao.AUTORIZADA, ler(resposta.corpo()).chaveAcesso(), null, null);
-            case 400 -> new ResultadoNfse(Situacao.REJEITADA, null, null, truncar(resposta.corpo()));
+            case 400 -> new ResultadoNfse(Situacao.REJEITADA, null, null, mensagemDaRejeicao(resposta.corpo()));
             default -> falha(resposta.status());
         };
     }
@@ -124,7 +126,7 @@ public class ProvedorNfseAdn implements ProvedorNfse {
                 objectMapper.writeValueAsString(Map.of("pedidoRegistroEventoXmlGZipB64", GzipBase64.compactar(assinado))));
         return switch (resposta.status()) {
             case 201 -> new ResultadoNfse(Situacao.CANCELADA, chave, null, null);
-            case 400 -> new ResultadoNfse(Situacao.REJEITADA, chave, null, truncar(resposta.corpo()));
+            case 400 -> new ResultadoNfse(Situacao.REJEITADA, chave, null, mensagemDaRejeicao(resposta.corpo()));
             default -> falha(resposta.status());
         };
     }
@@ -179,6 +181,23 @@ public class ProvedorNfseAdn implements ProvedorNfse {
         throw new WebServiceComunicacaoException("ADN respondeu HTTP " + status);
     }
 
+    /**
+     * Corpo do 400 do ADN ({@code {"erros":[{"Codigo","Descricao","Complemento"}]}}) em texto legível:
+     * "E1235 - Falha no esquema XML do DF-e. (complemento)". Se o corpo não tiver esse formato, devolve o texto cru truncado.
+     */
+    private String mensagemDaRejeicao(String corpo) {
+        try {
+            RespostaErros resposta = objectMapper.readValue(corpo, RespostaErros.class);
+            if (resposta != null && resposta.erros() != null && !resposta.erros().isEmpty()) {
+                String texto = resposta.erros().stream().map(ErroAdn::texto).collect(java.util.stream.Collectors.joining(" | "));
+                return truncar(texto);
+            }
+        } catch (RuntimeException ignorada) {
+            // corpo fora do padrão: cai no texto cru
+        }
+        return truncar(corpo);
+    }
+
     private static String truncar(String texto) {
         if (texto == null) {
             return null;
@@ -188,5 +207,19 @@ public class ProvedorNfseAdn implements ProvedorNfse {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record Corpo(String chaveAcesso) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record RespostaErros(java.util.List<ErroAdn> erros) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ErroAdn(@com.fasterxml.jackson.annotation.JsonProperty("Codigo") String codigo,
+                           @com.fasterxml.jackson.annotation.JsonProperty("Descricao") String descricao,
+                           @com.fasterxml.jackson.annotation.JsonProperty("Complemento") String complemento) {
+        String texto() {
+            String base = (codigo == null ? "" : codigo + " - ") + (descricao == null ? "" : descricao);
+            return complemento == null || complemento.isBlank() ? base : base + " (" + complemento + ")";
+        }
     }
 }

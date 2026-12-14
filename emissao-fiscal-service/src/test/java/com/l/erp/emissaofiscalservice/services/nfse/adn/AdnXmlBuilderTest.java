@@ -40,7 +40,7 @@ class AdnXmlBuilderTest {
     private static final OffsetDateTime AGORA = OffsetDateTime.of(2026, 10, 3, 10, 30, 0, 0, ZoneOffset.ofHours(-3));
     private static final String CHAVE = "31040072240152424000196000000000000126100123456789";
 
-    private final AdnXmlBuilder builder = new AdnXmlBuilder();
+    private final AdnXmlBuilder builder = new AdnXmlBuilder("1.02");
     private final XmlSignatureService assinatura = new XmlSignatureService();
 
     @Test
@@ -51,7 +51,9 @@ class AdnXmlBuilderTest {
         validarContraXsd("/xsd/nfse/DPS_v1.00.xsd", assinado);
         assertTrue(assinaturaValida(assinado, "infDPS"));
         assertTrue(dps.contains("<cNBS>115011000</cNBS>"));
-        assertTrue(dps.indexOf("<xDescServ>") < dps.indexOf("<cNBS>"));
+        assertTrue(dps.indexOf("<cNBS>") < dps.indexOf("<xDescServ>")); // leiaute 1.02
+        assertTrue(dps.indexOf("</toma>") < dps.indexOf("<indDest>0</indDest>"));
+        assertTrue(dps.indexOf("<tpEmit>") < dps.indexOf("<finNFSe>0</finNFSe>"));
     }
 
     @Test

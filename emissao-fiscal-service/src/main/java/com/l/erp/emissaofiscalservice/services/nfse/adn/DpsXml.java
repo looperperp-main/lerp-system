@@ -22,8 +22,8 @@ final class DpsXml {
     record InfDPS(
             @JacksonXmlProperty(isAttribute = true) @JsonProperty("Id") String id,
             String tpAmb, String dhEmi, String verAplic, String serie,
-            @JsonProperty("nDPS") String nDPS, String dCompet, String tpEmit, String cLocEmi,
-            Prest prest, Toma toma, Serv serv, Valores valores) {
+            @JsonProperty("nDPS") String nDPS, String dCompet, String tpEmit, String finNFSe, String cLocEmi,
+            Prest prest, Toma toma, String indDest, Serv serv, Valores valores) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -57,7 +57,7 @@ final class DpsXml {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record CServ(String cTribNac, String cTribMun, String xDescServ, String cNBS) {
+    record CServ(String cTribNac, String cTribMun, String cNBS, String xDescServ) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -73,7 +73,8 @@ final class DpsXml {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record TribMun(String tribISSQN, String pAliq, String tpRetISSQN) {
+    // ponytail: na 1.02 o ADN não aceita pAliq em tribMun (alíquota vem da parametrização do município)
+    record TribMun(String tribISSQN, String tpRetISSQN) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

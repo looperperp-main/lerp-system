@@ -90,6 +90,7 @@
         <p-select
           [options]="produtosOptions()"
           formControlName="produtoId"
+          (onChange)="preencherPreco(i, $event.value)"
           optionLabel="label"
           optionValue="value"
           placeholder="Selecione o produto"
