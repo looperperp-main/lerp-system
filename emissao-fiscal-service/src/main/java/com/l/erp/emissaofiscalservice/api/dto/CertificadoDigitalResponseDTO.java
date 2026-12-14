@@ -9,6 +9,7 @@ public record CertificadoDigitalResponseDTO(
         UUID id,
         UUID emitenteId,
         String cnpjSubject,
+        String nomeTitular,
         OffsetDateTime certificadoValidoAte,
         boolean ativo
 ) {
