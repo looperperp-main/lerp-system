@@ -71,6 +71,10 @@ public record ProdutoDTO(
         @Size(max = 6)
         String codigoTributacaoNacional,
 
+        // NFS-e nacional: NBS (9 dígitos, cNBS da DPS); opcional, validado em ProdutoService.
+        @Size(max = 9)
+        String nbs,
+
         @Size(max = 14)
         String ean,
 

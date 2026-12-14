@@ -145,7 +145,7 @@ class GuardaNfseServiceTest {
         return new NfseRequestDTO(EMITENTE, ambiente, "1", competencia,
                 new NfseRequestDTO.Prestador(CNPJ, null, "ARCOS TECNOLOGIA LTDA", endereco, null, opcao, regime, "0"),
                 null,
-                new NfseRequestDTO.Servico("010101", null, "Desenvolvimento de software", MUNICIPIO),
+                new NfseRequestDTO.Servico("010101", null, "Desenvolvimento de software", MUNICIPIO, null),
                 new NfseRequestDTO.Valores(new BigDecimal("100.00"), tributacao, aliquota, "1"));
     }
 }

@@ -50,6 +50,8 @@ class AdnXmlBuilderTest {
 
         validarContraXsd("/xsd/nfse/DPS_v1.00.xsd", assinado);
         assertTrue(assinaturaValida(assinado, "infDPS"));
+        assertTrue(dps.contains("<cNBS>115011000</cNBS>"));
+        assertTrue(dps.indexOf("<xDescServ>") < dps.indexOf("<cNBS>"));
     }
 
     @Test
@@ -60,6 +62,7 @@ class AdnXmlBuilderTest {
         validarContraXsd("/xsd/nfse/DPS_v1.00.xsd", assinado);
         assertFalse(dps.contains("<toma>"));
         assertFalse(dps.contains("pAliq"));
+        assertFalse(dps.contains("cNBS"));
     }
 
     @Test
@@ -128,7 +131,7 @@ class AdnXmlBuilderTest {
                 ? new NfseRequestDTO.Tomador("11222333000181", "CLIENTE EXEMPLO LTDA", "cliente@exemplo.com.br", endereco)
                 : null;
         var servico = new NfseRequestDTO.Servico("010101", completo ? "001" : null,
-                "Desenvolvimento de software sob encomenda", MUNICIPIO);
+                "Desenvolvimento de software sob encomenda", MUNICIPIO, completo ? "115011000" : null);
         var valores = new NfseRequestDTO.Valores(new BigDecimal("1500.5"), "1",
                 completo ? new BigDecimal("2") : null, "1");
         return new NfseRequestDTO(UUID.randomUUID(), "HOMOLOGACAO", "1", LocalDate.of(2026, 10, 3),

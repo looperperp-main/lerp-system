@@ -80,6 +80,13 @@
             <small class="text-red-500" *ngIf="form.get('codigoTributacaoNacional')?.invalid && form.get('codigoTributacaoNacional')?.touched">Informe os 6 dígitos (item, subitem e desdobro).</small>
           </div>
 
+          <!-- NBS (cNBS da DPS): opcional, só p/ tipo=SERVICO -->
+          <div class="col-span-12 md:col-span-6 flex flex-col gap-2" *ngIf="form.get('tipo')?.value === 'SERVICO'">
+            <label for="nbs" class="jb-label">NBS (opcional)</label>
+            <input pInputText id="nbs" formControlName="nbs" class="w-full" maxlength="9" inputmode="numeric" placeholder="Ex: 115011000" />
+            <small class="text-red-500" *ngIf="form.get('nbs')?.invalid && form.get('nbs')?.touched">O NBS deve ter 9 dígitos numéricos.</small>
+          </div>
+
           <!-- Linha: UN Secundária e Fator Conv. -->
           <div class="col-span-12 md:col-span-6 flex flex-col gap-2">
             <label for="unidadeSecundaria" class="jb-label">UN Secundária</label>

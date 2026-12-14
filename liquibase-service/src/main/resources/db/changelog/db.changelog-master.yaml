@@ -135,6 +135,9 @@ databaseChangeLog:
   - include:
       file: cadastro/cadastro-schema-020.yaml
       relativeToChangelogFile: true
+  - include:
+      file: cadastro/cadastro-schema-021.yaml
+      relativeToChangelogFile: true
 
   # 3. Schema de Billing
   - include:
@@ -388,6 +391,9 @@ databaseChangeLog:
       relativeToChangelogFile: true
   - include:
       file: emissao/emissao-schema-012.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-013.yaml
       relativeToChangelogFile: true
 
   # 14. Schema de Migração — export/import de dados (migracao-service)

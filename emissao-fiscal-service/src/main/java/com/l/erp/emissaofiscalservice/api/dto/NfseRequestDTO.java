@@ -52,12 +52,13 @@ public record NfseRequestDTO(
     ) {
     }
 
-    /** {@code codigoTributacaoNacional}: 6 dígitos (item, subitem e desdobro da LC 116); municipal: 3 dígitos. */
+    /** {@code codigoTributacaoNacional}: 6 dígitos (item, subitem e desdobro da LC 116); municipal: 3 dígitos; {@code nbs}: opcional, 9 dígitos (cNBS). */
     public record Servico(
             @NotBlank @Pattern(regexp = "\\d{6}") String codigoTributacaoNacional,
             @Pattern(regexp = "\\d{3}") String codigoTributacaoMunicipal,
             @NotBlank @Size(max = 2000) String descricao,
-            @NotBlank @Pattern(regexp = "\\d{7}", message = "deve ter 7 dígitos (código IBGE)") String municipioPrestacao
+            @NotBlank @Pattern(regexp = "\\d{7}", message = "deve ter 7 dígitos (código IBGE)") String municipioPrestacao,
+            @Pattern(regexp = "\\d{9}", message = "NBS deve ter 9 dígitos") String nbs
     ) {
     }
 

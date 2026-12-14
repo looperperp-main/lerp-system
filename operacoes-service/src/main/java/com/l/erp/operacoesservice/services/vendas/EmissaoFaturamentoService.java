@@ -181,6 +181,7 @@ public class EmissaoFaturamentoService {
 
         Set<String> codigos = new LinkedHashSet<>();
         Set<String> descricoes = new LinkedHashSet<>();
+        Set<String> nbsInformados = new LinkedHashSet<>();
         BigDecimal valorServico = BigDecimal.ZERO;
         BigDecimal valorIss = BigDecimal.ZERO;
         BigDecimal valorIssRetido = BigDecimal.ZERO;
@@ -195,12 +196,15 @@ public class EmissaoFaturamentoService {
                 throw new IllegalStateException(Constants.EMISSAO_NFSE_ERRO_SEM_CODIGO_TRIBUTACAO.formatted(produto.nome()));
             }
             codigos.add(produto.codigoTributacaoNacional());
+            if (produto.nbs() != null && !produto.nbs().isBlank()) {
+                nbsInformados.add(produto.nbs());
+            }
             descricoes.add(produto.nome());
             valorServico = valorServico.add(item.getValorTotal());
             valorIss = valorIss.add(ou0(snapshot.getValorIss()));
             valorIssRetido = valorIssRetido.add(ou0(snapshot.getValorIssRetido()));
         }
-        if (codigos.size() > 1) {
+        if (codigos.size() > 1 || nbsInformados.size() > 1) {
             throw new IllegalStateException(Constants.EMISSAO_NFSE_ERRO_SERVICOS_DISTINTOS);
         }
 
@@ -222,7 +226,8 @@ public class EmissaoFaturamentoService {
                 new EmissaoFiscalClient.NfseServico(codigos.iterator().next(), null,
                         descricao.length() <= Constants.EMISSAO_NFSE_DESCRICAO_MAX ? descricao
                                 : descricao.substring(0, Constants.EMISSAO_NFSE_DESCRICAO_MAX),
-                        emitente.endereco().codigoMunicipio()),
+                        emitente.endereco().codigoMunicipio(),
+                        nbsInformados.isEmpty() ? null : nbsInformados.iterator().next()),
                 new EmissaoFiscalClient.NfseValores(valorServico, Constants.EMISSAO_NFSE_ISSQN_TRIBUTAVEL, aliquota,
                         valorIssRetido.signum() > 0 ? Constants.EMISSAO_NFSE_ISS_RETIDO_TOMADOR : Constants.EMISSAO_NFSE_ISS_NAO_RETIDO));
     }

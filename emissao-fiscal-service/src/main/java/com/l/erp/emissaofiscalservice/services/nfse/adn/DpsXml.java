@@ -57,7 +57,7 @@ final class DpsXml {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record CServ(String cTribNac, String cTribMun, String xDescServ) {
+    record CServ(String cTribNac, String cTribMun, String xDescServ, String cNBS) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

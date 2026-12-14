@@ -57,6 +57,7 @@ export interface Produto {
   cstIbsCbs?: string;
   csosn?: string;
   codigoTributacaoNacional?: string;
+  nbs?: string;
   unidade: string;
   unidadeSecundaria?: string;
   fatorConversao?: number;

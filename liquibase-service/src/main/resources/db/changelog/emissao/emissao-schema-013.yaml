@@ -1,0 +1,23 @@
+databaseChangeLog:
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # nome_titular: nome (CN do subject, sem o ":CNPJ" do ICP-Brasil) do certificado A1, mostrado na tela
+  # de Emissão Fiscal. Preenchido no upload; certificados já enviados ficam NULL até serem reenviados.
+  # ──────────────────────────────────────────────────────────────────────────
+  - changeSet:
+      id: "emissao-030-certificado-nome-titular"
+      author: vitor fernandes ferreira
+      changes:
+        - addColumn:
+            schemaName: emissao
+            tableName: certificado_digital
+            columns:
+              - column:
+                  name: nome_titular
+                  type: varchar(255)
+                  remarks: "CN do subject do X.509 (razão social/nome), sem o sufixo :CNPJ. NULL = enviado antes desta coluna."
+      rollback:
+        - dropColumn:
+            schemaName: emissao
+            tableName: certificado_digital
+            columnName: nome_titular

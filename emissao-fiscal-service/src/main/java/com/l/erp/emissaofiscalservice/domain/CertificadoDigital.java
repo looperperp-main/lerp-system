@@ -92,6 +92,17 @@ public class CertificadoDigital extends BaseTenantEntity {
         this.kekVersion = kekVersion;
     }
 
+    @Column(name = "nome_titular", length = 255)
+    private String nomeTitular;
+
+    public String getNomeTitular() {
+        return nomeTitular;
+    }
+
+    public void setNomeTitular(String nomeTitular) {
+        this.nomeTitular = nomeTitular;
+    }
+
     public String getCnpjSubject() {
         return cnpjSubject;
     }

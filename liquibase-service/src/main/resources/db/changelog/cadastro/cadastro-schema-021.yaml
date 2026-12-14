@@ -1,0 +1,23 @@
+databaseChangeLog:
+
+  # ──────────────────────────────────────────
+  # NFS-e nacional — NBS (Nomenclatura Brasileira de Serviços, 9 dígitos) do serviço, enviado como
+  # cNBS na DPS. Opcional (minOccurs=0 no XSD do ADN): só SERVICO, nulo nos demais.
+  # ──────────────────────────────────────────
+  - changeSet:
+      id: cad-059-add-nbs-produto
+      author: vitor-fernandes
+      changes:
+        - addColumn:
+            schemaName: cadastros
+            tableName: produto
+            columns:
+              - column:
+                  name: nbs
+                  type: varchar(9)
+                  remarks: "NBS (9 dígitos) enviado como cNBS na DPS da NFS-e. Opcional, só serviço."
+      rollback:
+        - dropColumn:
+            schemaName: cadastros
+            tableName: produto
+            columnName: nbs

@@ -202,7 +202,7 @@ class ProvedorNfseAdnTest {
         return new NfseRequestDTO(EMITENTE, "HOMOLOGACAO", "1", LocalDate.of(2026, 10, 3),
                 new NfseRequestDTO.Prestador(CNPJ, null, "ARCOS TECNOLOGIA LTDA", endereco, null, "3", "1", "0"),
                 null,
-                new NfseRequestDTO.Servico("010101", null, "Desenvolvimento de software sob encomenda", MUNICIPIO),
+                new NfseRequestDTO.Servico("010101", null, "Desenvolvimento de software sob encomenda", MUNICIPIO, null),
                 new NfseRequestDTO.Valores(new BigDecimal("100.00"), "1", null, "1"));
     }
 }

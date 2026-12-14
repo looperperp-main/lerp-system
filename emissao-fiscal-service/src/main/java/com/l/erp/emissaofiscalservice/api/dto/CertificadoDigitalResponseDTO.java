@@ -17,6 +17,7 @@ public record CertificadoDigitalResponseDTO(
                 entidade.getId(),
                 entidade.getEmitenteId(),
                 entidade.getCnpjSubject(),
+                entidade.getNomeTitular(),
                 entidade.getCertificadoValidoAte(),
                 entidade.isAtivo());
     }

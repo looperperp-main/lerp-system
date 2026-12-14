@@ -28,6 +28,9 @@
         <span class="jb-status" [class.active]="certificadoVigente(cert)" [class.inactive]="!certificadoVigente(cert)">
           {{ certificadoVigente(cert) ? 'Vigente' : 'Vencido' }}
         </span>
+        @if (cert.nomeTitular) {
+          <span>Certificado <strong class="jb-strong">{{ cert.nomeTitular }}</strong></span>
+        }
         <span>CNPJ <strong class="jb-strong">{{ cert.cnpjSubject }}</strong></span>
         <span>Válido até <strong class="jb-strong">{{ cert.certificadoValidoAte | date: 'dd/MM/yyyy' }}</strong></span>
       } @else if (!loadingCertificado()) {

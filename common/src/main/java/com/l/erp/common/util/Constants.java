@@ -294,6 +294,8 @@ public class Constants {
             "Origem da mercadoria é obrigatória para produto do tipo MERCADORIA e deve ser de 0 a 8";
     public static final String PRODUTO_CODIGO_TRIBUTACAO_NACIONAL_INVALIDO =
             "Código de tributação nacional (cTribNac) é obrigatório para produto do tipo SERVICO e deve ter 6 dígitos";
+    public static final String PRODUTO_NBS_INVALIDO =
+            "NBS deve ter 9 dígitos numéricos (ex.: 115011000)";
     public static final String PRODUTO_PRECO_VIGENCIA_INVALIDA =
             "Início de vigência do preço não pode ser posterior ao fim de vigência";
     public static final String PRODUTO_PRECO_VIGENCIA_SOBREPOSTA =

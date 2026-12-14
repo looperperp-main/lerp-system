@@ -114,6 +114,11 @@ public class Produto extends BaseTenantEntity {
     @Column(name = "codigo_tributacao_nacional", length = 6)
     private String codigoTributacaoNacional;
 
+    // NFS-e nacional: NBS de 9 dígitos (cNBS da DPS). Opcional, só serviço.
+    @Size(max = 9)
+    @Column(name = "nbs", length = 9)
+    private String nbs;
+
     @Size(max = 14)
     @Column(name = "ean", length = 14)
     private String ean;

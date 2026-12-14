@@ -42,7 +42,9 @@ public class AdnXmlBuilder {
                 new DpsXml.Serv(
                         new DpsXml.LocPrest(pedido.servico().municipioPrestacao()),
                         new DpsXml.CServ(pedido.servico().codigoTributacaoNacional(),
-                                pedido.servico().codigoTributacaoMunicipal(), pedido.servico().descricao())),
+                                pedido.servico().codigoTributacaoMunicipal(), pedido.servico().descricao(),
+                                pedido.servico().nbs() == null || pedido.servico().nbs().isBlank()
+                                        ? null : pedido.servico().nbs())),
                 valores(pedido.valores()));
         return envolver("DPS", XML.writeValueAsString(infDps));
     }
