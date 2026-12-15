@@ -22,6 +22,11 @@ const ROTULOS: Record<string, string> = {
   ACCESS_TOKEN_ENABLED: 'Chave habilitada',
 };
 
+const MOTIVOS: Record<string, string> = {
+  MANUAL: 'Desativada manualmente',
+  EXPIRED: 'Expirada',
+};
+
 /** Eventos de chave de API do Asaas recebidos por webhook no auth-service. */
 @Component({
   selector: 'app-chaves-api',
@@ -58,6 +63,9 @@ const ROTULOS: Record<string, string> = {
           <ng-template pTemplate="header">
             <tr>
               <th class="text-xs uppercase text-gray-400 font-semibold pb-3">Evento</th>
+              <th class="text-xs uppercase text-gray-400 font-semibold pb-3">Chave</th>
+              <th class="text-xs uppercase text-gray-400 font-semibold pb-3">Motivo</th>
+              <th class="text-xs uppercase text-gray-400 font-semibold pb-3">Validade</th>
               <th class="text-xs uppercase text-gray-400 font-semibold pb-3">Gravidade</th>
               <th class="text-xs uppercase text-gray-400 font-semibold pb-3">Recebido em</th>
             </tr>
@@ -65,6 +73,9 @@ const ROTULOS: Record<string, string> = {
           <ng-template pTemplate="body" let-e>
             <tr class="hover:bg-gray-50 border-b border-gray-50 transition-colors">
               <td class="py-3 text-gray-800 font-medium">{{ rotulo(e.evento) }}</td>
+              <td class="py-3 text-gray-600">{{ detalhe(e).nome }}</td>
+              <td class="py-3 text-gray-600">{{ detalhe(e).motivo }}</td>
+              <td class="py-3 text-gray-600">{{ detalhe(e).validade }}</td>
               <td class="py-3">
                 <span [class]="'px-2 py-1 rounded text-xs font-medium ' + classe(e.severidade)">
                   {{ textoSeveridade(e.severidade) }}
@@ -75,7 +86,7 @@ const ROTULOS: Record<string, string> = {
           </ng-template>
           <ng-template pTemplate="emptymessage">
             <tr>
-              <td colspan="3" class="text-center py-6 text-gray-500">
+              <td colspan="6" class="text-center py-6 text-gray-500">
                 Nenhum aviso de chave de API recebido.
               </td>
             </tr>
@@ -114,6 +125,26 @@ export class ChavesApi implements OnInit {
 
   rotulo(evento: string): string {
     return ROTULOS[evento] ?? evento;
+  }
+
+  /** Extrai nome, motivo e validade do payload do Asaas; "—" quando ausente ou ilegível. */
+  detalhe(e: EventoChaveApi): { nome: string; motivo: string; validade: string } {
+    const vazio = { nome: '—', motivo: '—', validade: '—' };
+    if (!e.payload) return vazio;
+    try {
+      const t = JSON.parse(e.payload)?.accessToken;
+      if (!t) return vazio;
+      const motivo = t.disabledReason as string | null;
+      const exp = t.expirationDate as string | null; // "2027-05-31 00:00:00"
+      const m = exp?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return {
+        nome: t.name ?? '—',
+        motivo: motivo ? (MOTIVOS[motivo] ?? motivo) : '—',
+        validade: m ? `${m[3]}/${m[2]}/${m[1]}` : '—',
+      };
+    } catch {
+      return vazio; // payload truncado (>4000) ou inválido
+    }
   }
 
   textoSeveridade(s: string): string {
