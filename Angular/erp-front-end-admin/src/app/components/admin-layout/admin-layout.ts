@@ -97,6 +97,11 @@ export class AdminLayout {
           icon: 'pi pi-play-circle',
           routerLink: '/admin/diagnostico/jobs',
         },
+        {
+          label: 'Chaves de API',
+          icon: 'pi pi-key',
+          routerLink: '/admin/diagnostico/chaves-api',
+        },
       ],
     },
     { label: 'Relatórios', icon: 'pi pi-chart-bar', routerLink: '/admin/relatorios' },

@@ -26,6 +26,8 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/login", "/auth/tenant/login", "/auth/partner/login", "/auth/refresh", "/auth/logout", "/auth/ativar", "/auth/criar-conta", "/auth/tenant/esqueci-senha", "/auth/redefinir-senha").permitAll()
+                        // webhook do Asaas (chave de API): sem JWT, autenticado pelo header asaas-access-token no controller
+                        .requestMatchers("/auth/webhooks/asaas").permitAll()
                         // loggers: só o proxy do painel de diagnóstico, com X-Internal-Secret (ver JwtFilter)
                         .requestMatchers("/actuator/loggers", "/actuator/loggers/**").hasAuthority(Constants.AUTHORITY_INTERNAL)
                         // prometheus: alvo de scrape do Prometheus, que chega sem token nenhum

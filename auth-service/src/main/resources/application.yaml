@@ -94,6 +94,10 @@ internal:
   gateway:
     secret: ${INTERNAL_GATEWAY_SECRET}
 
+# Token do webhook de chave de API do Asaas (header asaas-access-token) — o mesmo cadastrado no painel do Asaas
+asaas:
+  webhook-token: ${ASAAS_WEBHOOK_TOKEN:}
+
 ---
 # Profile de produção: desabilita a documentação OpenAPI/Swagger
 spring:

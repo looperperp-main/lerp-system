@@ -22,6 +22,7 @@ import { Rastreador } from './pages/admin/diagnostico/rastreador';
 import { Saude } from './pages/admin/diagnostico/saude';
 import { Logs } from './pages/admin/diagnostico/logs';
 import { Jobs } from './pages/admin/diagnostico/jobs';
+import { ChavesApi } from './pages/admin/diagnostico/chaves-api';
 import { authGuard } from './util/authguard';
 
 export const routes: Routes = [
@@ -57,6 +58,7 @@ export const routes: Routes = [
       { path: 'diagnostico/saude', component: Saude },
       { path: 'diagnostico/logs', component: Logs },
       { path: 'diagnostico/jobs', component: Jobs },
+      { path: 'diagnostico/chaves-api', component: ChavesApi },
     ],
   },
 ];

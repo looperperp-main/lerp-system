@@ -41,7 +41,7 @@ public class SecurityFilter extends OncePerRequestFilter {
     private static final Set<String> PUBLIC_PATHS = Set.of(
             "/auth/login", "/auth/tenant/login", "/auth/partner/login", "/auth/refresh", "/auth/logout",
             "/auth/ativar", "/auth/criar-conta", "/auth/tenant/esqueci-senha", "/auth/redefinir-senha",
-            "/billing/api/v1/webhooks/asaas"
+            "/billing/api/v1/webhooks/asaas", "/auth/webhooks/asaas"
     );
 
     // Prefixos públicos onde o subpath é intencional (ex.: consulta de CNPJ por valor variável).

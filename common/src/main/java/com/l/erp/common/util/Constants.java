@@ -428,6 +428,15 @@ public class Constants {
     // Authority concedida a quem apresenta o segredo interno válido (ex.: proxy do painel de diagnóstico -> /actuator/loggers)
     public static final String AUTHORITY_INTERNAL = "INTERNAL";
     public static final String HEADER_ASAAS_ACCESS_TOKEN = "asaas-access-token";
+    // Eventos de chave de API do Asaas (ACCESS_TOKEN_CREATED/EXPIRING_SOON/EXPIRED/DISABLED/...) recebidos pelo auth-service
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_PREFIX = "ACCESS_TOKEN_";
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_EXPIRING_SOON = "ACCESS_TOKEN_EXPIRING_SOON";
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_EXPIRED = "ACCESS_TOKEN_EXPIRED";
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_DISABLED = "ACCESS_TOKEN_DISABLED";
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_DELETED = "ACCESS_TOKEN_DELETED";
+    public static final String SEVERITY_CRITICAL = "CRITICO";
+    public static final String SEVERITY_WARNING = "ATENCAO";
+    public static final String SEVERITY_INFO = "INFO";
     public static final String HEADER_CORRELATION_ID = "X-Correlation-ID";
 
     // Chave do MDC que carrega o correlationId em toda a thread da requisição (log + corpo de erro).

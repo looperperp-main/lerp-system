@@ -74,6 +74,9 @@ databaseChangeLog:
       file: auth/auth-schema-023.yaml
       relativeToChangelogFile: true
   - include:
+      file: auth/auth-schema-024.yaml
+      relativeToChangelogFile: true
+  - include:
       file: audit/audit-schema-001.yaml
       relativeToChangelogFile: true
   - include:
