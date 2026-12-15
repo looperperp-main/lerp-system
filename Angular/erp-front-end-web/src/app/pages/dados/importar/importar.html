@@ -71,8 +71,14 @@
   </div>
 
   <!-- Assistente -->
-  <p-dialog [(visible)]="aberto" header="Nova importação" [modal]="true" [style]="{ width: '860px' }"
+  <p-dialog [(visible)]="aberto" [modal]="true" [style]="{ width: '860px' }"
             [breakpoints]="{ '960px': '95vw' }" [closable]="true" (onHide)="fechar()">
+    <ng-template pTemplate="header">
+      <div class="jb-dialog-head">
+        <span class="eyebrow">DADOS · IMPORTAÇÃO</span>
+        <h2>Nova importação</h2>
+      </div>
+    </ng-template>
 
     <div class="passos" aria-label="Etapas">
       @for (p of passos; track p; let i = $index) {
@@ -112,7 +118,8 @@
            (dragover)="$event.preventDefault(); arrastando.set(true)" (dragleave)="arrastando.set(false)" (drop)="aoSoltar($event)">
         <i class="pi pi-upload" style="font-size: 28px"></i>
         <p>Arraste o arquivo aqui ou</p>
-        <input type="file" accept=".xlsx,.csv" (change)="aoSelecionar($event)" />
+        <input #fi type="file" accept=".xlsx,.csv" hidden (change)="aoSelecionar($event)" />
+        <button pButton type="button" icon="pi pi-folder-open" label="Selecionar arquivo" class="p-button-secondary" (click)="fi.click()"></button>
         @if (arquivo(); as f) { <p><strong>{{ f.name }}</strong> ({{ (f.size / 1024) | number: '1.0-0' }} KB)</p> }
       </div>
       @if (erroArquivo(); as e) { <p class="aviso erro">{{ e }}</p> }
@@ -123,12 +130,12 @@
           @if (arquivo()) { O arquivo escolhido será enviado junto. } @else { Você poderá combinar o envio do arquivo depois. }
         </p>
         <div class="acoes">
-          <button pButton type="button" label="Voltar" class="p-button-text" (click)="cancelarAjuda()"></button>
+          <button pButton type="button" label="Voltar" class="p-button-secondary" (click)="cancelarAjuda()"></button>
           <button pButton type="button" label="Confirmar pedido de ajuda" icon="pi pi-send" [loading]="ocupado()" (click)="pedirAjuda()"></button>
         </div>
       } @else {
         <div class="acoes">
-          <button pButton type="button" label="Voltar" class="p-button-text" (click)="etapa.set(1)"></button>
+          <button pButton type="button" label="Voltar" class="p-button-secondary" (click)="etapa.set(1)"></button>
           <button pButton type="button" label="Não consigo montar meu arquivo, preciso de ajuda" class="p-button-outlined" (click)="confirmarAjuda()"></button>
           <button pButton type="button" label="Enviar arquivo" icon="pi pi-upload" [loading]="ocupado()" (click)="enviar()" *ngIf="arquivo()"></button>
         </div>
@@ -159,7 +166,7 @@
         </table>
         @if (faltando().length > 0) { <p class="aviso erro">Associe uma coluna a todos os campos obrigatórios (*).</p> }
         <div class="acoes">
-          <button pButton type="button" label="Voltar" class="p-button-text" (click)="etapa.set(2)"></button>
+          <button pButton type="button" label="Voltar" class="p-button-secondary" (click)="etapa.set(2)"></button>
           <button pButton type="button" label="Descartar importação" icon="pi pi-trash" class="p-button-text p-button-danger" [loading]="ocupado()" (click)="descartar()" *ngIf="podeDescartar(lote())"></button>
           <button pButton type="button" label="Continuar" icon="pi pi-arrow-right" iconPos="right" [loading]="ocupado()"
                   (click)="aplicarMapeamento()" *ngIf="faltando().length === 0"></button>
@@ -229,7 +236,7 @@
           <p>Serão importados <strong>{{ l.totalLinhas }}</strong> registros de {{ rotuloEntidade() || rotuloDe(l.entidade) }}. Quem já existir no cadastro é mantido, sem alteração.</p>
           <p class="aviso">A importação é “tudo ou nada”: se algo falhar, nada é gravado.</p>
           <div class="acoes">
-            <button pButton type="button" label="Voltar" class="p-button-text" (click)="etapa.set(4)"></button>
+            <button pButton type="button" label="Voltar" class="p-button-secondary" (click)="etapa.set(4)"></button>
             <button pButton type="button" label="Descartar importação" icon="pi pi-trash" class="p-button-text p-button-danger" [loading]="ocupado()" (click)="descartar()" *ngIf="podeDescartar(l)"></button>
             <button pButton type="button" label="Importar" icon="pi pi-check" [loading]="ocupado()" (click)="importar()"></button>
           </div>

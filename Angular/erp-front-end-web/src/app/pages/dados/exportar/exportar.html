@@ -119,12 +119,14 @@
                   }
                 </td>
                 <td>
-                  <button pButton type="button" icon="pi pi-download" class="p-button-sm"
-                          [label]="l.status === 'DOWNLOADED' ? 'Baixar novamente' : 'Baixar'"
+                  <button pButton pRipple type="button" icon="pi pi-download" class="p-button-rounded p-button-text p-button-sm w-8 h-8"
+                          [pTooltip]="l.status === 'DOWNLOADED' ? 'Baixar novamente' : 'Baixar'" tooltipPosition="top"
                           [loading]="baixando() === l.id" (click)="baixar(l)" *ngIf="podeBaixar(l)"></button>
-                  <button pButton type="button" icon="pi pi-replay" label="Solicitar novamente" class="p-button-sm p-button-outlined"
+                  <button pButton pRipple type="button" icon="pi pi-replay" class="p-button-rounded p-button-text p-button-sm w-8 h-8"
+                          pTooltip="Solicitar novamente" tooltipPosition="top"
                           (click)="solicitarNovamente(l)" *ngIf="podeSolicitarNovamente(l)"></button>
-                  <button pButton type="button" icon="pi pi-eye" label="Detalhes" class="p-button-sm p-button-text"
+                  <button pButton pRipple type="button" icon="pi pi-eye" class="p-button-rounded p-button-text p-button-info p-button-sm w-8 h-8"
+                          pTooltip="Detalhes" tooltipPosition="top"
                           (click)="abrirDetalhe(l)"></button>
                 </td>
               </tr>
@@ -135,7 +137,13 @@
     }
   </div>
 
-  <p-dialog [(visible)]="detalheAberto" header="Detalhes da exportação" [modal]="true" [style]="{ width: '620px' }" [breakpoints]="{ '768px': '95vw' }">
+  <p-dialog [(visible)]="detalheAberto" [modal]="true" [style]="{ width: '620px' }" [breakpoints]="{ '768px': '95vw' }">
+    <ng-template pTemplate="header">
+      <div class="jb-dialog-head">
+        <span class="eyebrow">DADOS · EXPORTAÇÃO</span>
+        <h2>Detalhes da exportação</h2>
+      </div>
+    </ng-template>
     @if (detalhe(); as d) {
       <p><strong>ID:</strong> {{ d.id }}</p>
       <p><strong>Formato:</strong> {{ d.formato }}
@@ -143,7 +151,7 @@
       </p>
       @if (d.mensagemFalha) { <p class="aviso erro">{{ d.mensagemFalha }}</p> }
       <p style="margin-top: 12px"><strong>Dados incluídos ({{ d.tabelas.length }})</strong></p>
-      <ul class="linha-tempo" style="max-height: 200px; overflow-y: auto">
+      <ul class="linha-tempo rolavel">
         @for (t of d.tabelas; track t) {
           <li><span>{{ rotuloTabela(t) }}</span>
             @if (d.linhasPorTabela && d.linhasPorTabela[t] !== undefined) { <span>{{ d.linhasPorTabela[t] }} linhas</span> }

@@ -2,7 +2,7 @@ import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MessageService } from 'primeng/api';
+import { MessageService, PrimeTemplate } from 'primeng/api';
 import { ButtonDirective } from 'primeng/button';
 import { Select } from 'primeng/select';
 import { Dialog } from 'primeng/dialog';
@@ -26,7 +26,7 @@ const PASSOS = ['O que importar', 'Enviar arquivo', 'Mapear colunas', 'Revisar',
 /** Importar Dados (spec exportacao-importacao-front §4): histórico + assistente retomável em 5 etapas. */
 @Component({
   selector: 'app-importar',
-  imports: [CommonModule, FormsModule, ButtonDirective, Select, Dialog, Breadcrumb],
+  imports: [CommonModule, FormsModule, ButtonDirective, Select, Dialog, PrimeTemplate, Breadcrumb],
   templateUrl: './importar.html',
   styleUrl: '../dados.scss',
 })

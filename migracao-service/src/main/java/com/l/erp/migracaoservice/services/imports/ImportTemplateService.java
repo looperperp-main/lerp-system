@@ -7,10 +7,17 @@ import com.l.erp.migracaoservice.repository.CanonicalSchemaRepository;
 import com.l.erp.migracaoservice.services.export.XlsxRowSink;
 import com.l.erp.migracaoservice.util.ImportEntidade;
 import lombok.RequiredArgsConstructor;
+import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.xssf.usermodel.XSSFColor;
+import org.apache.poi.xssf.usermodel.XSSFFont;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.ss.usermodel.DataValidation;
 import org.apache.poi.ss.usermodel.DataValidationHelper;
-import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
@@ -71,10 +78,15 @@ public class ImportTemplateService {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             CellStyle texto = wb.createCellStyle();
             texto.setDataFormat(wb.createDataFormat().getFormat("@"));
-            CellStyle negrito = wb.createCellStyle();
-            Font fonte = wb.createFont();
-            fonte.setBold(true);
-            negrito.setFont(fonte);
+            // Cabeçalho: laranja da marca = obrigatório, cinza-azulado = opcional; texto branco em negrito
+            XSSFCellStyle obrigatorioStyle = cabecalhoStyle(wb, COR_LARANJA);
+            XSSFCellStyle opcionalStyle = cabecalhoStyle(wb, COR_CINZA);
+            XSSFCellStyle negrito = cabecalhoStyle(wb, COR_LARANJA);
+            XSSFCellStyle corpo = wb.createCellStyle();
+            corpo.setWrapText(true);
+            corpo.setVerticalAlignment(VerticalAlignment.TOP);
+            corpo.setBorderBottom(BorderStyle.THIN);
+            corpo.setBottomBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
 
             XSSFSheet dados = wb.createSheet(XlsxRowSink.ABA_DADOS);
             DataValidationHelper helper = dados.getDataValidationHelper();
@@ -83,7 +95,7 @@ public class ImportTemplateService {
                 CampoCanonico campo = campos.get(i);
                 var celula = cabecalho.createCell(i);
                 celula.setCellValue(campo.nome());
-                celula.setCellStyle(negrito);
+                celula.setCellStyle(campo.obrigatorio() ? obrigatorioStyle : opcionalStyle);
                 dados.setDefaultColumnStyle(i, texto);
                 dados.setColumnWidth(i, LARGURA_COLUNA);
                 List<String> opcoes = opcoes(campo);
@@ -95,6 +107,7 @@ public class ImportTemplateService {
                     dados.addValidationData(lista);
                 }
             }
+            cabecalho.setHeightInPoints(26);
             dados.createFreezePane(0, 1);
 
             XSSFSheet instrucoes = wb.createSheet(Constants.IMPORT_ABA_INSTRUCOES);
@@ -110,7 +123,10 @@ public class ImportTemplateService {
                 linha.createCell(0).setCellValue(campo.nome());
                 linha.createCell(1).setCellValue(campo.obrigatorio() ? Constants.IMPORT_ROTULO_SIM : Constants.IMPORT_ROTULO_NAO);
                 linha.createCell(2).setCellValue(instrucao(campo));
+                for (int c = 0; c < 3; c++) linha.getCell(c).setCellStyle(corpo);
             }
+            titulo.setHeightInPoints(26);
+            instrucoes.createFreezePane(0, 1);
             instrucoes.setColumnWidth(0, LARGURA_COLUNA);
             instrucoes.setColumnWidth(1, 14 * 256);
             instrucoes.setColumnWidth(2, 90 * 256);
@@ -120,6 +136,23 @@ public class ImportTemplateService {
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
+    }
+
+    private static final byte[] COR_LARANJA = {(byte) 0xFF, 0x4B, 0x12};
+    private static final byte[] COR_CINZA = {0x47, 0x55, 0x69};
+
+    private static XSSFCellStyle cabecalhoStyle(XSSFWorkbook wb, byte[] rgb) {
+        XSSFCellStyle st = wb.createCellStyle();
+        st.setFillForegroundColor(new XSSFColor(rgb, null));
+        st.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        st.setAlignment(HorizontalAlignment.CENTER);
+        st.setVerticalAlignment(VerticalAlignment.CENTER);
+        st.setBorderBottom(BorderStyle.MEDIUM);
+        XSSFFont f = wb.createFont();
+        f.setBold(true);
+        f.setColor(IndexedColors.WHITE.getIndex());
+        st.setFont(f);
+        return st;
     }
 
     /** Valores fixos do campo (lista suspensa no Excel), ou null quando o campo é livre. */

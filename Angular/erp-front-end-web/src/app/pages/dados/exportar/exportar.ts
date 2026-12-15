@@ -2,11 +2,13 @@ import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MessageService } from 'primeng/api';
+import { MessageService, PrimeTemplate } from 'primeng/api';
 import { ButtonDirective } from 'primeng/button';
 import { Select } from 'primeng/select';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
+import { Tooltip } from 'primeng/tooltip';
+import { Ripple } from 'primeng/ripple';
 import { Breadcrumb } from '../../../components/breadcrumb/breadcrumb';
 import { DadosService } from '../dados.service';
 import {
@@ -38,7 +40,7 @@ const POLLING_MS = 5000;
 /** Exportar Dados (spec exportacao-importacao-front §3): solicita, acompanha por polling e baixa. */
 @Component({
   selector: 'app-exportar',
-  imports: [CommonModule, FormsModule, ButtonDirective, Select, DatePicker, Dialog, Breadcrumb],
+  imports: [CommonModule, FormsModule, ButtonDirective, Select, DatePicker, Dialog, Tooltip, Ripple, PrimeTemplate, Breadcrumb],
   templateUrl: './exportar.html',
   styleUrl: '../dados.scss',
 })
