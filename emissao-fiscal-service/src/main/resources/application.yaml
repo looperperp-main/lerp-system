@@ -27,7 +27,7 @@ spring:
         interceptor.classes: com.l.erp.common.infra.kafka.CorrelationIdProducerInterceptor
 
 server:
-  port: ${SERVER_PORT:8094}
+  port: ${SERVER_PORT:8095}
 
 # KEK (Key Encryption Key) do envelope encryption do certificado A1 / CSRT — AES-256, precisa
 # decodificar (Base64) para exatamente 32 bytes. Validado no startup (EnvelopeEncryptionService).
@@ -49,6 +49,8 @@ emissao:
   # Sefin Nacional NFS-e (ADN): homologação = "produção restrita" (manual dos contribuintes v1.2)
   nfse:
     cron: ${EMISSAO_NFSE_CRON:*/10 * * * * *}
+    # Leiaute da DPS/evento. A produção restrita exige 1.02 (NT 009, após a Release 3 de 07/12/2026); 1.01 e 1.00 dão E1235.
+    versao-leiaute: ${EMISSAO_NFSE_VERSAO_LEIAUTE:1.02}
     adn:
       sefin-url-homologacao: ${EMISSAO_NFSE_SEFIN_HOMOLOGACAO:https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional}
       sefin-url-producao: ${EMISSAO_NFSE_SEFIN_PRODUCAO:https://sefin.nfse.gov.br/SefinNacional}

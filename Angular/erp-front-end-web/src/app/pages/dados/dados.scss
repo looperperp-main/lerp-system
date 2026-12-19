@@ -1,0 +1,130 @@
+.chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chip.azul { background: #dbeafe; color: #1d4ed8; }
+.chip.verde { background: #dcfce7; color: #15803d; }
+.chip.ambar { background: #fef3c7; color: #b45309; }
+.chip.vermelho { background: #fee2e2; color: #b91c1c; }
+.chip.cinza { background: #e5e7eb; color: #4b5563; }
+
+.grupo { margin-bottom: 12px; }
+.grupo-titulo { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.tabelas { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; margin: 6px 0 0 24px; }
+.tabelas label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+
+.form-linha { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; margin-top: 16px; }
+.form-linha > div { display: flex; flex-direction: column; gap: 4px; }
+
+.aviso { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: rgba(148, 163, 184, 0.15); font-size: 13px; }
+.aviso.erro { background: #fee2e2; color: #b91c1c; }
+.aviso.ok { background: #dcfce7; color: #15803d; }
+.vazio { text-align: center; padding: 28px; color: var(--muted); }
+.link-botao { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
+
+.cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0; }
+.cartao { border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px; padding: 12px; text-align: center; }
+.cartao strong { display: block; font-size: 24px; }
+
+.entidades { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.entidade { border: 2px solid rgba(148, 163, 184, 0.35); border-radius: 10px; padding: 14px; cursor: pointer; background: transparent; color: inherit; text-align: left; }
+.entidade.ativa { border-color: var(--syax); background: rgba(255, 75, 18, 0.08); }
+.entidade.breve { opacity: 0.55; cursor: default; }
+
+.drop { border: 2px dashed rgba(148, 163, 184, 0.6); border-radius: 12px; padding: 28px; text-align: center; margin-top: 12px; }
+.drop.sobre { border-color: var(--syax); background: rgba(255, 75, 18, 0.06); }
+.drop > p { margin: 8px 0 12px; }
+
+.mapa { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mapa th, .mapa td { padding: 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.25); text-align: left; vertical-align: middle; }
+.mapa tr.falta td:first-child { color: #b91c1c; font-weight: 600; }
+
+.passos { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; font-size: 13px; }
+.passo { padding: 4px 12px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); }
+.passo.atual { background: var(--brand-grad); color: #fff; }
+.passo.feito { background: rgba(255, 75, 18, 0.15); color: var(--syax); }
+
+.acoes { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 16px; }
+
+.linha-tempo { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; }
+.linha-tempo li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.2); }
+
+@media (max-width: 768px) {
+  .form-linha { flex-direction: column; align-items: stretch; }
+  .tabelas { margin-left: 0; }
+}
+
+// Padrão visual do sistema (igual a Pedidos): botão primário laranja, modal de vidro, ações só com ícone
+:host ::ng-deep {
+  .p-button:not(.p-button-secondary):not(.p-button-text):not(.p-button-outlined):not(.p-button-danger):not(.p-button-rounded) {
+    background: var(--brand-grad);
+    border-color: transparent;
+    color: #fff;
+    border-radius: 12px;
+  }
+  .p-button.p-button-outlined,
+  .p-button-secondary {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--line-2);
+    color: var(--ink-2);
+    border-radius: 12px;
+  }
+  .p-button-secondary:hover,
+  .p-button.p-button-outlined:hover { background: rgba(255, 255, 255, 0.09); }
+
+  .mapa .p-button-rounded {
+    margin-right: 3px;
+    background: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    color: var(--ink-3) !important;
+    border-radius: 10px !important;
+  }
+  .mapa .p-button-rounded:hover { background: rgba(255, 255, 255, 0.1) !important; color: var(--ink) !important; }
+
+  .p-dialog-mask { background: transparent !important; }
+  .p-dialog {
+    background: rgba(40, 40, 50, 0.32);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 20px;
+    backdrop-filter: blur(35px) saturate(180%);
+    -webkit-backdrop-filter: blur(35px) saturate(180%);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  .p-dialog-header { background: transparent; color: var(--ink); border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+  .p-dialog-header-icon,
+  .p-dialog-close-button {
+    width: 32px; height: 32px; border-radius: 8px !important;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: var(--ink-3);
+  }
+  .p-dialog-header-icon:hover,
+  .p-dialog-close-button:hover { background: rgba(255, 255, 255, 0.1); color: var(--ink); }
+  .p-dialog-content { background: transparent; color: var(--ink-2); }
+}
+
+.jb-dialog-head {
+  display: flex; flex-direction: column; gap: 4px;
+  .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+  h2 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; color: var(--ink); }
+}
+
+// Lista com rolagem: afasta o conteúdo da barra de rolagem
+.linha-tempo.rolavel { max-height: 200px; overflow-y: auto; padding-right: 14px; scrollbar-gutter: stable; }
+
+.linha-tempo.rolavel {
+  padding-right: 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+.linha-tempo.rolavel li { margin-right: 16px; }
+.linha-tempo.rolavel::-webkit-scrollbar { width: 6px; }
+.linha-tempo.rolavel::-webkit-scrollbar-track { background: transparent; }
+.linha-tempo.rolavel::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 3px; }
+
+:host ::ng-deep .p-button.p-button-text:not(.p-button-danger):not(.p-button-secondary) { color: var(--syax); }
+:host ::ng-deep .p-button.p-button-text:not(.p-button-danger):not(.p-button-secondary):hover { background: rgba(255, 75, 18, 0.1); }

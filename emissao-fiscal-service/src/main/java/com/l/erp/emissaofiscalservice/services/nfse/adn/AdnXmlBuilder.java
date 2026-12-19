@@ -24,6 +24,13 @@ public class AdnXmlBuilder {
     private static final XmlMapper XML = XmlMapper.builder().build();
     private static final DateTimeFormatter DATA_HORA = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx");
 
+    /** Versão do leiaute da DPS/evento ({@code EMISSAO_NFSE_VERSAO_LEIAUTE}): o ADN troca de versão por release. */
+    private final String versaoLeiaute;
+
+    public AdnXmlBuilder(@org.springframework.beans.factory.annotation.Value("${emissao.nfse.versao-leiaute}") String versaoLeiaute) {
+        this.versaoLeiaute = versaoLeiaute;
+    }
+
     /** {@code municipioEmissor} é o município onde o prestador está cadastrado para emitir (cLocEmi). */
     public String montarDps(NfseRequestDTO pedido, String municipioEmissor, long numero, OffsetDateTime emissao) {
         var prestador = pedido.prestador();
@@ -36,13 +43,19 @@ public class AdnXmlBuilder {
                 String.valueOf(numero),
                 pedido.competencia().toString(),
                 Constants.NFSE_EMITENTE_DPS_PRESTADOR,
+                Constants.NFSE_FINALIDADE_REGULAR, // finNFSe: obrigatório no leiaute 1.02 (NT 009), logo após tpEmit
                 municipioEmissor,
                 prestador(prestador),
                 tomador(pedido.tomador()),
+                Constants.NFSE_IND_DEST_PROPRIO_TOMADOR, // indDest: 1-1 no leiaute 1.02, logo após toma
                 new DpsXml.Serv(
                         new DpsXml.LocPrest(pedido.servico().municipioPrestacao()),
+                        // 1.02: cNBS vem ANTES de xDescServ (no 1.00 vinha depois)
                         new DpsXml.CServ(pedido.servico().codigoTributacaoNacional(),
-                                pedido.servico().codigoTributacaoMunicipal(), pedido.servico().descricao())),
+                                pedido.servico().codigoTributacaoMunicipal(),
+                                pedido.servico().nbs() == null || pedido.servico().nbs().isBlank()
+                                        ? null : pedido.servico().nbs(),
+                                pedido.servico().descricao())),
                 valores(pedido.valores()));
         return envolver("DPS", XML.writeValueAsString(infDps));
     }
@@ -79,8 +92,8 @@ public class AdnXmlBuilder {
         return AmbienteEmissao.PRODUCAO.name().equalsIgnoreCase(ambiente) ? "1" : "2";
     }
 
-    private static String envolver(String raiz, String conteudo) {
-        return "<" + raiz + " xmlns=\"" + NAMESPACE + "\" versao=\"" + Constants.NFSE_VERSAO_LEIAUTE + "\">"
+    private String envolver(String raiz, String conteudo) {
+        return "<" + raiz + " xmlns=\"" + NAMESPACE + "\" versao=\"" + versaoLeiaute + "\">"
                 + conteudo + "</" + raiz + ">";
     }
 
@@ -110,8 +123,7 @@ public class AdnXmlBuilder {
         return new DpsXml.Valores(
                 new DpsXml.VServPrest(dinheiro(v.valorServico())),
                 new DpsXml.Trib(
-                        new DpsXml.TribMun(v.tributacaoIssqn(),
-                                v.aliquotaIssqn() == null ? null : dinheiro(v.aliquotaIssqn()), v.tipoRetencaoIssqn()),
+                        new DpsXml.TribMun(v.tributacaoIssqn(), v.tipoRetencaoIssqn()),
                         new DpsXml.TotTrib(Constants.NFSE_IND_TOT_TRIB_NAO_INFORMA)));
     }
 

@@ -68,6 +68,8 @@ export class AdminLayout {
     },
     { label: 'Auditoria', icon: 'pi pi-eye', routerLink: '/admin/audit' },
     { label: 'Fila Interna', icon: 'pi pi-inbox', routerLink: '/admin/fila-interna' },
+    { label: 'Exportações', icon: 'pi pi-download', routerLink: '/admin/exportacoes' },
+    { label: 'Importações', icon: 'pi pi-upload', routerLink: '/admin/importacoes' },
     {
       label: 'Subscrições',
       icon: 'pi pi-barcode',
@@ -94,6 +96,11 @@ export class AdminLayout {
           label: 'Jobs Agendados',
           icon: 'pi pi-play-circle',
           routerLink: '/admin/diagnostico/jobs',
+        },
+        {
+          label: 'Chaves de API',
+          icon: 'pi pi-key',
+          routerLink: '/admin/diagnostico/chaves-api',
         },
       ],
     },

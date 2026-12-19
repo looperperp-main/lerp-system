@@ -211,6 +211,25 @@ export class WebLayout {
       ],
     },
     {
+      label: 'Dados & Migração',
+      icon: 'pi pi-database',
+      path: '/web/dados',
+      items: [
+        {
+          label: 'Exportar Dados',
+          icon: 'pi pi-download',
+          routerLink: '/web/dados/exportar',
+          permissao: 'MIGRACAO_EXPORTAR',
+        },
+        {
+          label: 'Importar Dados',
+          icon: 'pi pi-upload',
+          routerLink: '/web/dados/importar',
+          permissao: 'MIGRACAO_IMPORTAR',
+        },
+      ],
+    },
+    {
       label: 'Subscrições',
       icon: 'pi pi-barcode',
       path: '/web/subscriptions',
@@ -258,10 +277,25 @@ export class WebLayout {
     private toastService: ToastrService,
     protected themeService: ThemeService,
   ) {
+    this.filtrarMenuPorPermissao();
     this.checkScreenSize();
     window.addEventListener('resize', () => {
       this.checkScreenSize();
     });
+  }
+
+  /** Esconde (não desabilita) subitens com `permissao` que o usuário não tem; grupo que fica vazio some. */
+  private filtrarMenuPorPermissao() {
+    const authorities = this.logoutService.getAuthorities();
+    this.menuItems = this.menuItems
+      .map((item) => {
+        if (!item.items?.some((s) => s['permissao'])) return item;
+        return {
+          ...item,
+          items: item.items.filter((s) => !s['permissao'] || authorities.includes(s['permissao'])),
+        };
+      })
+      .filter((item) => !item.items || item.items.length > 0);
   }
 
   checkScreenSize() {

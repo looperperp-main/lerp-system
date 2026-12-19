@@ -1,0 +1,59 @@
+databaseChangeLog:
+  - changeSet:
+      id: "auth-024-asaas-api-key-event"
+      author: vitor fernandes ferreira
+      comment: "Eventos de chave de API do Asaas (ACCESS_TOKEN_*) recebidos por webhook no auth-service e exibidos no diagnóstico do admin. event_id (id da entrega no Asaas) é único para o retry do Asaas não duplicar linha."
+      changes:
+        - createTable:
+            schemaName: auth
+            tableName: asaas_api_key_event
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: event_id
+                  type: VARCHAR(100)
+                  remarks: "id da entrega do webhook no Asaas; nulo se o payload não trouxer"
+                  constraints:
+                    nullable: true
+              - column:
+                  name: event_type
+                  type: VARCHAR(60)
+                  remarks: "ex.: ACCESS_TOKEN_EXPIRING_SOON, ACCESS_TOKEN_EXPIRED, ACCESS_TOKEN_DISABLED"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payload
+                  type: TEXT
+                  remarks: "corpo bruto do webhook (truncado), para investigação — o formato do evento não é tipado"
+                  constraints:
+                    nullable: true
+              - column:
+                  name: received_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+        - createIndex:
+            schemaName: auth
+            tableName: asaas_api_key_event
+            indexName: idx_auth_asaas_api_key_event_received
+            columns:
+              - column:
+                  name: received_at
+                  descending: true
+        - createIndex:
+            schemaName: auth
+            tableName: asaas_api_key_event
+            indexName: uk_auth_asaas_api_key_event_event_id
+            unique: true
+            columns:
+              - column:
+                  name: event_id
+      rollback:
+        - dropTable:
+            schemaName: auth
+            tableName: asaas_api_key_event

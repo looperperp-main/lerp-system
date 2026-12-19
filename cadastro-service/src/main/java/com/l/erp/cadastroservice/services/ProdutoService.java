@@ -220,6 +220,10 @@ public class ProdutoService {
         if (cstInformado ? !produto.getCstIbsCbs().matches("\\d{3}") : !simples) {
             throw new BusinessException(Constants.PRODUTO_CST_IBS_CBS_OBRIGATORIO, HttpStatus.BAD_REQUEST);
         }
+        // NBS é opcional (cNBS minOccurs=0 no XSD do ADN); se vier tem que ter 9 dígitos.
+        if (produto.getNbs() != null && !produto.getNbs().isBlank() && !produto.getNbs().matches("\\d{9}")) {
+            throw new BusinessException(Constants.PRODUTO_NBS_INVALIDO, HttpStatus.BAD_REQUEST);
+        }
         // CSOSN é obrigatório só para mercadoria do Simples (acima); nos demais casos é opcional,
         // mas se vier tem que ter 3 dígitos.
         if (produto.getCsosn() != null && !produto.getCsosn().isBlank() && !produto.getCsosn().matches("\\d{3}")) {

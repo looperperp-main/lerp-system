@@ -180,7 +180,7 @@ class EmissaoNfseCancelamentoTest {
         service.cancelar(ID);
 
         assertNull(documento.getMotivoCancelamento());
-        assertEquals(Constants.EMISSAO_ERRO_TRANSMISSAO_SEM_RESPOSTA, documento.getUltimoErro());
+        assertEquals(Constants.EMISSAO_ERRO_NFSE_SEM_RESPOSTA, documento.getUltimoErro());
         verify(documentoService, never()).aplicarTransicao(any(), any());
     }
 

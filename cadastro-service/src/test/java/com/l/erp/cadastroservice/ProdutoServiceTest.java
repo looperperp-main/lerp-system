@@ -136,7 +136,7 @@ class ProdutoServiceTest {
     private ProdutoDTO dto(UUID categoriaId, List<ProdutoEstoqueConfigDTO> estoqueConfigs) {
         return new ProdutoDTO(null, TENANT_ID, categoriaId, "SKU1", null, "Produto 1", null,
                 TipoProduto.MERCADORIA, FinalidadeProduto.REVENDA, "UN",
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true,
                 null, null, null, null, null, null, estoqueConfigs);
     }
 
@@ -328,6 +328,30 @@ class ProdutoServiceTest {
         assertThat(saved.getCodigoTributacaoNacional()).isEqualTo("010101");
     }
 
+    @Test
+    void create_servicoComNbsInvalido_lancaBadRequest() {
+        Produto mapped = servicoCompleto();
+        mapped.setNbs("1150110");
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(mapped);
+
+        assertThatThrownBy(() -> produtoService.create(TENANT_ID, USER_ID, dto(null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("NBS");
+    }
+
+    @Test
+    void create_servicoComNbsValidoOuVazio_salva() {
+        Produto comNbs = servicoCompleto();
+        comNbs.setNbs("115011000");
+        Produto semNbs = servicoCompleto();
+        semNbs.setNbs("");
+        when(mapper.toEntity(any(ProdutoDTO.class))).thenReturn(comNbs, semNbs);
+        when(produtoRepository.save(any(Produto.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(produtoService.create(TENANT_ID, USER_ID, dto(null, null)).getNbs()).isEqualTo("115011000");
+        assertThat(produtoService.create(TENANT_ID, USER_ID, dto(null, null)).getNbs()).isEmpty();
+    }
+
     private static Produto servicoCompleto() {
         Produto produto = new Produto();
         produto.setTipo(TipoProduto.SERVICO);
@@ -474,7 +498,7 @@ class ProdutoServiceTest {
                 null, null, null, null);
         ProdutoDTO dtoComPreco = new ProdutoDTO(null, TENANT_ID, null, "SKU1", null, "Produto 1", null,
                 TipoProduto.MERCADORIA, FinalidadeProduto.REVENDA, "UN",
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true,
                 null, null, null, null, List.of(precoSemAuditoria), null, null);
 
         when(produtoRepository.findByIdAndTenantId(id, TENANT_ID)).thenReturn(Optional.of(existing));

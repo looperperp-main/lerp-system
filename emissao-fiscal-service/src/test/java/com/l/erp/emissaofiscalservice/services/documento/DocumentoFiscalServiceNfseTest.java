@@ -156,7 +156,7 @@ class DocumentoFiscalServiceNfseTest {
         return new NfseRequestDTO(EMITENTE, "HOMOLOGACAO", "1", LocalDate.of(2026, 10, 3),
                 new NfseRequestDTO.Prestador("40152424000196", null, "ARCOS TECNOLOGIA LTDA", endereco, null, "3", "1", "0"),
                 null,
-                new NfseRequestDTO.Servico("010101", null, "Desenvolvimento de software", "3104007"),
+                new NfseRequestDTO.Servico("010101", null, "Desenvolvimento de software", "3104007", null),
                 new NfseRequestDTO.Valores(new BigDecimal(valor), "1", null, "1"));
     }
 }

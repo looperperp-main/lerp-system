@@ -99,7 +99,7 @@ public class EmissaoFiscalClient {
     }
 
     public record NfseServico(String codigoTributacaoNacional, String codigoTributacaoMunicipal, String descricao,
-                              String municipioPrestacao) {
+                              String municipioPrestacao, String nbs) {
     }
 
     public record NfseValores(BigDecimal valorServico, String tributacaoIssqn, BigDecimal aliquotaIssqn,

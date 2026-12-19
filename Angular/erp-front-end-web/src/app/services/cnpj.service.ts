@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { environment } from '../../environments/environment';
 
 export interface CnpjConsulta {
   cnpj: string;
@@ -14,7 +15,7 @@ export interface CnpjConsulta {
 
 @Injectable({ providedIn: 'root' })
 export class CnpjService {
-  private readonly API = 'http://localhost:8090/partner/api/v1/partners/cnpj';
+  private readonly API = `${environment.apiUrl}/partner/api/v1/partners/cnpj`;
 
   constructor(private http: HttpClient) {}
 
@@ -46,7 +47,11 @@ export class CnpjService {
   }
 
   aplicarMascara(value: string): string {
-    const d = value.replace(/[.\-\/]/g, '').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 14);
+    const d = value
+      .replace(/[.\-\/]/g, '')
+      .replace(/[^A-Z0-9]/gi, '')
+      .toUpperCase()
+      .slice(0, 14);
     if (d.length <= 2) return d;
     if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`;
     if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`;

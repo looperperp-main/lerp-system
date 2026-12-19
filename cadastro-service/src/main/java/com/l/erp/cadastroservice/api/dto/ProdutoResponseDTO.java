@@ -32,6 +32,7 @@ public class ProdutoResponseDTO extends RepresentationModel<ProdutoResponseDTO> 
     private String cstIbsCbs;
     private String csosn;
     private String codigoTributacaoNacional;
+    private String nbs;
     private String ean;
     private String cest;
     private String origem;

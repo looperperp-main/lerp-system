@@ -25,7 +25,10 @@ public class HttpNfseRestClient implements NfseRestClient {
     public Resposta enviar(String metodo, URI uri, String corpoJson, KeyStore keyStoreCliente, char[] senhaKeyStore) {
         try {
             SSLContext sslContext = HttpWebServiceClient.montarSslContext(keyStoreCliente, senhaKeyStore, null);
-            HttpClient httpClient = HttpClient.newBuilder().sslContext(sslContext).connectTimeout(TIMEOUT).build();
+            HttpClient httpClient = HttpClient.newBuilder().sslContext(sslContext)
+                    // O ADN responde RST_STREAM "Use HTTP/1.1" ao HTTP/2 (default do JDK) — força 1.1.
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .connectTimeout(TIMEOUT).build();
             HttpRequest.BodyPublisher corpo = corpoJson == null
                     ? HttpRequest.BodyPublishers.noBody()
                     : HttpRequest.BodyPublishers.ofString(corpoJson, StandardCharsets.UTF_8);

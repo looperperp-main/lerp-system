@@ -16,6 +16,7 @@ import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 
 /**
  * Client HTTP pro fiscal-service via Eureka (D4, spec/modulos/o2c-vendas/o2c-vendas.md §8): calcula IBS/CBS/IS/ISS
@@ -48,6 +49,20 @@ public class FiscalServiceClient {
     public FiscalServiceClient(@LoadBalanced RestClient.Builder restClientBuilder,
                                 @Value("${fiscal-service.url}") String baseUrl) {
         this.restClient = restClientBuilder.baseUrl(baseUrl).build();
+    }
+
+    /** Motivo que o fiscal-service devolveu no corpo (StandardError.message); fallback genérico se vier vazio. */
+    private static String detalheDoErro(HttpClientErrorException e) {
+        try {
+            Map<?, ?> corpo = e.getResponseBodyAs(Map.class);
+            Object mensagem = corpo != null ? corpo.get("message") : null;
+            if (mensagem != null && !mensagem.toString().isBlank()) {
+                return Constants.FISCAL_MENSAGENS_AMIGAVEIS.getOrDefault(mensagem.toString(), mensagem.toString());
+            }
+        } catch (RuntimeException ignorada) {
+            // corpo fora do padrão: cai no texto genérico
+        }
+        return Constants.PEDIDO_FISCAL_CALCULO_REJEITADO_SEM_DETALHE;
     }
 
     public ResultadoFiscalItem calcularItem(PedidoItem item, CadastroServiceClient.ProdutoRef produto,
@@ -85,8 +100,9 @@ public class FiscalServiceClient {
                     .body(OperacaoFiscalResultado.class);
             return ResultadoFiscalItem.from(resultado);
         } catch (HttpClientErrorException e) {
+            String nomeProduto = produto != null && produto.nome() != null ? produto.nome() : item.getProdutoId().toString();
             throw new BusinessException(
-                    String.format(Constants.PEDIDO_FISCAL_CALCULO_REJEITADO, item.getProdutoId(), e.getStatusText()),
+                    String.format(Constants.PEDIDO_FISCAL_CALCULO_REJEITADO, nomeProduto, detalheDoErro(e)),
                     HttpStatus.BAD_REQUEST);
         } catch (HttpServerErrorException e) {
             throw new BusinessException(Constants.FISCAL_SERVICE_INDISPONIVEL, HttpStatus.SERVICE_UNAVAILABLE);

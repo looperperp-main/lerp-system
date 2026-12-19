@@ -16,10 +16,13 @@ import { Plans } from './pages/cadastros/plans/plans';
 import { Subscription } from './pages/cadastros/subscription/subscription';
 import { Invoices } from './pages/cadastros/invoices/invoices';
 import { FilaInterna } from './pages/admin/fila-interna/fila-interna';
+import { Exportacoes } from './pages/admin/exportacoes/exportacoes';
+import { Importacoes } from './pages/admin/importacoes/importacoes';
 import { Rastreador } from './pages/admin/diagnostico/rastreador';
 import { Saude } from './pages/admin/diagnostico/saude';
 import { Logs } from './pages/admin/diagnostico/logs';
 import { Jobs } from './pages/admin/diagnostico/jobs';
+import { ChavesApi } from './pages/admin/diagnostico/chaves-api';
 import { authGuard } from './util/authguard';
 
 export const routes: Routes = [
@@ -49,10 +52,13 @@ export const routes: Routes = [
       { path: 'cadastros/invoices', component: Invoices },
       { path: 'audit', component: Audit },
       { path: 'fila-interna', component: FilaInterna },
+      { path: 'exportacoes', component: Exportacoes },
+      { path: 'importacoes', component: Importacoes },
       { path: 'diagnostico/rastreador', component: Rastreador },
       { path: 'diagnostico/saude', component: Saude },
       { path: 'diagnostico/logs', component: Logs },
       { path: 'diagnostico/jobs', component: Jobs },
+      { path: 'diagnostico/chaves-api', component: ChavesApi },
     ],
   },
 ];

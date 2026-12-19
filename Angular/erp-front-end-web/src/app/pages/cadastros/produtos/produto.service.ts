@@ -5,7 +5,7 @@ import { environment } from '../../../../environments/environment';
 import { Produto } from './produto.model';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class ProdutoService {
   private readonly apiUrl = `${environment.apiUrl}/api/v1/produtos`;
@@ -17,9 +17,7 @@ export class ProdutoService {
   constructor(private http: HttpClient) {}
 
   getAll(page: number, size: number): Observable<any> {
-    const params = new HttpParams()
-      .set('page', page.toString())
-      .set('size', size.toString());
+    const params = new HttpParams().set('page', page.toString()).set('size', size.toString());
     return this.http.get<any>(this.apiUrl, { params });
   }
 

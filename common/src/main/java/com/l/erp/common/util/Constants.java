@@ -2,6 +2,8 @@ package com.l.erp.common.util;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public class Constants {
@@ -292,6 +294,8 @@ public class Constants {
             "Origem da mercadoria é obrigatória para produto do tipo MERCADORIA e deve ser de 0 a 8";
     public static final String PRODUTO_CODIGO_TRIBUTACAO_NACIONAL_INVALIDO =
             "Código de tributação nacional (cTribNac) é obrigatório para produto do tipo SERVICO e deve ter 6 dígitos";
+    public static final String PRODUTO_NBS_INVALIDO =
+            "NBS deve ter 9 dígitos numéricos (ex.: 115011000)";
     public static final String PRODUTO_PRECO_VIGENCIA_INVALIDA =
             "Início de vigência do preço não pode ser posterior ao fim de vigência";
     public static final String PRODUTO_PRECO_VIGENCIA_SOBREPOSTA =
@@ -397,6 +401,10 @@ public class Constants {
     public static final String OWNER_ROLE_CONCESSAO_NAO_AUTORIZADA =
             "Apenas um proprietário do tenant pode conceder a role de proprietário a um usuário";
 
+    // Teto de delegação: não se concede a uma role permissão que o próprio ator não possui
+    public static final String PERMISSAO_DELEGACAO_ACIMA_DO_TETO =
+            "Você não pode conceder uma permissão que você mesmo não possui";
+
     // Origem do cadastro (created_by)
     public static final String SELF_REGISTRATION = "self-registration";
     public static final String SELF_ACTIVATION = "self-activation";
@@ -417,7 +425,18 @@ public class Constants {
     // Segredo compartilhado gateway -> serviços internos (cadastro/partner/billing), prova de que
     // a request passou pelo gateway e não bateu direto no serviço (issue #62)
     public static final String HEADER_INTERNAL_SECRET = "X-Internal-Secret";
+    // Authority concedida a quem apresenta o segredo interno válido (ex.: proxy do painel de diagnóstico -> /actuator/loggers)
+    public static final String AUTHORITY_INTERNAL = "INTERNAL";
     public static final String HEADER_ASAAS_ACCESS_TOKEN = "asaas-access-token";
+    // Eventos de chave de API do Asaas (ACCESS_TOKEN_CREATED/EXPIRING_SOON/EXPIRED/DISABLED/...) recebidos pelo auth-service
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_PREFIX = "ACCESS_TOKEN_";
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_EXPIRING_SOON = "ACCESS_TOKEN_EXPIRING_SOON";
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_EXPIRED = "ACCESS_TOKEN_EXPIRED";
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_DISABLED = "ACCESS_TOKEN_DISABLED";
+    public static final String ASAAS_EVENT_ACCESS_TOKEN_DELETED = "ACCESS_TOKEN_DELETED";
+    public static final String SEVERITY_CRITICAL = "CRITICO";
+    public static final String SEVERITY_WARNING = "ATENCAO";
+    public static final String SEVERITY_INFO = "INFO";
     public static final String HEADER_CORRELATION_ID = "X-Correlation-ID";
 
     // Chave do MDC que carrega o correlationId em toda a thread da requisição (log + corpo de erro).
@@ -469,7 +488,10 @@ public class Constants {
     /** indTotTrib = 0: o emitente opta por não informar valor aproximado de tributos. A CONFIRMAR para ME/EPP. */
     public static final String NFSE_IND_TOT_TRIB_NAO_INFORMA = "0";
     public static final int NFSE_MENSAGEM_MAX = 500;
-    public static final String NFSE_VERSAO_LEIAUTE = "1.00";
+    // finNFSe (NT 009, leiaute 1.02): 0 = NFS-e regular.
+    public static final String NFSE_FINALIDADE_REGULAR = "0";
+    // indDest (leiaute 1.02): 0 = o destinatário é o próprio tomador/adquirente.
+    public static final String NFSE_IND_DEST_PROPRIO_TOMADOR = "0";
     public static final String NFSE_VERSAO_APLICATIVO = "ERP-VSD-1.0";
     public static final String NFSE_CODIGO_EVENTO_CANCELAMENTO = "101101";
     public static final String NFSE_DESCRICAO_EVENTO_CANCELAMENTO = "Cancelamento de NFS-e";
@@ -565,6 +587,8 @@ public class Constants {
             "Falha interna ao transmitir o documento. A equipe técnica foi avisada.";
     public static final String EMISSAO_ERRO_TRANSMISSAO_SEM_RESPOSTA =
             "A SEFAZ não respondeu ao documento após várias tentativas. A equipe técnica foi avisada.";
+    public static final String EMISSAO_ERRO_NFSE_SEM_RESPOSTA =
+            "O provedor da NFS-e não respondeu ao documento após várias tentativas. A equipe técnica foi avisada.";
     public static final String NFE_CSTAT_LOTE_RECEBIDO = "103";
     public static final String NFE_CSTAT_LOTE_EM_PROCESSAMENTO = "105";
     public static final String NFE_CSTAT_LOTE_PROCESSADO = "104";
@@ -753,6 +777,18 @@ public class Constants {
     public static final BigDecimal FISCAL_COFINS_CUMULATIVO_PCT = new BigDecimal("3.00");
     public static final String FISCAL_CST_PIS_COFINS_TRIBUTAVEL_BASICA = "01";
 
+    // Base de IBS/CBS sem os tributos legados (LC 214/2025 art. 12 — PENDENTE de confirmação do
+    // contador; flag fiscal.base-ibs-cbs.excluir-tributos-legado, default desligado). Placeholders:
+    // base resultante, ICMS, ISS, PIS, COFINS excluídos.
+    public static final String FISCAL_MEMORIA_BASE_SEM_LEGADO =
+            "Base IBS/CBS sem tributos legados (LC 214 art. 12): %s (excluídos ICMS %s, ISS %s, PIS %s, COFINS %s)";
+
+    // POST /fiscal/calcular-documento — rateio do cabeçalho (frete/seguro/outras/desconto) nos itens.
+    // Componente informado no cabeçalho E no item é ambíguo (duplicaria o valor) — 400.
+    public static final String FISCAL_DOCUMENTO_COMPONENTE_DUPLICADO = "FISCAL_DOCUMENTO_COMPONENTE_DUPLICADO";
+    public static final String FISCAL_MEMORIA_RATEIO_DOCUMENTO =
+            "Rateio do cabeçalho do documento: frete %s, seguro %s, outras despesas %s, desconto %s";
+
     // Fatia 3e — retenção na fonte (ISS/IRRF/CSRF/INSS), dentro do motor (spec §3, decisão de
     // 30/07/2026). Tributo de fiscal.retencao_config; mesmos valores de Constants.TRIBUTO_*.
     public static final String TRIBUTO_IRRF = "IRRF";
@@ -883,6 +919,29 @@ public class Constants {
     public static final String FISCAL_SERVICE_INDISPONIVEL = "Serviço fiscal indisponível, tente novamente";
     // Placeholders: produtoId, motivo devolvido pelo fiscal-service (ex.: FISCAL_CCLASSTRIB_OBRIGATORIO).
     public static final String PEDIDO_FISCAL_CALCULO_REJEITADO = "Cálculo fiscal rejeitado para o produto %s: %s";
+    // Códigos do motor fiscal que chegam ao usuário no faturamento, traduzidos (PT-BR). Código fora
+    // desta lista é mostrado como veio.
+    public static final java.util.Map<String, String> FISCAL_MENSAGENS_AMIGAVEIS = java.util.Map.ofEntries(
+            java.util.Map.entry(FISCAL_CCLASSTRIB_OBRIGATORIO,
+                    "informe a classificação tributária (cClassTrib) no cadastro do serviço."),
+            java.util.Map.entry(FISCAL_CCLASSTRIB_INVALIDO_PARA_SERVICO,
+                    "o cClassTrib informado não vale para o Código do Serviço (item da LC 116, ex.: 01.06). Confira os dois no cadastro do produto."),
+            java.util.Map.entry(FISCAL_NCM_OU_SERVICO_OBRIGATORIO,
+                    "o produto precisa de NCM (mercadoria) ou Código do Serviço (serviço)."),
+            java.util.Map.entry(FISCAL_NCM_E_SERVICO_CONFLITANTES,
+                    "o produto tem NCM e Código do Serviço ao mesmo tempo. Deixe só um."),
+            java.util.Map.entry(FISCAL_NCM_NAO_ENCONTRADO,
+                    "o NCM do produto não existe na tabela fiscal."),
+            java.util.Map.entry(FISCAL_ISS_SEM_COBERTURA,
+                    "não há alíquota de ISS cadastrada para o município e o serviço."),
+            java.util.Map.entry(FISCAL_ICMS_SEM_COBERTURA,
+                    "não há alíquota de ICMS cadastrada para as UFs da operação."),
+            java.util.Map.entry(FISCAL_VIGENCIA_SEM_COBERTURA,
+                    "não há tabela fiscal vigente para a data da operação."),
+            java.util.Map.entry(FISCAL_UF_OBRIGATORIA_TRANSICAO,
+                    "falta a UF do cliente. Confira o endereço dele."));
+    public static final String PEDIDO_FISCAL_CALCULO_REJEITADO_SEM_DETALHE =
+            "confira a classificação tributária (cClassTrib), o NCM ou código do serviço do produto e o endereço do cliente.";
     // Default do request ao fiscal-service para serviço — NFS-e não tem CFOP no XML, o valor só é
     // sinal interno de SAÍDA para o motor (mercadoria resolve o CFOP real via fiscal.cfop_regra,
     // Etapa 0 — ver ponytail em FiscalServiceClient). Regime tributário do emitente ainda não é
@@ -1081,4 +1140,308 @@ public class Constants {
     // publicado desde já, sem consumidor (decisão do usuário, ver spec/p2p-compras.md).
     public static final String NFE_ENTRADA_APROVADA_TOPIC = "nfe.entrada.aprovada";
     public static final String AUDIT_ACAO_RECEBIMENTO_FATURADO = "RECEBIMENTO_FATURADO";
+
+    // Migração de dados (migracao-service, spec/onboarding-pagamento/{exportacao,migracao}-dados-syax.md)
+    // Vocabulário de entity_type com destino no MVP (mesmo do seed de canonical_schema_field).
+    public static final String MIGRACAO_ENTIDADE_CLIENTE = "CUSTOMER";
+    public static final String MIGRACAO_ENTIDADE_PRODUTO = "PRODUCT";
+    public static final String MIGRACAO_SCHEMA_VERSION_ATUAL = "1.0";
+
+    // Permissões (seed em migracao-schema-002.yaml)
+    public static final String MIGRACAO_DOMINIO_PERMISSAO = "MIGRACAO";
+    public static final String MIGRACAO_AUTH_EXPORTAR = "MIGRACAO_EXPORTAR";
+    public static final String MIGRACAO_AUTH_IMPORTAR = "MIGRACAO_IMPORTAR";
+
+    // Export — estados do batch (spec exportacao-dados-syax.md §6)
+    public static final String EXPORT_STATUS_REQUESTED = "REQUESTED";
+    public static final String EXPORT_STATUS_PROCESSING = "PROCESSING";
+    public static final String EXPORT_STATUS_READY = "READY";
+    public static final String EXPORT_STATUS_DOWNLOADED = "DOWNLOADED";
+    public static final String EXPORT_STATUS_EXPIRED = "EXPIRED";
+    public static final String EXPORT_STATUS_FAILED = "FAILED";
+
+    public static final String EXPORT_FORMATO_XLSX = "XLSX";
+    public static final String EXPORT_FORMATO_CSV = "CSV";
+
+    // Export — ações do export_audit_log
+    public static final String EXPORT_AUDIT_REQUESTED = "REQUESTED";
+    public static final String EXPORT_AUDIT_GENERATED = "GENERATED";
+    public static final String EXPORT_AUDIT_DOWNLOADED = "DOWNLOADED";
+    public static final String EXPORT_AUDIT_DOWNLOAD_DENIED = "DOWNLOAD_DENIED";
+    public static final String EXPORT_AUDIT_EXPIRED = "EXPIRED";
+
+    public static final String EXPORT_MOTIVO_CANCELAMENTO = "CANCELLATION";
+    public static final Set<String> EXPORT_MOTIVOS = Set.of("ROUTINE_BACKUP", "CANCELLATION", "AUDIT", "OTHER");
+
+    // Export — catálogo DESCOBERTO do information_schema dentro destes schemas (tabela nova com
+    // tenant_id entra sozinha, sem mexer em código) menos a lista de exclusão abaixo.
+    public static final List<String> EXPORT_SCHEMAS = List.of("cadastros", "compras", "emissao", "estoque", "vendas");
+    // schema.tabela que NUNCA exportam: certificado_digital guarda a chave privada do e-CNPJ A1;
+    // configuracao_nfse/credenciamento_sefaz podem guardar credencial; o resto é técnico.
+    public static final Set<String> EXPORT_TABELAS_EXCLUIDAS = Set.of(
+            "emissao.certificado_digital", "emissao.idempotency_key", "emissao.outbox_evento",
+            "emissao.configuracao_nfse", "emissao.credenciamento_sefaz");
+    // Primeira que existir na tabela vira o filtro de período; nenhuma = tabela sempre completa.
+    public static final List<String> EXPORT_COLUNAS_DATA = List.of("created_at", "ocorrido_em", "criada_em", "data_fechamento");
+    public static final String EXPORT_COLUNA_TENANT = "tenant_id";
+    /** Trechos de nome de coluna que sugerem segredo (senha, token, credencial): tabela exportada com uma delas gera WARN + métrica para revisão. */
+    public static final List<String> EXPORT_COLUNAS_SENSIVEIS = List.of("senha", "secret", "token", "csc", "password", "credencial", "chave_privada");
+    public static final String EXPORT_METRICA_COLUNA_SENSIVEL = "export_catalogo_coluna_sensivel_total";
+    public static final int EXPORT_FETCH_SIZE = 1000;
+    // Teto do formato XLSX por aba (1.048.576 menos o cabeçalho).
+    public static final int EXPORT_XLSX_MAX_LINHAS = 1_048_575;
+    public static final int EXPORT_MAX_TENTATIVAS = 3;
+    // Resultado de uma execução de extração (tag "resultado" das métricas) e nomes das métricas do export.
+    public static final String EXPORT_RESULTADO_PRONTO = "pronto";
+    public static final String EXPORT_RESULTADO_FALHA = "falha";
+    public static final String EXPORT_RESULTADO_RETRY = "retry";
+    public static final String EXPORT_RESULTADO_PERDIDO = "perdido";
+    public static final String EXPORT_METRICA_EXECUCOES = "export_execucoes_total";
+    public static final String EXPORT_METRICA_DURACAO = "export_duracao_segundos";
+    public static final String EXPORT_METRICA_MANUTENCAO = "export_manutencao_total";
+    public static final String EXPORT_METRICA_EMAIL = "export_email_total";
+    public static final String EXPORT_EMAIL_RESULTADO_PUBLICADO = "publicado";
+    // Textos do e-mail do export (renderizados pelo auth-service).
+    public static final String EXPORT_EMAIL_ASSUNTO_PRONTO = "Sua exportação de dados está pronta";
+    public static final String EXPORT_EMAIL_TITULO_PRONTO = "Sua exportação de dados está pronta para download.";
+    public static final String EXPORT_EMAIL_ASSUNTO_EXPIRA = "Sua exportação de dados expira em breve";
+    public static final String EXPORT_EMAIL_TITULO_EXPIRA = "Sua exportação de dados expira em menos de 24 horas e ainda não foi baixada.";
+    public static final String EXPORT_EMAIL_BOTAO_POSSE = "Baixar meus dados";
+    public static final String EXPORT_EMAIL_BOTAO_TELA = "Abrir Exportar Dados";
+    public static final String EXPORT_TELA_CAMINHO = "/web/dados/exportar";
+    public static final String IMPORT_METRICA_MANUTENCAO = "import_manutencao_total";
+    /** Spec export §7: pedido → READY acima disso é degradação (alerta interno). */
+    public static final int EXPORT_SLA_PRONTO_MINUTOS = 15;
+    public static final String EXPORT_METRICA_PRONTO_APOS_PEDIDO = "export_pronto_apos_pedido_segundos";
+    public static final String EXPORT_METRICA_ALERTA = "export_alerta_total";
+    public static final String EXPORT_ALERTA_TIPO_LENTO = "lento";
+    public static final String EXPORT_ALERTA_TIPO_FALHA_DEFINITIVA = "falha_definitiva";
+    public static final String EXPORT_ALERTA_LENTO = "ALERTA export: {} do tenant {} levou {} min do pedido até ficar pronto (limite {} min)";
+    public static final String EXPORT_ALERTA_FALHA_DEFINITIVA = "ALERTA export: {} do tenant {} falhou de vez na tentativa {} ({})";
+    /** Spec export §10: export de cancelamento é sinal de churn, o CS entra em contato (o export em si nunca é atrasado). */
+    public static final String EXPORT_ALERTA_CANCELAMENTO = "ALERTA CS: tenant {} pediu um export de cancelamento ({}); entrar em contato para entender o motivo";
+
+    public static final String EXPORT_GRUPO_EMISSAO_ROTULO = "Emissão Fiscal";
+
+    public static final String EXPORT_ESCOPO_VAZIO = "Selecione ao menos uma tabela para exportar";
+    public static final String EXPORT_TABELA_INDISPONIVEL = "Tabela não disponível para exportação: %s";
+    public static final String EXPORT_PERIODO_INVALIDO = "A data final não pode ser anterior à data inicial";
+    public static final String EXPORT_FORMATO_INVALIDO = "Formato inválido. Use XLSX ou CSV";
+    public static final String EXPORT_MOTIVO_INVALIDO = "Motivo inválido";
+    public static final String EXPORT_NAO_ENCONTRADO = "Exportação não encontrada";
+    public static final String EXPORT_FALHA_GERACAO = "Não foi possível gerar a exportação";
+    public static final String EXPORT_XLSX_LIMITE_EXCEDIDO = "A tabela %s excede o limite do XLSX; solicite a exportação em CSV";
+
+    // Download (fatia 2)
+    public static final String EXPORT_EXPIRADA = "Esta exportação expirou. Solicite uma nova exportação";
+    public static final String EXPORT_ARQUIVO_INDISPONIVEL = "Os arquivos desta exportação não estão mais disponíveis. Solicite uma nova exportação";
+    public static final String EXPORT_CONTENT_TYPE_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    public static final String EXPORT_CONTENT_TYPE_ZIP = "application/zip";
+
+    // Suporte (admin da plataforma): vê metadados dos exports de qualquer tenant, nunca o conteúdo
+    public static final String MIGRACAO_AUTH_ADMIN = "ROLE_APP_OWNER";
+    public static final Set<String> EXPORT_STATUS_TODOS = Set.of(EXPORT_STATUS_REQUESTED, EXPORT_STATUS_PROCESSING,
+            EXPORT_STATUS_READY, EXPORT_STATUS_DOWNLOADED, EXPORT_STATUS_EXPIRED, EXPORT_STATUS_FAILED);
+    public static final String EXPORT_STATUS_INVALIDO = "Status inválido";
+
+    // Manutenção (fatia 3)
+    public static final int EXPORT_TIMEOUT_PROCESSAMENTO_MIN = 30;
+    /** Espera antes de reenfileirar um batch REQUESTED esquecido (reinício do serviço) ou que falhou e aguarda retry. */
+    public static final int EXPORT_ESPERA_RETRY_MIN = 5;
+    public static final int EXPORT_LOTE_MANUTENCAO = 100;
+    public static final String EXPORT_FALHA_TIMEOUT = "A geração da exportação excedeu o tempo limite. Solicite uma nova exportação";
+
+    // Export — e-mails (fatia 3) e download de posse (fatia 4, spec export §7 e §10.1)
+    /** O migracao-service não envia e-mail: publica aqui e o auth-service, que tem o SMTP e os usuários, envia. */
+    public static final String EXPORT_TOPIC_EMAIL = "migracao.email.notification";
+    public static final String EXPORT_EMAIL_PRONTO = "EXPORT_PRONTO";
+    public static final String EXPORT_EMAIL_EXPIRA_EM_BREVE = "EXPORT_EXPIRA_EM_BREVE";
+    public static final int EXPORT_AVISO_EXPIRACAO_HORAS = 24;
+    /** Rota pública (sem sessão) do download de posse; o gateway e o InternalRequestFilter usam o mesmo prefixo. */
+    public static final String EXPORT_POSSE_PREFIXO = "/migracao/exports/posse/";
+    /** Uso limitado do link de posse (token = credencial sem sessão): passou disso, 404 e DOWNLOAD_DENIED. */
+    public static final int EXPORT_POSSE_MAX_DOWNLOADS = 3;
+    /** Ações de auditoria (Kafka audit.events) do migracao-service: trilha de quem baixou/enviou/confirmou dados do tenant. */
+    public static final String AUDIT_MIGRACAO_EXPORT_BAIXADO = "MIGRACAO_EXPORT_BAIXADO";
+    public static final String AUDIT_MIGRACAO_IMPORT_ENVIADO = "MIGRACAO_IMPORT_ENVIADO";
+    public static final String AUDIT_MIGRACAO_IMPORT_CONFIRMADO = "MIGRACAO_IMPORT_CONFIRMADO";
+    public static final String AUDIT_MIGRACAO_PREVIA_ENVIADA = "MIGRACAO_PREVIA_ENVIADA";
+    public static final String AUDIT_MIGRACAO_ALVO_EXPORT = "EXPORT_BATCH";
+    public static final String AUDIT_MIGRACAO_ALVO_IMPORT = "IMPORT_BATCH";
+    /** Cota por tenant: exports em andamento (REQUESTED/PROCESSING) e pedidos nas últimas 24 h. Passou, 429. */
+    public static final int EXPORT_MAX_ATIVOS = 2;
+    public static final int EXPORT_MAX_POR_DIA = 10;
+    public static final String EXPORT_LIMITE_ATIVOS = "Já há exportações em andamento. Aguarde terminarem para pedir outra.";
+    public static final String EXPORT_LIMITE_DIARIO = "Limite diário de exportações atingido. Tente novamente amanhã ou fale com o suporte.";
+    /** Cota por tenant: importações ainda não concluídas (nem DONE nem FAILED). */
+    public static final int IMPORT_MAX_ABERTOS = 10;
+    public static final String IMPORT_LIMITE_ABERTOS = "Há importações demais em aberto. Conclua ou descarte as pendentes antes de enviar outro arquivo.";
+    /** IP real do cliente, resolvido pelo gateway (que descarta o que o cliente mandar com este nome). */
+    public static final String HEADER_CLIENT_IP = "X-Client-Ip";
+
+    // Import — estados do import_batch (spec migracao-dados-syax.md §5)
+    public static final String IMPORT_STATUS_UPLOADED = "UPLOADED";
+    public static final String IMPORT_STATUS_VALIDATING = "VALIDATING";
+    public static final String IMPORT_STATUS_AWAITING_FIX = "AWAITING_FIX";
+    public static final String IMPORT_STATUS_READY = "READY";
+    public static final String IMPORT_STATUS_PROMOTING = "PROMOTING";
+    public static final String IMPORT_STATUS_DONE = "DONE";
+    public static final String IMPORT_STATUS_FAILED = "FAILED";
+
+    // Import — estados da raw_import_row e trilhas de origem
+    public static final String IMPORT_LINHA_PENDING = "PENDING";
+    public static final String IMPORT_LINHA_VALID = "VALID";
+    public static final String IMPORT_LINHA_ERROR = "ERROR";
+    public static final String IMPORT_TRILHA_TEMPLATE = "TEMPLATE";
+    public static final String IMPORT_TRILHA_SELF_MAPPED = "SELF_MAPPED";
+    public static final String IMPORT_TRILHA_CONCIERGE = "CONCIERGE";
+
+    // Import — limites (spec §10) e lotes de trabalho
+    public static final int IMPORT_MAX_LINHAS = 50_000;
+    /** Limite de uma célula do Excel: campo CSV maior que isso não é dado, é ataque ou arquivo quebrado (aspas sem fechar). */
+    public static final int IMPORT_CAMPO_MAX_CHARS = 32_767;
+    /** Tamanho da coluna failure_reason de export_batch e import_batch (VARCHAR(300)): motivo maior estoura o UPDATE. */
+    public static final int MIGRACAO_FALHA_MOTIVO_MAX = 300;
+    // Respostas do GlobalExceptionHandler para upload (413) e requisição multipart incompleta (400).
+    public static final String UPLOAD_MUITO_GRANDE_TITULO = "Arquivo muito grande";
+    public static final String UPLOAD_MUITO_GRANDE_MENSAGEM = "O arquivo enviado excede o tamanho máximo permitido.";
+    public static final String REQUISICAO_INCOMPLETA_MENSAGEM = "Requisição incompleta. Confira se todos os campos e o arquivo foram enviados.";
+    /** Tamanho da coluna import_batch.original_file_name. */
+    public static final int IMPORT_NOME_ARQUIVO_MAX = 255;
+    /** Texto que começa com um destes caracteres vira fórmula ao abrir o CSV no Excel (injeção de fórmula): o export prefixa com apóstrofo. */
+    public static final String CSV_GATILHOS_FORMULA = "=+-@\t\r";
+    /** Teto do que uma entrada do XLSX pode descomprimir (o limite padrão do POI é 4 GB; o upload é de até 50 MB). */
+    public static final long IMPORT_XLSX_ENTRADA_MAX_BYTES = 256L * 1024 * 1024;
+    /** Razão mínima compactado/descompactado do POI: abaixo disso é zip bomb (mesmo valor padrão do POI, fixado de propósito). */
+    public static final double IMPORT_XLSX_RAZAO_MIN_INFLATE = 0.01;
+    public static final int IMPORT_LOTE = 1000;
+    public static final int IMPORT_PAGINA_ERROS_MAX = 500;
+    public static final String IMPORT_EXTENSAO_XLSX = "xlsx";
+    public static final String IMPORT_EXTENSAO_CSV = "csv";
+    public static final String IMPORT_CONTENT_TYPE_CSV = "text/csv; charset=UTF-8";
+    // Import: valores fixos do modelo, das regras e dos promotores. Validador, modelo XLSX e promoção leem daqui (uma fonte só).
+    public static final String IMPORT_PESSOA_PF = "PF";
+    public static final String IMPORT_PESSOA_PJ = "PJ";
+    public static final List<String> IMPORT_OPCOES_PF_PJ = List.of(IMPORT_PESSOA_PF, IMPORT_PESSOA_PJ);
+    public static final String IMPORT_PRODUTO_MERCADORIA = "MERCADORIA";
+    public static final String IMPORT_PRODUTO_SERVICO = "SERVICO";
+    public static final List<String> IMPORT_OPCOES_TIPO_PRODUTO = List.of(IMPORT_PRODUTO_MERCADORIA, IMPORT_PRODUTO_SERVICO);
+    public static final List<String> IMPORT_OPCOES_IND_IE_DEST = List.of("CONTRIBUINTE_ICMS", "ISENTO", "NAO_CONTRIBUINTE");
+    public static final List<String> IMPORT_OPCOES_SIM_NAO = List.of("SIM", "NAO");
+    public static final String IMPORT_ROTULO_SIM = "Sim";
+    public static final String IMPORT_ROTULO_NAO = "Não";
+    public static final List<String> IMPORT_MODELO_COLUNAS_INSTRUCOES = List.of("Campo", "Obrigatório", "Como preencher");
+    public static final Set<String> IMPORT_VALORES_VERDADEIRO = Set.of("SIM", "S", "TRUE", "VERDADEIRO", "1");
+    public static final Set<String> IMPORT_VALORES_FALSO = Set.of("NAO", "N", "FALSE", "FALSO", "0");
+    public static final String IMPORT_FORMATO_DATA_BR = "dd/MM/uuuu";
+    // Nomes dos campos do schema canônico CUSTOMER (canonical_schema_field.field_name): o promotor lê o staging por eles.
+    public static final String IMPORT_CAMPO_TIPO = "tipo";
+    public static final String IMPORT_CAMPO_DOCUMENTO = "documento";
+    public static final String IMPORT_CAMPO_NOME_RAZAO = "nome_razao";
+    public static final String IMPORT_CAMPO_APELIDO_FANTASIA = "apelido_fantasia";
+    public static final String IMPORT_CAMPO_RG = "rg";
+    public static final String IMPORT_CAMPO_DATA_NASCIMENTO = "data_nascimento";
+    public static final String IMPORT_CAMPO_IND_IE_DEST = "ind_ie_dest";
+    public static final String IMPORT_CAMPO_ATIVO = "ativo";
+    public static final Set<String> IMPORT_ENTIDADES = Set.of(MIGRACAO_ENTIDADE_CLIENTE, MIGRACAO_ENTIDADE_PRODUTO);
+    // Campo que identifica o registro no destino (spec §9.1): duplicado no mesmo arquivo é erro.
+    public static final java.util.Map<String, String> IMPORT_CHAVE_NATURAL = java.util.Map.of(
+            MIGRACAO_ENTIDADE_CLIENTE, "documento", MIGRACAO_ENTIDADE_PRODUTO, "sku");
+
+    // Import — tipos de dado e regras de validação de canonical_schema_field
+    public static final String IMPORT_TIPO_DATE = "DATE";
+    public static final String IMPORT_TIPO_BOOLEAN = "BOOLEAN";
+    public static final String IMPORT_TIPO_DECIMAL = "DECIMAL";
+    public static final String IMPORT_REGRA_ENUM_PF_PJ = "ENUM_PF_PJ";
+    public static final String IMPORT_REGRA_CPF_CNPJ_DV = "CPF_CNPJ_DV";
+    public static final String IMPORT_REGRA_NCM_8 = "NCM_8";
+    public static final String IMPORT_REGRA_ENUM_TIPO_PRODUTO = "ENUM_TIPO_PRODUTO";
+    public static final String IMPORT_REGRA_ENUM_IND_IE_DEST = "ENUM_IND_IE_DEST";
+    public static final String IMPORT_REGRA_EAN = "EAN_DIGITOS";
+
+    // Import — mensagens (PT-BR, acionáveis: dizem o que fazer)
+    public static final String IMPORT_ENTIDADE_INVALIDA = "Tipo de importação inválido. Use Clientes ou Produtos";
+    public static final String IMPORT_FORMATO_INVALIDO = "Formato de arquivo não aceito. Envie um arquivo .xlsx ou .csv";
+    public static final String IMPORT_ARQUIVO_VAZIO = "Selecione um arquivo para importar";
+    public static final String IMPORT_ARQUIVO_GRANDE = "O arquivo excede o limite de 50 MB. Divida-o em arquivos menores e envie um de cada vez";
+    public static final String IMPORT_ARQUIVO_ILEGIVEL = "Não foi possível ler o arquivo. Confira se ele não está corrompido ou protegido por senha e baixe o modelo do SYAX para preencher";
+    public static final String IMPORT_ARQUIVO_SEM_DADOS = "O arquivo não tem nenhuma linha de dados abaixo do cabeçalho";
+    public static final String IMPORT_COLUNAS_AUSENTES = "O arquivo não segue o modelo do SYAX. Colunas obrigatórias ausentes: %s. Baixe o modelo e preencha-o";
+    public static final String IMPORT_CAMPO_GRANDE = "O arquivo tem um campo com mais de 32.767 caracteres. Confira se há aspas sem fechar e envie novamente";
+    public static final String IMPORT_LIMITE_LINHAS = "O arquivo tem mais de 50.000 linhas. Divida-o em arquivos menores e envie um de cada vez";
+    public static final String IMPORT_NAO_ENCONTRADO = "Importação não encontrada";
+    public static final String IMPORT_FALHA_CARGA = "Não foi possível processar o arquivo agora. Tente novamente em alguns minutos";
+    public static final String IMPORT_FALHA_VALIDACAO ="Não foi possível validar o arquivo. Envie-o novamente ou contate o suporte";
+    public static final String IMPORT_CAMPO_OBRIGATORIO = "Campo obrigatório";
+    public static final String IMPORT_CAMPO_TAMANHO = "Máximo de %d caracteres";
+    public static final String IMPORT_DATA_INVALIDA = "Data inválida. Use AAAA-MM-DD ou DD/MM/AAAA";
+    public static final String IMPORT_BOOLEAN_INVALIDO = "Valor inválido. Use SIM ou NAO";
+    public static final String IMPORT_DECIMAL_INVALIDO = "Número inválido";
+    public static final String IMPORT_PF_PJ_INVALIDO = "Tipo inválido. Use PF ou PJ";
+    public static final String IMPORT_DOCUMENTO_INVALIDO = "CPF ou CNPJ inválido (dígito verificador não confere)";
+    public static final String IMPORT_DOCUMENTO_TIPO = "O documento não condiz com o tipo: PF exige CPF e PJ exige CNPJ";
+    public static final String IMPORT_NCM_INVALIDO = "NCM inválido. Informe 8 dígitos";
+    public static final String IMPORT_TIPO_PRODUTO_INVALIDO = "Tipo inválido. Use MERCADORIA ou SERVICO";
+    public static final String IMPORT_IND_IE_INVALIDO = "Indicador inválido. Use CONTRIBUINTE_ICMS, ISENTO ou NAO_CONTRIBUINTE";
+    public static final String IMPORT_EAN_INVALIDO = "Código de barras inválido. Informe 8, 12, 13 ou 14 dígitos";
+    public static final String IMPORT_CHAVE_REPETIDA = "Valor repetido: já aparece na linha %d";
+    // Nome do arquivo de modelo para download: modelo-{rótulo}.{xlsx|csv}
+    public static final java.util.Map<String, String> IMPORT_ROTULO_ARQUIVO = java.util.Map.of(
+            MIGRACAO_ENTIDADE_CLIENTE, "clientes", MIGRACAO_ENTIDADE_PRODUTO, "produtos");
+    public static final String IMPORT_ABA_INSTRUCOES = "instrucoes";
+
+    // Import — promoção (spec §11) e manutenção (spec §12/§12.1)
+    public static final String IMPORT_LINHA_PROMOVIDA = "PROMOTED";
+    /** Linha válida cujo registro já existia no destino: o cadastro existente é mantido, nunca sobrescrito. */
+    public static final String IMPORT_LINHA_IGNORADA = "SKIPPED";
+    public static final String IMPORT_ESTAB_ORDEM_MATRIZ = "0001";
+    public static final int IMPORT_TIMEOUT_VALIDACAO_MIN = 15;
+    public static final int IMPORT_TIMEOUT_PROMOCAO_MIN = 5;
+    /** UPLOADED é transitório (carga + início da validação): parado além disso, a JVM caiu no meio. */
+    public static final int IMPORT_TIMEOUT_UPLOAD_MIN = 15;
+    /** Tentativas da promoção quando outra transação grava o mesmo documento no meio (unique): a 2ª já enxerga o duplicado e o ignora. */
+    public static final int IMPORT_PROMOCAO_TENTATIVAS = 2;
+    public static final String IMPORT_FALHA_TIMEOUT_UPLOAD = "O processamento do arquivo foi interrompido. Envie o arquivo novamente";
+    public static final String IMPORT_FALHA_DESCARTADO = "Importação descartada. Envie o arquivo corrigido quando quiser";
+    public static final String IMPORT_DESCARTE_INDISPONIVEL = "Esta importação não pode ser descartada agora. Só é possível descartar uma importação pronta, com erros ou aguardando o mapeamento das colunas";
+    public static final int IMPORT_LOTE_MANUTENCAO = 100;
+    public static final String IMPORT_PROMOCAO_INDISPONIVEL = "Esta importação não pode ser confirmada agora. Só é possível confirmar uma importação pronta, com todas as linhas válidas";
+    public static final String IMPORT_FALHA_PROMOCAO = "Não foi possível concluir a importação. Nada foi gravado no cadastro; envie o arquivo novamente ou contate o suporte";
+    public static final String IMPORT_FALHA_TIMEOUT_VALIDACAO = "A validação do arquivo excedeu o tempo limite. Envie o arquivo novamente";
+    public static final String IMPORT_FALHA_TIMEOUT_PROMOCAO = "A confirmação da importação excedeu o tempo limite e nada foi gravado no cadastro. Envie o arquivo novamente";
+    public static final String IMPORT_FALHA_RETENCAO = "O prazo de retenção do arquivo terminou e os dados foram descartados. Envie o arquivo novamente";
+    public static final String IMPORT_IGNORADA_CLIENTE = "Cliente já cadastrado (ou outro estabelecimento da mesma empresa); o cadastro existente foi mantido";
+    public static final String IMPORT_IGNORADA_PRODUTO = "Já existe um produto com este SKU; o cadastro existente foi mantido";
+
+    // Import — Trilha 2, mapeamento self-service (spec §7)
+    public static final String IMPORT_STATUS_AWAITING_MAPPING = "AWAITING_MAPPING";
+    public static final String IMPORT_MAPEAMENTO_INDISPONIVEL = "Esta importação não está aguardando o mapeamento de colunas";
+    public static final String IMPORT_MAPEAMENTO_VAZIO = "Informe a coluna do arquivo correspondente a cada campo";
+    public static final String IMPORT_MAPEAMENTO_CAMPO_DESCONHECIDO = "Campo desconhecido no mapeamento: %s";
+    public static final String IMPORT_MAPEAMENTO_OBRIGATORIOS = "Associe uma coluna do arquivo a todos os campos obrigatórios. Faltam: %s";
+    public static final String IMPORT_MAPEAMENTO_COLUNA_INEXISTENTE = "A coluna \"%s\" não existe no arquivo enviado";
+    public static final String IMPORT_MAPEAMENTO_COLUNA_REPETIDA = "A coluna \"%s\" foi associada a mais de um campo";
+
+    // Import — Trilha 3, concierge (spec §8) e medição do SLA (spec §13)
+    public static final String IMPORT_STATUS_AWAITING_CONCIERGE = "AWAITING_CONCIERGE";
+    public static final int IMPORT_CONCIERGE_PRAZO_HORAS = 48;
+    public static final int IMPORT_CONCIERGE_MAX_REJEICOES = 3;
+    /** Prazo do regime (cliente 9+): 1 semana. Spec migracao §13.1. */
+    public static final int IMPORT_ONBOARDING_ALERTA_DIAS = 7;
+    /** Calibração (clientes 1 a 3): sem garantia de prazo, o foco é maturar o template. A posição é a ordem de início do onboarding. */
+    public static final int IMPORT_SLA_CALIBRACAO_ATE = 3;
+    /** Estabilização (clientes 4 a 8): 1 a 2 semanas; o alerta usa o teto (14 dias) para não gritar com quem ainda está no prazo. */
+    public static final int IMPORT_SLA_ESTABILIZACAO_ATE = 8;
+    public static final int IMPORT_SLA_ESTABILIZACAO_DIAS = 14;
+    /** Entidades que fecham o onboarding no MVP; CHART_OF_ACCOUNTS e OPENING_BALANCE entram com o financeiro-service (fatia 9). */
+    public static final Set<String> IMPORT_ONBOARDING_OBRIGATORIAS = IMPORT_ENTIDADES;
+    /** Arquivos que o cliente pode mandar ao concierge: ele normaliza à mão, então aceita mais que o upload comum. */
+    public static final Set<String> IMPORT_CONCIERGE_EXTENSOES = Set.of("xlsx", "xls", "csv", "ods", "pdf", "txt", "zip");
+    public static final String IMPORT_CONCIERGE_FORMATO_INVALIDO = "Formato de arquivo não aceito. Envie .xlsx, .xls, .csv, .ods, .pdf, .txt ou .zip";
+    public static final String IMPORT_CONCIERGE_PREVIA_INDISPONIVEL = "Esta importação não está na fila do concierge";
+    public static final String IMPORT_CONCIERGE_REJEICAO_INDISPONIVEL = "Só é possível recusar a prévia de uma importação do concierge que esteja pronta ou com erros";
+    public static final String IMPORT_CONCIERGE_SEM_ARQUIVO = "O cliente não enviou arquivo neste pedido; combine o envio direto com ele";
+    public static final String IMPORT_CONCIERGE_MOTIVO_RECUSA = "Prévia recusada pelo cliente; o concierge vai preparar uma nova";
+    public static final String IMPORT_ALERTA_CONCIERGE_VENCIDO = "SLA do concierge vencido: batch {} do tenant {} (prazo {})";
+    public static final String IMPORT_ALERTA_ONBOARDING_ABERTO = "Onboarding aberto há mais de {} dias: tenant {} (desde {})";
 }

@@ -248,7 +248,7 @@ public class CadastroServiceClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ProdutoNotaRef(String sku, String nome, String unidade, String ncm, String origem,
-                                 String codigoTributacaoNacional, String classTrib, String cstIbsCbs, String csosn) {
+                                 String codigoTributacaoNacional, String nbs, String classTrib, String cstIbsCbs, String csosn) {
     }
 
     private void headersInternos(HttpHeaders headers, Long tenantId, UUID userId) {

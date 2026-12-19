@@ -9,6 +9,7 @@ public record CertificadoDigitalResponseDTO(
         UUID id,
         UUID emitenteId,
         String cnpjSubject,
+        String nomeTitular,
         OffsetDateTime certificadoValidoAte,
         boolean ativo
 ) {
@@ -17,6 +18,7 @@ public record CertificadoDigitalResponseDTO(
                 entidade.getId(),
                 entidade.getEmitenteId(),
                 entidade.getCnpjSubject(),
+                entidade.getNomeTitular(),
                 entidade.getCertificadoValidoAte(),
                 entidade.isAtivo());
     }

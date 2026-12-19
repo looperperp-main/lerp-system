@@ -2,6 +2,7 @@ export interface CertificadoDigital {
   id: string;
   emitenteId: string;
   cnpjSubject: string;
+  nomeTitular: string | null;
   certificadoValidoAte: string;
   ativo: boolean;
 }

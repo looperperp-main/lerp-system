@@ -52,6 +52,8 @@ api:
 
 app:
   client-portal-url: ${CLIENT_PORTAL_URL:http://localhost:4200}
+  # Base pública do gateway: o e-mail de posse só aceita link que comece por ela (mesma variável do migracao-service).
+  migracao-public-base-url: ${SYAX_PUBLIC_BASE_URL:http://localhost:8090}
   syax-internal-email: ${SYAX_INTERNAL_EMAIL:admin@syax.com.br}
   syax-admin-url: ${SYAX_ADMIN_URL:http://localhost:4300}
 
@@ -91,6 +93,10 @@ cadastro-service:
 internal:
   gateway:
     secret: ${INTERNAL_GATEWAY_SECRET}
+
+# Token do webhook de chave de API do Asaas (header asaas-access-token) — o mesmo cadastrado no painel do Asaas
+asaas:
+  webhook-token: ${ASAAS_WEBHOOK_TOKEN:}
 
 ---
 # Profile de produção: desabilita a documentação OpenAPI/Swagger

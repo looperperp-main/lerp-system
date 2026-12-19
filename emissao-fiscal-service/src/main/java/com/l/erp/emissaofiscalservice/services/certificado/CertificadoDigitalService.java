@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.naming.InvalidNameException;
+import javax.naming.ldap.LdapName;
+import javax.naming.ldap.Rdn;
 import javax.security.auth.x500.X500Principal;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -164,6 +167,20 @@ public class CertificadoDigitalService {
                     HttpStatus.BAD_REQUEST);
         }
         return matcher.group(1);
+    }
+
+    /** CN do subject sem o sufixo ":CNPJ" do ICP-Brasil; null se não houver CN (campo é só de exibição). */
+    private String extrairNomeDoSubject(X509Certificate certificado) {
+        try {
+            for (Rdn rdn : new LdapName(certificado.getSubjectX500Principal().getName()).getRdns()) {
+                if ("CN".equalsIgnoreCase(rdn.getType())) {
+                    return rdn.getValue().toString().replaceFirst(":\\d{14}$", "").trim();
+                }
+            }
+        } catch (InvalidNameException e) {
+            log.warn("Subject do certificado fora do padrão; nome do titular não extraído.");
+        }
+        return null;
     }
 
     private String somenteDigitos(String texto) {

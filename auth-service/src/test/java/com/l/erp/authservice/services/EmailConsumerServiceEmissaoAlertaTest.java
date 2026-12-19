@@ -1,6 +1,7 @@
 package com.l.erp.authservice.services;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.l.erp.authservice.repositorios.UserAccountRepository;
 import com.l.erp.common.util.Constants;
 import jakarta.mail.BodyPart;
 import jakarta.mail.Multipart;
@@ -38,12 +39,15 @@ class EmailConsumerServiceEmissaoAlertaTest {
     @Mock
     private JavaMailSender mailSender;
 
+    @Mock
+    private UserAccountRepository userAccountRepository;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
     private EmailConsumerService service;
 
     @BeforeEach
     void setUp() {
-        service = new EmailConsumerService(mailSender, objectMapper);
+        service = new EmailConsumerService(mailSender, objectMapper, userAccountRepository);
         ReflectionTestUtils.setField(service, "fromEmail", "remetente@exemplo.com");
         ReflectionTestUtils.setField(service, "clientPortalUrl", "http://localhost:4200");
     }

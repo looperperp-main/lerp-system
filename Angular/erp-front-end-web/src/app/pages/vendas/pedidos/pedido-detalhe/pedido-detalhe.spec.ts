@@ -160,6 +160,22 @@ describe('PedidoDetalhe', () => {
     });
   });
 
+  describe('atualizarNotas', () => {
+    it('recarrega pedido e documento; botão some quando a nota é final', async () => {
+      await montar(pedidoBase({ documentoFiscalId: 'd1', statusEmissao: 'ENVIADO' }), [MATRIZ], {
+        status: 'RASCUNHO',
+      });
+      expect(component.podeAtualizarNotas()).toBe(true);
+      pedidoService.buscarDocumentoFiscal.mockReturnValue(
+        of({ numero: 8, serie: '1', status: 'AUTORIZADO' }),
+      );
+      component.atualizarNotas();
+      expect(pedidoService.buscarPorId).toHaveBeenCalledTimes(2);
+      expect(component.atualizandoNotas()).toBe(false);
+      expect(component.podeAtualizarNotas()).toBe(false);
+    });
+  });
+
   describe('faturar: diálogo de emitente', () => {
     it('com um só estabelecimento fatura direto, sem abrir o diálogo', async () => {
       await montar(pedidoBase({ status: 'EXPEDIDO' }), [MATRIZ]);

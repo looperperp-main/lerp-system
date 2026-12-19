@@ -108,6 +108,10 @@
 
   <div class="jb-panel" *ngIf="notas().length">
     <h3><i class="pi pi-file"></i> Nota fiscal</h3>
+    <button pButton type="button" class="jb-nota-atualizar" size="small" severity="secondary" [outlined]="true"
+      *ngIf="podeAtualizarNotas()" [disabled]="atualizandoNotas()" (click)="atualizarNotas()"
+      [icon]="atualizandoNotas() ? 'pi pi-spin pi-spinner' : 'pi pi-refresh'"
+      [label]="atualizandoNotas() ? 'Atualizando…' : 'Atualizar'"></button>
     <p class="jb-nota-aviso" *ngIf="emitenteDaNota() as emitente">Emitente: {{ emitente }}</p>
     <div class="jb-nota" *ngFor="let n of notas()">
       <div class="jb-nota-head">

@@ -91,14 +91,23 @@ export class PessoaForm implements OnInit {
 
   /** Rótulo do estabelecimento do endereço; sem estabelecimentoId o endereço é da matriz. */
   rotuloEstabelecimento(estabelecimentoId: string | null | undefined): string {
-    const opcao = this.estabelecimentosOptions.find((o) => o.value === (estabelecimentoId ?? null));
-    return opcao ? opcao.label : 'Matriz';
+    if (!estabelecimentoId) return 'Matriz';
+    // inclui filiais inativas: endereço antigo dela não pode aparecer como "Matriz"
+    return this.rotulosEstabelecimento.get(estabelecimentoId) ?? 'Filial';
   }
+
+  private rotulosEstabelecimento = new Map<string, string>();
 
   private carregarEstabelecimentos(): void {
     if (!this.pessoaId || this.formPessoa.get('tipo')?.value !== 'PJ') return;
     this.estabelecimentoService.listar(this.pessoaId).subscribe({
       next: (lista) => {
+        this.rotulosEstabelecimento = new Map(
+          lista.map((e) => [
+            e.id!,
+            `${e.matriz ? 'Matriz' : 'Filial ' + e.ordem} — ${e.cnpjCompleto}${e.ativo ? '' : ' (inativa)'}`,
+          ]),
+        );
         const ativos = lista.filter((e) => e.ativo);
         // só vale a pena escolher quando existe filial; com só a matriz o endereço vai pra ela como sempre
         this.estabelecimentosOptions =

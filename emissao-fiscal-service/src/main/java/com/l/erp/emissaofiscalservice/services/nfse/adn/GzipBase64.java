@@ -11,13 +11,18 @@ import java.util.zip.GZIPOutputStream;
 /** Transporte do ADN: XML em UTF-8, compactado em GZip (não ZIP) e codificado em Base64. */
 final class GzipBase64 {
 
+    private static final String DECLARACAO_XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+
     private GzipBase64() {
     }
 
     static String compactar(String xml) {
         ByteArrayOutputStream saida = new ByteArrayOutputStream();
         try (GZIPOutputStream gzip = new GZIPOutputStream(saida)) {
-            gzip.write(xml.getBytes(StandardCharsets.UTF_8));
+            // O ADN rejeita (E1229) XML sem a declaração de UTF-8. Ela vai DEPOIS da assinatura: não entra na
+            // canonização, então não invalida o digest.
+            String comDeclaracao = xml.startsWith("<?xml") ? xml : DECLARACAO_XML + xml;
+            gzip.write(comDeclaracao.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new IllegalStateException("Falha ao compactar o XML — " + e.getMessage(), e);
         }

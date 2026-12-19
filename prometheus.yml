@@ -31,6 +31,12 @@ scrape_configs:
       #- targets: ['emissao-fiscal-service:8094']
       - targets: ['host.docker.internal:8094']
 
+  - job_name: 'migracao-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      #- targets: ['migracao-service:8094']
+      - targets: ['host.docker.internal:8094']
+
   - job_name: 'gateway'
     metrics_path: '/actuator/prometheus'
     static_configs:

@@ -15,6 +15,48 @@ export interface Novidade {
  */
 export const CHANGELOG: Novidade[] = [
   {
+    data: '2026-12-19',
+    titulo: 'Exportar e importar seus dados',
+    descricao:
+      'Agora você pode baixar uma cópia dos seus dados do sistema e importar cadastros de outro sistema por planilha, escolhendo como as colunas do arquivo correspondem aos campos. Antes de gravar, o sistema valida as linhas e mostra o que precisa ser corrigido.',
+    tipo: 'novo',
+  },
+  {
+    data: '2026-12-14',
+    titulo: 'Preço preenchido automaticamente no pedido',
+    descricao:
+      'Ao escolher o produto ou serviço em um item do pedido, o preço unitário já vem preenchido com o preço vigente do cadastro. Você ainda pode alterar o valor. Se o produto não tiver preço vigente, o campo fica em branco.',
+    tipo: 'melhoria',
+  },
+  {
+    data: '2026-12-14',
+    titulo: 'Atualizar a situação da nota no pedido',
+    descricao:
+      'O pedido ganhou o botão "Atualizar" para consultar a situação da nota fiscal sem recarregar a página. Quando a nota é recusada, o motivo aparece no pedido.',
+    tipo: 'novo',
+  },
+  {
+    data: '2026-12-14',
+    titulo: 'NBS no cadastro de serviços',
+    descricao:
+      'O cadastro de produtos e serviços agora tem o campo NBS (código de 9 dígitos), usado na emissão da nota de serviço. O código do serviço deve ser informado no formato da LC 116, por exemplo 01.06.',
+    tipo: 'novo',
+  },
+  {
+    data: '2026-12-14',
+    titulo: 'Nome do titular do certificado digital',
+    descricao:
+      'Na configuração de emissão fiscal do estabelecimento, o certificado digital agora mostra o nome do titular.',
+    tipo: 'melhoria',
+  },
+  {
+    data: '2026-12-14',
+    titulo: 'Mensagens de erro mais claras ao faturar',
+    descricao:
+      'Quando o cálculo fiscal ou a emissão da nota é recusado, o sistema agora explica o motivo em português, em vez de uma mensagem genérica.',
+    tipo: 'melhoria',
+  },
+  {
     data: '2026-12-06',
     titulo: 'PIS e COFINS calculados na nota fiscal',
     descricao:

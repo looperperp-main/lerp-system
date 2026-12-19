@@ -39,6 +39,7 @@ public class EmissaoNfseJob {
                 emissaoNfseService.processar(id, false);
             } catch (Exception falha) {
                 log.error("Falha inesperada ao retomar a NFS-e {}", id, falha);
+                emissaoNfseService.registrarFalhaInesperada(id, falha);
             }
         }
         for (UUID id : buscar(StatusDocumentoFiscal.RASCUNHO)) {
@@ -48,6 +49,7 @@ public class EmissaoNfseJob {
                 }
             } catch (Exception falha) {
                 log.error("Falha inesperada ao emitir a NFS-e {}", id, falha);
+                emissaoNfseService.registrarFalhaInesperada(id, falha);
             }
         }
         cancelarPendentes();

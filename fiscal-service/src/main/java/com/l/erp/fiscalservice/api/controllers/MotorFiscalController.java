@@ -1,6 +1,8 @@
 package com.l.erp.fiscalservice.api.controllers;
 
 import com.l.erp.common.util.Constants;
+import com.l.erp.fiscalservice.api.dto.DocumentoFiscalDTO;
+import com.l.erp.fiscalservice.api.dto.DocumentoFiscalRequest;
 import com.l.erp.fiscalservice.api.dto.MotorFiscalRequest;
 import com.l.erp.fiscalservice.api.dto.OperacaoFiscalDTO;
 import com.l.erp.fiscalservice.services.MotorFiscalService;
@@ -34,5 +36,13 @@ public class MotorFiscalController {
             @Valid @RequestBody MotorFiscalRequest req,
             @RequestHeader(name = Constants.HEADER_TENANT_ID, required = false) String tenantId) {
         return ResponseEntity.ok(motorFiscal.calcular(req, tenantId));
+    }
+
+    /** Documento inteiro: rateia o cabeçalho nos itens e devolve itens + totais. */
+    @PostMapping("/calcular-documento")
+    public ResponseEntity<DocumentoFiscalDTO> calcularDocumento(
+            @Valid @RequestBody DocumentoFiscalRequest req,
+            @RequestHeader(name = Constants.HEADER_TENANT_ID, required = false) String tenantId) {
+        return ResponseEntity.ok(motorFiscal.calcularDocumento(req, tenantId));
     }
 }

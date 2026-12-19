@@ -2,8 +2,8 @@
 
 **Status:** Draft técnico
 **Autor:** Vitor
-**Última atualização:** 5 de agosto de 2026
-**Documento relacionado:** `exportacao-dados-syax.md`
+**Última atualização:** 22 de novembro de 2026
+**Documento relacionado:** `exportacao-dados-syax.md`; telas e UX do portal em `exportacao-importacao-front.md`
 **Serviço:** `migracao-service` (novo, fora do MVP inicial — sem prazo de entrega definido). Registra no Eureka e fica atrás do gateway — reusa validação de JWT e resolução de tenant (`SecurityUtils`) dos demais serviços, não reimplementa auth do zero.
 
 ---
@@ -436,6 +436,10 @@ GROUP BY tenant_id;
 | Estabilização | Clientes 4–8 | Self-service + concierge pontual | 1–2 semanas |
 | Regime | Cliente 9+ | Template + self-service | 1 semana |
 
+**Implementação (22 de novembro de 2026, NÃO testada):** a fase de um tenant é a **posição dele na ordem de início do onboarding** (`min(created_at)` em `import_batch`, desempate por `tenant_id`), não um cadastro manual. Calibração (1–3) não tem prazo e nunca aparece como atrasada; estabilização (4–8) alerta acima de **14 dias** (teto da faixa "1–2 semanas"); regime (9+) alerta acima de 7 dias. O painel devolve `prazoDias` por onboarding (nulo = sem prazo) e a query do painel não tem mais `LIMIT`, porque cortar derrubaria justamente os tenants mais novos, que são os que mudam de fase.
+
+**Descarte de lote (22 de novembro de 2026, NÃO testado):** `POST /migracao/imports/{id}/descartar` leva um lote em `READY`, `AWAITING_FIX` ou `AWAITING_MAPPING` (fora da trilha concierge, que tem a recusa) para `FAILED` com `purge_after = now()`, liberando a cota de lotes abertos. `UPLOADED` parado por mais de 15 minutos vira `FAILED` pelo job de manutenção; na trilha concierge, `UPLOADED`/`VALIDATING` parados voltam para `AWAITING_CONCIERGE` em vez de `FAILED`, porque o erro de prévia é nosso e não pode tirar o pedido da fila.
+
 ## 14. Considerações de multi-tenancy
 
 - **Toda query de staging filtra obrigatoriamente por `tenant_id`** — validação, promoção, relatório de erro e purge. Não há particionamento físico (`PARTITION BY`) do Postgres envolvido; é regra de acesso, e nenhuma query pode cruzar tenants.
@@ -449,3 +453,89 @@ GROUP BY tenant_id;
 - OCR + extração estruturada para admitir PDFs na Trilha 3 sem intervenção manual completa.
 - Import incremental/sync contínuo, para clientes que querem manter SYAX espelhado a um ERP legado durante período de transição.
 - `entity_type=GL_ENTRY` (lançamentos/transações), hoje exportável mas não importável — ver doc de export, seção 8.
+
+## 16. Desvios da implementação (fatia 4 — Trilha 1: upload, staging e validação)
+
+Escrito em 12/10/2026; `verify` e Liquibase (007–009) rodados e verdes pelo usuário no mesmo dia. Cobre `CUSTOMER` e `PRODUCT` (as únicas com campos seedados); a promoção para as tabelas finais está no §17.
+
+| Ponto | Spec | Implementado | Por quê |
+|---|---|---|---|
+| `tenant_id` | UUID | `BIGINT` | o tenant do SYAX é `Long` (igual ao export) |
+| `import_batch` | sem autor | + `requested_by` (UUID) e `original_file_name` | rastreabilidade LGPD sem `import_audit_log` (§4.2) e rótulo na tela |
+| `raw_file_path` | caminho completo | relativo ao `syax.import.base-dir` (`{tenant}/{batch}/original.{ext}`) | mesmo critério do export: só o valor de `SYAX_IMPORT_DIR` muda entre local e OCI |
+| `canonical_schema_field` | sem tamanho | + `max_length`; regras `ENUM_TIPO_PRODUTO`, `ENUM_IND_IE_DEST`, `EAN_DIGITOS` | sem isso o erro só apareceria na promoção, como falha de INSERT |
+| `error_detail` | `{field, message}` | igual; o relatório da API usa camelCase PT (`linha`, `campo`, `mensagem`, `valorInformado`) | molde do export |
+| Colunas fora do modelo (§7) | cai na Trilha 2 | **cai na Trilha 2** (batch `AWAITING_MAPPING`, ver §18); colunas a mais, quando as obrigatórias batem, são ignoradas e devolvidas em `colunasIgnoradas` | *(substitui o FAILED + 422 da fatia 4, que valia enquanto a Trilha 2 não existia)* |
+| Número da linha | `row_num` | a linha **como a planilha mostra** (cabeçalho = 1) | o cliente acha o erro sem contar |
+| Chave natural repetida no arquivo | só no reupload (§9.1) | já é erro na validação (2ª ocorrência, citando a linha da 1ª) | senão a promoção gravaria duas vezes o mesmo registro |
+| Erro estrutural (ilegível, sem dados, >50.000 linhas) | `FAILED` imediato | batch gravado como `FAILED` com `failure_reason` acionável **e** resposta 422 | o cliente vê o motivo na hora e o SLA (§13) enxerga a tentativa |
+
+**API (`MIGRACAO_IMPORTAR`):** `GET /migracao/imports/modelo/{entidade}?formato=xlsx|csv`, `POST /migracao/imports` (multipart `entidade` + `arquivo`, 202), `GET /migracao/imports`, `GET /migracao/imports/{id}`, `GET /migracao/imports/{id}/erros?pagina&tamanho`. O modelo (XLSX com listas suspensas e aba de instruções, ou CSV com `;` e BOM) é gerado de `canonical_schema_field`, a mesma fonte do parser e do validador.
+
+**Ainda não feito (próximas fatias):** reenvio incremental/reupload com merge (§9.1). (Promoção, timeout e purga: ver §17. Trilha 2: ver §18. Trilha 3, SLA e telas: ver §19. Download de posse: ver `exportacao-dados-syax.md`.)
+
+## 17. Desvios da implementação (fatia 5 — promoção, timeout e purga)
+
+Escrito em 12/10/2026, **não testado** até o usuário rodar `verify` e o Liquibase (changeset 010). Cobre `CUSTOMER` e `PRODUCT`.
+
+| Ponto | Spec | Implementado | Por quê |
+|---|---|---|---|
+| Gravação no destino | promoção "para as tabelas finais" | **SQL direto** em `cadastros.*` pelo `migracao-service`, na transação do batch (`CadastroDestinoRepository`), replicando `PessoaService.create` + `EstabelecimentoService.criarMatriz` | a spec exige tudo-ou-nada por batch (§11); chamar o `cadastro-service` linha a linha (50.000 chamadas) não é transacional. **Risco:** se as regras do cadastro mudarem, o repositório muda junto; nenhum evento de auditoria Kafka é emitido (a rastreabilidade é o próprio `import_batch`, §4.2) |
+| Registro que já existe | não definido | **mantém o existente, nunca sobrescreve**; a linha vira `SKIPPED` com o motivo em `error_detail`; o batch vai a `DONE` | sobrescrever sem aviso um cliente que já tem pedido e nota emitida é o pior erro possível; atualizar é decisão do cliente na tela de cadastro |
+| `raw_import_row.status` | PENDING/VALID/ERROR/PROMOTED/PURGED | + `SKIPPED` (changeset `migracao-010`) | ver linha acima |
+| Chave de CUSTOMER | CNPJ ou CPF | PF por documento; PJ pela **raiz do CNPJ** (8 primeiros), como o `uq_pessoa_tenant_cnpj_raiz`: matriz e filial são a mesma pessoa. Filial de empresa já cadastrada, ou 2ª linha com a mesma raiz no arquivo, vira `SKIPPED` | sem isso a 2ª linha violaria a unique e derrubaria o batch inteiro |
+| Pessoa que já existe sem ser cliente (ex.: é fornecedor) | não definido | só ganha o vínculo `cliente`; os dados da pessoa não são tocados | `cliente` aponta para `pessoa` (uma pessoa, vários papéis) |
+| Documento gravado | — | **com máscara** (`999.999.999-99`, `99.999.999/9999-99`), igual ao front | a dedup do cadastro compara o texto; sem máscara, o cadastro duplicaria o que foi importado |
+| Estabelecimento matriz (PJ) | — | criado com `ordem 0001`, `proprio=false`, `crt` no default da coluna (`REGIME_NORMAL`) | igual ao `PessoaService`; o regime real é revisto no onboarding |
+| Pré-requisito de ordem (§11) | bloqueia `OPENING_BALANCE` sem plano de contas | **não implementado**: `CUSTOMER` e `PRODUCT` não têm pré-requisito | o ponto de extensão é `ImportService.promover`, antes de `iniciarPromocao` |
+| `DONE` | gravado ao fim da promoção | gravado **na mesma transação** do destino | se o commit passar e o UPDATE falhar, o batch ficaria preso em `PROMOTING` com os dados já gravados e o timeout o marcaria `FAILED` por engano |
+| Timeout `VALIDATING`/`PROMOTING` (§12.1) | no job diário das 3h30 | job **a cada 60 s** (`syax.import.intervalo-recuperacao-ms`); purga continua às 3h30 (`syax.import.cron-purga`) | esperar até 24 h por um batch preso não é aceitável para o cliente |
+| Purga de batch não confirmado | não definido | o batch vira `FAILED` (“prazo de retenção terminou”) em vez de ficar `READY` sem linhas | `READY` sem linhas promoveria zero registros e chegaria a `DONE` |
+| Contagem do relatório | `valid_rows` | `linhasValidas` = VALID + PROMOTED + SKIPPED; novos `linhasPromovidas` e `linhasIgnoradas` | o total de válidas não pode encolher depois da promoção |
+
+**API (`MIGRACAO_IMPORTAR`):** `POST /migracao/imports/{id}/promover` → 202 com o batch em `PROMOTING`; o cliente consulta `GET /migracao/imports/{id}` até `DONE` ou `FAILED`. Batch que não está `READY` (com erros, já em andamento, já concluído) → 409 com “Esta importação não pode ser confirmada agora…”; id de outro tenant ou inexistente → 404.
+
+**Gaps conhecidos:** a lista das linhas `SKIPPED` ainda não tem endpoint (só a contagem em `linhasIgnoradas`; o motivo fica gravado em `error_detail`); o `migracao-service` precisa de permissão de escrita nas tabelas de `cadastros` no usuário do banco (não verificado); tenants com centenas de milhares de pessoas carregam o cadastro em memória na promoção (comentário `ponytail` no código, trocar por consulta por lote se acontecer); não há lock distribuído nos jobs (os UPDATEs condicionais bastam para duas instâncias).
+
+## 18. Desvios da implementação (fatia 7 — Trilha 2, mapeamento self-service)
+
+Escrito em 12/10/2026, **não testado** até o usuário rodar `verify` e o Liquibase (changeset 012). Cobre `CUSTOMER` e `PRODUCT`.
+
+| Ponto | Spec | Implementado | Por quê |
+|---|---|---|---|
+| Estados (§5) | sem espera por mapeamento | + `AWAITING_MAPPING` (`UPLOADED → AWAITING_MAPPING → UPLOADED → VALIDATING…`); `source_track` vira `SELF_MAPPED` na queda | o arquivo precisa ficar guardado enquanto o cliente decide; sem estado próprio o batch ficaria `UPLOADED` e o job de timeout/painel não distinguiria |
+| Entrada na Trilha 2 | colunas não batem com o template | falta **qualquer coluna obrigatória** do modelo no cabeçalho; o upload responde 202 com `status=AWAITING_MAPPING` (não mais 422) | critério estrutural e objetivo (§3.1); colunas a mais com as obrigatórias presentes seguem na Trilha 1 |
+| Staging | gravado no upload | **não** é gravado na queda: nada vai a `raw_import_row` até o mapeamento ser confirmado; o `original.{ext}` fica em disco | o cabeçalho é a 1ª linha, então nada foi gravado quando a divergência aparece |
+| Colunas na tela | parser lê o arquivo | relê **só o cabeçalho** do arquivo em disco a cada consulta (para na 1ª linha não vazia); cabeçalhos repetidos valem uma vez (vale a 1ª coluna) | 50 MB não se percorre para listar colunas; a tela não persiste lista nenhuma |
+| `field_mapping` | JSONB no batch | JSONB `campo → nome exato da coluna do arquivo`, gravado ao confirmar; vazio/em branco = campo sem coluna (fica fora) | reuso no próximo import do mesmo tenant |
+| Sugestão (§7, §14) | pré-preenche com o mapeamento salvo | 1º o **último** `field_mapping` do mesmo tenant+entidade (só colunas que existem neste arquivo), 2º coluna com o mesmo nome do campo (normalizado); uma coluna sugerida a no máximo um campo | nunca sugere mapeamento de outro tenant; **não** é heurística por similaridade (continua v2, §15) |
+| Casamento de nomes | — | o cliente pode digitar a coluna sem acento/caixa; a API normaliza e grava o nome exato do arquivo | tolerância igual à da Trilha 1 |
+| Validação do pedido | — | 400 acionável: campo desconhecido; coluna que não existe no arquivo; coluna usada em dois campos; campos obrigatórios sem coluna. O batch **continua** `AWAITING_MAPPING` | erro do pedido não condena o arquivo |
+| Confirmação duplicada | — | `UPDATE … WHERE status='AWAITING_MAPPING'` é a guarda: 2º clique/2ª aba → 409 sem recarregar o arquivo | mesmo padrão de `iniciarPromocao` |
+| Falha ao carregar o arquivo mapeado | — | mesma regra da Trilha 1: arquivo sem dados / >50.000 linhas / ilegível → batch `FAILED` + 422; o cliente reenvia o arquivo (§9.1: mapeamento errado exige arquivo completo de novo) | — |
+| Linhas | `source_track=SELF_MAPPED` | igual | — |
+| Retenção | §12 | o batch em `AWAITING_MAPPING` não tem timeout próprio: vale a purga de 30 dias, que apaga o arquivo e o marca `FAILED` com a mensagem de retenção | evita mais um job; custo é um arquivo ocioso em disco por até 30 dias |
+
+**API (`MIGRACAO_IMPORTAR`):** `GET /migracao/imports/{id}/mapeamento` → `{id, entidade, colunasArquivo[], campos[{campo, rotulo, tipo, obrigatorio}], sugestao{campo:coluna}}` (409 se o batch não está `AWAITING_MAPPING`; 404 se de outro tenant); `POST /migracao/imports/{id}/mapeamento` com `{"mapeamento": {"documento": "CPF", ...}}` → 202 com o batch (já com o staging gravado; a validação segue em segundo plano, como na Trilha 1).
+
+**Gaps conhecidos:** sem tela (front da Trilha 2 entra na fatia 8); botão "preciso de ajuda" (Trilha 3) segue fora; `LeitorCabecalho` interrompe o leitor de XLSX por exceção sem stack — **premissa não verificada** (o SAX do JDK/POI precisa deixar a `RuntimeException` passar; o teste `leitorDeCabecalhoParaNaPrimeiraLinhaNaoVaziaNoCsvENoXlsx` é quem confirma); arquivo cuja 1ª linha não vazia é um título (e não o cabeçalho) cai na Trilha 2 com colunas sem sentido — o cliente corrige apagando a linha e reenviando, ou pede ajuda (Trilha 3).
+
+## 19. Desvios da implementação (fatia 8 — Trilha 3, painel de SLA e telas)
+
+Escrita em 12 de outubro de 2026, **não testada** até o usuário rodar `verify`, o Liquibase `migracao-013` e as telas.
+
+| Ponto | Spec | Implementação | Motivo |
+|---|---|---|---|
+| Estado da fila | §5 não prevê | `AWAITING_CONCIERGE` (CHECK ampliado em `migracao-013`) + índice parcial `idx_import_batch_concierge` | o pedido precisa de um estado próprio; reaproveitar `UPLOADED` confundiria a validação e o timeout |
+| Entrada | botão "preciso de ajuda" | `POST /migracao/imports/concierge` (multipart, `arquivo` **opcional**): cria batch `CONCIERGE`, `concierge_deadline_at = now() + 48h` | o cliente pode não ter planilha (PDF/papel); formatos aceitos: xlsx, xls, csv, ods, pdf, txt, zip (o concierge normaliza à mão) |
+| Prévia | script pandas descartável gera `raw_import_row` | o suporte sobe um xlsx/csv **no modelo do SYAX** em `POST /migracao/admin/imports/{id}/previa`; a carga é a mesma da Trilha 1 (`ImportService.carregar`), com `source_track=CONCIERGE`, e segue para a validação normal (READY / AWAITING_FIX) | evita um caminho de código separado (§4); o script de normalização continua fora do produto |
+| Aprovar | cliente aprova o preview | aprovar = **confirmar a importação** (`POST /{id}/promover`), igual às outras trilhas | uma única porta de entrada para gravar no cadastro |
+| Recusar | `concierge_rejections++`, volta ao concierge | `POST /{id}/concierge/recusar` (só em READY/AWAITING_FIX da Trilha 3): apaga o staging, conta a recusa, renova o prazo (+48h) e volta a `AWAITING_CONCIERGE` | prazo renovado: cada rodada tem o seu SLA |
+| Teto de 3 recusas | escala para revisão sênior | `recusasConcierge >= 3` ⇒ `escalado=true` (selo na fila do admin e contador no painel). **Não bloqueia** nem automatiza nada: a "sessão direta" é humana | a spec não define mais que o sinal |
+| Prévia com arquivo ruim | — | colunas fora do modelo / arquivo ilegível ao subir a prévia **devolvem o pedido à fila** (`reabrirFila`) e respondem 422 ao suporte; nunca viram `FAILED` do cliente | erro do concierge não pode derrubar o pedido do cliente |
+| Alerta de SLA | job diário varre `concierge_deadline_at < now()` | `@Scheduled` diário `0 0 8 * * *` (`syax.import.cron-sla`): `log.error` por pedido vencido e por onboarding aberto há mais de 7 dias | o canal de alerta de disco (§12 do export) não existe como componente; o `ERROR` no Loki é o gancho — **ligar um alerta do Grafana a esse log é pendência** |
+| Painel de SLA | §13 | `GET /migracao/admin/imports/sla` agrega por tenant sobre `import_batch` (sem tabela de tracking, como decidido); entidades obrigatórias do MVP = CUSTOMER e PRODUCT (as outras duas dependem do financeiro-service, fatia 9) | onboarding "concluído" só quando as obrigatórias têm batch `DONE` |
+| Arquivo do cliente | — | `GET /migracao/admin/imports/{id}/arquivo`, restrito a `ROLE_APP_OWNER` e **só para lote da Trilha 3** (outros tenants/trilhas: 409) | o dado é do cliente (LGPD); a exceção existe porque ele pediu a ajuda e enviou o arquivo para isso |
+| Download do export pela tela | token no GET | `GET /migracao/exports/{id}/arquivo` (sessão do tenant, por id) | a API não devolve o token ao cliente logado (§5.3); sem este endpoint a tela não conseguia baixar |
+
+**Gaps conhecidos:** reenvio incremental (§9.1) continua fora (a tela só oferece "arquivo completo corrigido"); a tela pública `/dados/posse/:token` segue pendente; nenhum controle de visibilidade do menu por authority (o portal web não tem esse mecanismo hoje); o portal admin usa mensagem inline na tela de importações (não há toast global lá).

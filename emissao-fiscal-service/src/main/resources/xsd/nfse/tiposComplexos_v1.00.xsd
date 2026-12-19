@@ -328,6 +328,9 @@
           <xs:documentation>Emitente da DPS: 1 - Prestador; 2 - Tomador; 3 - Intermediário</xs:documentation>
         </xs:annotation>
       </xs:element>
+      <!-- ponytail: finNFSe é do leiaute 1.02 (NT 009), ausente neste XSD 1.00. Declarado como opcional só para a
+           validação local aceitar a DPS 1.02; trocar pelo pacote oficial 1.02 quando o gov.br/nfse o publicar. -->
+      <xs:element name="finNFSe" type="xs:string" minOccurs="0"/>
       <xs:element name="cLocEmi" type="TSCodMunIBGE">
         <xs:annotation>
           <xs:documentation>
@@ -352,6 +355,8 @@
           <xs:documentation>Grupo de informações do DPS relativas ao Tomador de Serviços</xs:documentation>
         </xs:annotation>
       </xs:element>
+      <!-- ponytail: indDest é 1-1 no leiaute 1.02; aqui opcional só para o XSD 1.00 aproximado aceitar a DPS. -->
+      <xs:element name="indDest" type="xs:string" minOccurs="0"/>
       <xs:element name="interm" type="TCInfoPessoa" minOccurs="0">
         <xs:annotation>
           <xs:documentation>Grupo de informações do DPS relativas ao Intermediário de Serviços</xs:documentation>
@@ -902,14 +907,15 @@
           <xs:documentation>Código de tributação municipal do ISSQN</xs:documentation>
         </xs:annotation>
       </xs:element>
-      <xs:element name="xDescServ" type="TSDesc2000">
-        <xs:annotation>
-          <xs:documentation>Descrição completa do serviço prestado</xs:documentation>
-        </xs:annotation>
-      </xs:element>
+      <!-- ponytail: ordem do leiaute 1.02 (cNBS antes de xDescServ), ajustada à mão neste XSD 1.00. -->
       <xs:element name="cNBS" type="TSCodNBS" minOccurs="0">
         <xs:annotation>
           <xs:documentation>Código NBS (Nomenclatura Brasileira de Serviços, Intangíveis e outras Operações que produzam Variações no Patrimônio) correspondente ao serviço prestado</xs:documentation>
+        </xs:annotation>
+      </xs:element>
+      <xs:element name="xDescServ" type="TSDesc2000">
+        <xs:annotation>
+          <xs:documentation>Descrição completa do serviço prestado</xs:documentation>
         </xs:annotation>
       </xs:element>
       <xs:element name="cIntContrib" type="TSCodigoInternoContribuinte" minOccurs="0">

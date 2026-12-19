@@ -321,7 +321,7 @@ class EmissaoFaturamentoServiceTest {
         snapshot.setValorIssRetido(valorIssRetido);
         snapshots.add(snapshot);
         lenient().when(cadastroServiceClient.buscarProdutoParaNota(eq(item.getProdutoId()), any(), any())).thenReturn(
-                new CadastroServiceClient.ProdutoNotaRef("SKU", nome, "UN", null, null, codigoTributacao, null, null, null));
+                new CadastroServiceClient.ProdutoNotaRef("SKU", nome, "UN", null, null, codigoTributacao, null, null, null, null));
     }
 
     /** Mercadoria com snapshot v1 e produto com os dados fiscais dados (origem, cClassTrib, CST). */
@@ -348,7 +348,7 @@ class EmissaoFaturamentoServiceTest {
         snapshot.setValorCofins(new BigDecimal("3.00"));
         snapshots.add(snapshot);
         lenient().when(cadastroServiceClient.buscarProdutoParaNota(eq(item.getProdutoId()), any(), any())).thenReturn(
-                new CadastroServiceClient.ProdutoNotaRef("SKU", "Teclado", "UN", ncm, origem, null, classTrib, cst, csosn));
+                new CadastroServiceClient.ProdutoNotaRef("SKU", "Teclado", "UN", ncm, origem, null, null, classTrib, cst, csosn));
         return item;
     }
 
