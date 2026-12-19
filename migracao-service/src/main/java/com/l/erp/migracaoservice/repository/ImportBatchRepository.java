@@ -53,8 +53,13 @@ public class ImportBatchRepository {
     }
 
     public long contar(Long tenantId) {
-        return jdbc.sql("SELECT count(*) FROM migracao.import_batch WHERE tenant_id = :tenant")
-                .param("tenant", tenantId).query(Long.class).single();
+        return total(jdbc.sql("SELECT count(*) FROM migracao.import_batch WHERE tenant_id = :tenant")
+                .param("tenant", tenantId).query(Long.class).single());
+    }
+
+    /** count(*) nunca devolve nulo; o JdbcClient só anota o retorno como anulável. */
+    private static long total(Long n) {
+        return n == null ? 0L : n;
     }
 
     /** Importações ainda não concluídas (nem DONE nem FAILED): cota de lotes abertos por tenant. */
