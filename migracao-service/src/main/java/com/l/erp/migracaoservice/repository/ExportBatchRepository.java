@@ -108,31 +108,26 @@ public class ExportBatchRepository {
                 .param("id", id).query(ExportBatchRepository::mapear).optional();
     }
 
-    /** Suporte (admin): tenant e status opcionais (null = todos). O WHERE é montado só com o que veio. */
+    /** SQL fixo, sem montagem dinâmica: parâmetro nulo = sem filtro. */
+    private static final String FILTRO_ADMIN = """
+             WHERE (CAST(:tenant AS bigint) IS NULL OR tenant_id = :tenant)
+               AND (CAST(:status AS text) IS NULL OR status = :status)""";
+
+    /** Suporte (admin): tenant e status opcionais (null = todos). */
     public List<ExportBatch> listarAdmin(Long tenantId, String status, int limite, int deslocamento) {
-        StringBuilder sql = new StringBuilder("SELECT " + COLUNAS + " FROM migracao.export_batch");
-        sql.append(filtroAdmin(tenantId, status))
-                .append(" ORDER BY created_at DESC LIMIT :limite OFFSET :deslocamento");
-        JdbcClient.StatementSpec spec = jdbc.sql(sql.toString()).param("limite", limite).param("deslocamento", deslocamento);
-        return parametrosAdmin(spec, tenantId, status).query(ExportBatchRepository::mapear).list();
+        return parametrosAdmin(jdbc.sql("SELECT " + COLUNAS + " FROM migracao.export_batch" + FILTRO_ADMIN
+                        + " ORDER BY created_at DESC LIMIT :limite OFFSET :deslocamento")
+                .param("limite", limite).param("deslocamento", deslocamento), tenantId, status)
+                .query(ExportBatchRepository::mapear).list();
     }
 
     public long contarAdmin(Long tenantId, String status) {
-        JdbcClient.StatementSpec spec = jdbc.sql("SELECT count(*) FROM migracao.export_batch" + filtroAdmin(tenantId, status));
-        return total(parametrosAdmin(spec, tenantId, status).query(Long.class).single());
-    }
-
-    private static String filtroAdmin(Long tenantId, String status) {
-        String tenant = tenantId != null ? "tenant_id = :tenant" : null;
-        String estado = status != null ? "status = :status" : null;
-        if (tenant == null && estado == null) return "";
-        return " WHERE " + (tenant != null && estado != null ? tenant + " AND " + estado : tenant != null ? tenant : estado);
+        return total(parametrosAdmin(jdbc.sql("SELECT count(*) FROM migracao.export_batch" + FILTRO_ADMIN), tenantId, status)
+                .query(Long.class).single());
     }
 
     private static JdbcClient.StatementSpec parametrosAdmin(JdbcClient.StatementSpec spec, Long tenantId, String status) {
-        if (tenantId != null) spec = spec.param("tenant", tenantId);
-        if (status != null) spec = spec.param("status", status);
-        return spec;
+        return spec.param("tenant", tenantId, java.sql.Types.BIGINT).param("status", status, java.sql.Types.VARCHAR);
     }
 
     /** Dedupe (spec §5.2): batch READY, mesmo escopo, ainda dentro da validade. */
