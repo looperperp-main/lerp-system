@@ -1,0 +1,56 @@
+databaseChangeLog:
+
+  # ──────────────────────────────────────────
+  # Paridade com o banco local / entidades JPA (ddl-auto=validate).
+  # Num banco novo o Liquibase gerava nomes/tipos diferentes dos que as entidades esperam.
+  # Em bancos que já estão corretos (ex.: o local) as pré-condições marcam como executado, sem alterar nada.
+  # ──────────────────────────────────────────
+  - changeSet:
+      id: cad-060-rename-contato-principal
+      author: vitor-fernandes
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            schemaName: cadastros
+            tableName: contato
+            columnName: princiapl
+      changes:
+        - renameColumn:
+            schemaName: cadastros
+            tableName: contato
+            oldColumnName: princiapl
+            newColumnName: principal
+
+  - changeSet:
+      id: cad-061-rename-condicao-pagamento-ativo
+      author: vitor-fernandes
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            schemaName: cadastros
+            tableName: condicao_pagamento
+            columnName: ativa
+      changes:
+        - renameColumn:
+            schemaName: cadastros
+            tableName: condicao_pagamento
+            oldColumnName: ativa
+            newColumnName: ativo
+
+  - changeSet:
+      id: cad-062-parcela-timestamptz-e-forma-pagamento
+      author: vitor-fernandes
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: timestamp without time zone
+            sql: >
+              SELECT data_type FROM information_schema.columns
+              WHERE table_schema = 'cadastros' AND table_name = 'condicao_pagamento_parcela' AND column_name = 'created_at'
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE cadastros.condicao_pagamento_parcela
+                ALTER COLUMN created_at TYPE timestamp(6) with time zone USING created_at AT TIME ZONE 'UTC',
+                ALTER COLUMN updated_at TYPE timestamp(6) with time zone USING updated_at AT TIME ZONE 'UTC',
+                ALTER COLUMN forma_pagamento TYPE varchar(50)

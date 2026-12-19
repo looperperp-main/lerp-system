@@ -146,6 +146,9 @@ databaseChangeLog:
   - include:
       file: cadastro/cadastro-schema-021.yaml
       relativeToChangelogFile: true
+  - include:
+      file: cadastro/cadastro-schema-022.yaml
+      relativeToChangelogFile: true
 
   # 3. Schema de Billing
   - include:

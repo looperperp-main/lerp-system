@@ -35,7 +35,7 @@ pipeline {
 
         stage('Build & Test') {
             steps {
-                sh './mvnw clean verify -pl auth-service,cadastro-service,partner-service,billing-service,fiscal-service,emissao-fiscal-service,operacoes-service,migracao-service,gateway,registry -am --batch-mode --no-transfer-progress'
+                sh './mvnw clean verify -pl auth-service,cadastro-service,partner-service,billing-service,fiscal-service,emissao-fiscal-service,operacoes-service,migracao-service,gateway,registry,liquibase-service -am --batch-mode --no-transfer-progress'
             }
             post {
                 always {
@@ -72,14 +72,14 @@ pipeline {
             // senão a tag :latest passa a apontar para código que ainda não foi mergeado.
             when { branch 'main' }
             steps {
+                // Produção roda numa VM ARM64 (OCI Ampere A1); o Jenkins é x86. Build cross-platform com
+                // QEMU (binfmt) no DinD e push direto (buildx não deixa a imagem arm64 no daemon local).
+                // liquibase-service: roda as migrações na VM antes dos serviços (compose.prod.yaml).
                 sh '''
-                    for svc in auth-service cadastro-service partner-service billing-service fiscal-service emissao-fiscal-service operacoes-service migracao-service gateway registry; do
-                        docker build -t ${DOCKER_REGISTRY}/${svc}:${IMAGE_TAG} -t ${DOCKER_REGISTRY}/${svc}:latest -f ${svc}/Dockerfile ${svc}/
-                    done
                     echo "${DOCKER_HUB_CREDS_PSW}" | docker login -u "${DOCKER_HUB_CREDS_USR}" --password-stdin
-                    for svc in auth-service cadastro-service partner-service billing-service fiscal-service emissao-fiscal-service operacoes-service migracao-service gateway registry; do
-                        docker push ${DOCKER_REGISTRY}/${svc}:${IMAGE_TAG}
-                        docker push ${DOCKER_REGISTRY}/${svc}:latest
+                    docker run --privileged --rm tonistiigi/binfmt --install arm64
+                    for svc in auth-service cadastro-service partner-service billing-service fiscal-service emissao-fiscal-service operacoes-service migracao-service gateway registry liquibase-service; do
+                        docker buildx build --platform linux/arm64 -t ${DOCKER_REGISTRY}/${svc}:${IMAGE_TAG} -t ${DOCKER_REGISTRY}/${svc}:latest -f ${svc}/Dockerfile ${svc}/ --push
                     done
                 '''
             }
