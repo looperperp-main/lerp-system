@@ -29,9 +29,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Gera o modelo (template) da Trilha 1 a partir de canonical_schema_field — a mesma tabela que o
@@ -44,7 +46,24 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ImportTemplateService {
 
-    public record Modelo(String nome, String contentType, byte[] conteudo) {}
+    public record Modelo(String nome, String contentType, byte[] conteudo) {
+        // record com byte[]: o equals/hashCode/toString padrão compara a referência do array, não o conteúdo
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Modelo m && Objects.equals(nome, m.nome) && Objects.equals(contentType, m.contentType)
+                    && Arrays.equals(conteudo, m.conteudo);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(nome, contentType) + Arrays.hashCode(conteudo);
+        }
+
+        @Override
+        public String toString() {
+            return "Modelo[nome=" + nome + ", contentType=" + contentType + ", bytes=" + (conteudo == null ? 0 : conteudo.length) + "]";
+        }
+    }
 
     private static final Map<String, List<String>> LISTAS = Map.of(
             Constants.IMPORT_REGRA_ENUM_PF_PJ, Constants.IMPORT_OPCOES_PF_PJ,

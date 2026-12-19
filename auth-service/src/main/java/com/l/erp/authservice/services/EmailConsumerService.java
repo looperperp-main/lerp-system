@@ -65,7 +65,9 @@ public class EmailConsumerService {
             String downloadUrl = (String) data.get("downloadUrl");
             String expiresAt = (String) data.get("expiresAt");
             // O evento vem de um tópico Kafka: o link de download só segue se apontar para o nosso gateway (anti-phishing).
-            String baseEsperada = migracaoPublicBaseUrl.replaceAll("/+$", "") + Constants.EXPORT_POSSE_PREFIXO;
+            String baseSemBarra = migracaoPublicBaseUrl;
+            while (baseSemBarra.endsWith("/")) baseSemBarra = baseSemBarra.substring(0, baseSemBarra.length() - 1);
+            String baseEsperada = baseSemBarra + Constants.EXPORT_POSSE_PREFIXO;
             if (downloadUrl != null && !downloadUrl.startsWith(baseEsperada)) {
                 logger.warn("E-mail do export {} descartado: downloadUrl fora da base pública configurada (batch {})", type, data.get("batchId"));
                 return;
