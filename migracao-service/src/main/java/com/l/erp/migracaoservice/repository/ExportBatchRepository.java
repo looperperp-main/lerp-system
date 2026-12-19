@@ -122,6 +122,15 @@ public class ExportBatchRepository {
     }
 
     public long contarAdmin(Long tenantId, String status) {
+        JdbcClient.StatementSpec spec = jdbc.sql("SELECT count(*) FROM migracao.export_batch" + filtroAdmin(tenantId, status));
+        return total(parametrosAdmin(spec, tenantId, status).query(Long.class).single());
+    }
+
+    private static String filtroAdmin(Long tenantId, String status) {
+        String tenant = tenantId != null ? "tenant_id = :tenant" : null;
+        String estado = status != null ? "status = :status" : null;
+        if (tenant == null && estado == null) return "";
+        return " WHERE " + (tenant != null && estado != null ? tenant + " AND " + estado : tenant != null ? tenant : estado);
         return total(parametrosAdmin(jdbc.sql("SELECT count(*) FROM migracao.export_batch" + FILTRO_ADMIN), tenantId, status)
                 .query(Long.class).single());
     }
