@@ -15,6 +15,13 @@ export interface Novidade {
  */
 export const CHANGELOG: Novidade[] = [
   {
+    data: '2026-12-19',
+    titulo: 'Exportar e importar seus dados',
+    descricao:
+      'Agora você pode baixar uma cópia dos seus dados do sistema e importar cadastros de outro sistema por planilha, escolhendo como as colunas do arquivo correspondem aos campos. Antes de gravar, o sistema valida as linhas e mostra o que precisa ser corrigido.',
+    tipo: 'novo',
+  },
+  {
     data: '2026-12-14',
     titulo: 'Preço preenchido automaticamente no pedido',
     descricao:
