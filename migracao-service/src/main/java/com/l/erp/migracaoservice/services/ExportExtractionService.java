@@ -201,7 +201,7 @@ public class ExportExtractionService {
                     throw new UncheckedIOException(ex);
                 }
             }));
-            return total == null ? 0 : total;
+            return java.util.Objects.requireNonNullElse(total, 0L);
         }
     }
 
