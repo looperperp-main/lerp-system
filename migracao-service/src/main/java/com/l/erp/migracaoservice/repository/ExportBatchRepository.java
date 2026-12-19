@@ -115,14 +115,14 @@ public class ExportBatchRepository {
 
     /** Suporte (admin): tenant e status opcionais (null = todos). */
     public List<ExportBatch> listarAdmin(Long tenantId, String status, int limite, int deslocamento) {
-        return parametrosAdmin(jdbc.sql("SELECT " + COLUNAS + " FROM migracao.export_batch" + FILTRO_ADMIN
+        return parametrosAdmin(jdbc.sql("SELECT " + COLUNAS + " FROM migracao.export_batch " + FILTRO_ADMIN
                         + " ORDER BY created_at DESC LIMIT :limite OFFSET :deslocamento")
                 .param("limite", limite).param("deslocamento", deslocamento), tenantId, status)
                 .query(ExportBatchRepository::mapear).list();
     }
 
     public long contarAdmin(Long tenantId, String status) {
-        return total(parametrosAdmin(jdbc.sql("SELECT count(*) FROM migracao.export_batch" + FILTRO_ADMIN), tenantId, status)
+        return total(parametrosAdmin(jdbc.sql("SELECT count(*) FROM migracao.export_batch " + FILTRO_ADMIN), tenantId, status)
                 .query(Long.class).single());
     }
 

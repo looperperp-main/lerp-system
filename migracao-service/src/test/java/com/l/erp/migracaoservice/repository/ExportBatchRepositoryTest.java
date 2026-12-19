@@ -206,15 +206,18 @@ class ExportBatchRepositoryTest {
         repo.listarAdmin(null, "FAILED", 20, 0);
         repo.listarAdmin(7L, "FAILED", 20, 0);
 
+        // SQL fixo nas 4 chamadas: o filtro opcional é decidido pelo parâmetro nulo, não pela montagem do texto
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc, Mockito.times(4)).sql(sql.capture());
-        assertThat(sql.getAllValues().get(0)).doesNotContain("WHERE");
-        assertThat(sql.getAllValues().get(1)).contains("WHERE tenant_id = :tenant").doesNotContain("status = :status");
-        assertThat(sql.getAllValues().get(2)).contains("WHERE status = :status").doesNotContain("tenant_id = :tenant");
-        assertThat(sql.getAllValues().get(3)).contains("WHERE tenant_id = :tenant AND status = :status");
-        // tenant só vira parâmetro nas duas chamadas que o informaram
-        verify(spec, Mockito.times(2)).param("tenant", 7L);
-        verify(spec, Mockito.times(2)).param("status", "FAILED");
+        assertThat(sql.getAllValues()).allSatisfy(s -> assertThat(s)
+                .contains("export_batch WHERE (CAST(:tenant AS bigint) IS NULL OR tenant_id = :tenant)")
+                .contains("(CAST(:status AS text) IS NULL OR status = :status)"));
+        assertThat(sql.getAllValues()).containsOnly(sql.getAllValues().get(0));
+        // tenant e status sempre viram parâmetro; o nulo é o que desliga o filtro
+        verify(spec, Mockito.times(2)).param("tenant", 7L, java.sql.Types.BIGINT);
+        verify(spec, Mockito.times(2)).param("tenant", null, java.sql.Types.BIGINT);
+        verify(spec, Mockito.times(2)).param("status", "FAILED", java.sql.Types.VARCHAR);
+        verify(spec, Mockito.times(2)).param("status", null, java.sql.Types.VARCHAR);
     }
 
     @Test
@@ -227,7 +230,10 @@ class ExportBatchRepositoryTest {
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).sql(sql.capture());
-        assertThat(sql.getValue()).startsWith("SELECT count(*)").contains("WHERE tenant_id = :tenant AND status = :status");
+        assertThat(sql.getValue()).startsWith("SELECT count(*)").contains("export_batch WHERE (CAST(:tenant AS bigint) IS NULL OR tenant_id = :tenant)")
+                .contains("(CAST(:status AS text) IS NULL OR status = :status)");
+        verify(spec).param("tenant", 7L, java.sql.Types.BIGINT);
+        verify(spec).param("status", "READY", java.sql.Types.VARCHAR);
     }
 
     @Test
