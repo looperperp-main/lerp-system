@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-ativar',
@@ -64,19 +65,21 @@ export class AtivarConta implements OnInit {
     }
     this.loading.set(true);
     this.erro.set('');
-    this.http.post('http://localhost:8090/auth/ativar', {
-      token: this.token(),
-      senha,
-      confirmacaoSenha,
-    }).subscribe({
-      next: () => {
-        this.sucesso.set(true);
-        setTimeout(() => this.router.navigate(['/login']), 2500);
-      },
-      error: (err) => {
-        this.erro.set(err.error?.message ?? 'Erro ao ativar conta. Tente novamente.');
-        this.loading.set(false);
-      },
-    });
+    this.http
+      .post(`${environment.apiUrl}/auth/ativar`, {
+        token: this.token(),
+        senha,
+        confirmacaoSenha,
+      })
+      .subscribe({
+        next: () => {
+          this.sucesso.set(true);
+          setTimeout(() => this.router.navigate(['/login']), 2500);
+        },
+        error: (err) => {
+          this.erro.set(err.error?.message ?? 'Erro ao ativar conta. Tente novamente.');
+          this.loading.set(false);
+        },
+      });
   }
 }

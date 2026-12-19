@@ -93,6 +93,11 @@ databaseChangeLog:
   - include:
       file: cadastro/cadastro-schema-003.yaml
       relativeToChangelogFile: true
+  # 004 adiciona created_at/updated_at/created_by/last_updated_by em condicao_pagamento_parcela
+  # (a entidade exige; sem isso o ddl-auto=validate falha num banco novo).
+  - include:
+      file: cadastro/cadastro-schema-004.yaml
+      relativeToChangelogFile: true
   - include:
       file: cadastro/cadastro-schema-005-update-vendedor.yaml
       relativeToChangelogFile: true

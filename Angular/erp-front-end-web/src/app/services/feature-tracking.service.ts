@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs/operators';
+import { environment } from '../../environments/environment';
 
 const ROUTE_FEATURE_MAP: Record<string, string> = {
   // cadastros — módulo em produção hoje (rotas reais de app.routes.ts)
@@ -32,7 +33,7 @@ export class FeatureTrackingService {
   private readonly router = inject(Router);
   // ponytail: gateway roteia cadastro-service em Path=/api/** sem prefixo /cadastro (diferente
   // de partner/billing, que usam StripPrefix) — mesmo padrão de clientes.service.ts etc.
-  private readonly API = 'http://localhost:8090/api/v1/engagement/feature';
+  private readonly API = `${environment.apiUrl}/api/v1/engagement/feature`;
 
   init(): void {
     this.router.events

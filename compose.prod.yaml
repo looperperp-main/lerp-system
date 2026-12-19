@@ -1,0 +1,239 @@
+# Produção (OCI Ampere A1, ARM64). Uso: docker compose -f compose.prod.yaml --env-file .env.prod up -d
+# Imagens vêm do Docker Hub e PRECISAM ser linux/arm64.
+
+x-java: &java
+  restart: unless-stopped
+  networks: [erp]
+  environment: &java-env
+    JAVA_TOOL_OPTIONS: "-Xms128m -Xmx320m -Xss512k"
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_USER: ${POSTGRES_USER}
+    DB_PASS: ${POSTGRES_PASSWORD}
+    KAFKA_BROKERS: kafka:9092
+    REDIS_HOST: redis
+    REDIS_PASSWORD: ${REDIS_PASSWORD}
+    JWT_SECRET: ${JWT_SECRET}
+    INTERNAL_GATEWAY_SECRET: ${INTERNAL_GATEWAY_SECRET}
+    EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+    SPRING_PROFILES_ACTIVE: prod
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-loop-erp}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [pg_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-loop-erp}"]
+      interval: 5s
+      retries: 10
+    networks: [erp]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    volumes: [redis_data:/data]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD ping | grep PONG"]
+      interval: 5s
+      retries: 10
+    networks: [erp]
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx256m"
+    volumes: [zk_data:/var/lib/zookeeper/data]
+    networks: [erp]
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    restart: unless-stopped
+    depends_on: [zookeeper]
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    volumes: [kafka_data:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      retries: 12
+    networks: [erp]
+
+  # Migrações: roda uma vez e sai. Os serviços com banco esperam ele terminar com sucesso.
+  # A imagem força o profile prod (drop-first=false); não sobrescrever SPRING_PROFILES_ACTIVE.
+  liquibase:
+    image: vitorff1234/liquibase-service:${IMAGE_TAG:-latest}
+    restart: "no"
+    depends_on: {postgres: {condition: service_healthy}}
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: ${POSTGRES_USER}
+      DB_PASS: ${POSTGRES_PASSWORD}
+    networks: [erp]
+
+  registry:
+    <<: *java
+    image: vitorff1234/registry:${IMAGE_TAG:-latest}
+
+  gateway:
+    <<: *java
+    image: vitorff1234/gateway:${IMAGE_TAG:-latest}
+    depends_on: [registry]
+    environment:
+      <<: *java-env
+      # IP fixo do container nginx: único proxy confiável pro X-Forwarded-For.
+      GATEWAY_TRUSTED_PROXIES: 172.30.0.10
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+
+  auth-service:
+    <<: *java
+    image: vitorff1234/auth-service:${IMAGE_TAG:-latest}
+    depends_on: {postgres: {condition: service_healthy}, liquibase: {condition: service_completed_successfully}, kafka: {condition: service_healthy}, registry: {condition: service_started}}
+    environment:
+      <<: *java-env
+      EMAIL_USER: ${EMAIL_USER}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD}
+      CLIENT_PORTAL_URL: ${CLIENT_PORTAL_URL}
+      SYAX_ADMIN_URL: ${SYAX_ADMIN_URL}
+      SYAX_INTERNAL_EMAIL: ${SYAX_INTERNAL_EMAIL}
+      SYAX_PUBLIC_BASE_URL: ${SYAX_PUBLIC_BASE_URL}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN}
+
+  cadastro-service:
+    <<: *java
+    image: vitorff1234/cadastro-service:${IMAGE_TAG:-latest}
+    depends_on: {postgres: {condition: service_healthy}, liquibase: {condition: service_completed_successfully}, kafka: {condition: service_healthy}, registry: {condition: service_started}}
+
+  partner-service:
+    <<: *java
+    image: vitorff1234/partner-service:${IMAGE_TAG:-latest}
+    depends_on: {postgres: {condition: service_healthy}, liquibase: {condition: service_completed_successfully}, kafka: {condition: service_healthy}, registry: {condition: service_started}}
+
+  billing-service:
+    <<: *java
+    image: vitorff1234/billing-service:${IMAGE_TAG:-latest}
+    depends_on: {postgres: {condition: service_healthy}, liquibase: {condition: service_completed_successfully}, kafka: {condition: service_healthy}, redis: {condition: service_healthy}, registry: {condition: service_started}}
+    environment:
+      <<: *java-env
+      ASAAS_API_KEY: ${ASAAS_API_KEY}
+      ASAAS_BASE_URL: ${ASAAS_BASE_URL}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN}
+
+  fiscal-service:
+    <<: *java
+    image: vitorff1234/fiscal-service:${IMAGE_TAG:-latest}
+    depends_on: {postgres: {condition: service_healthy}, liquibase: {condition: service_completed_successfully}, registry: {condition: service_started}}
+
+  operacoes-service:
+    <<: *java
+    image: vitorff1234/operacoes-service:${IMAGE_TAG:-latest}
+    depends_on: {postgres: {condition: service_healthy}, liquibase: {condition: service_completed_successfully}, kafka: {condition: service_healthy}, registry: {condition: service_started}}
+
+  emissao-fiscal-service:
+    <<: *java
+    image: vitorff1234/emissao-fiscal-service:${IMAGE_TAG:-latest}
+    depends_on: {postgres: {condition: service_healthy}, liquibase: {condition: service_completed_successfully}, kafka: {condition: service_healthy}, registry: {condition: service_started}}
+    environment:
+      <<: *java-env
+      EMISSAO_KEK: ${EMISSAO_KEK}
+      EMISSAO_AMBIENTE: ${EMISSAO_AMBIENTE:-HOMOLOGACAO}
+      EMISSAO_ALERTA_EMAIL: ${SYAX_INTERNAL_EMAIL}
+
+  migracao-service:
+    <<: *java
+    image: vitorff1234/migracao-service:${IMAGE_TAG:-latest}
+    depends_on: {postgres: {condition: service_healthy}, liquibase: {condition: service_completed_successfully}, kafka: {condition: service_healthy}, registry: {condition: service_started}}
+    volumes: [migracao_export:/data/export, migracao_import:/data/import]
+    environment:
+      <<: *java-env
+      SYAX_EXPORT_DIR: /data/export
+      SYAX_IMPORT_DIR: /data/import
+      SYAX_PUBLIC_BASE_URL: ${SYAX_PUBLIC_BASE_URL}
+
+  # --- Observabilidade (acesso só por túnel SSH: porta em 127.0.0.1) ---
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes: [./prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro, prometheus_data:/prometheus]
+    networks: [erp]
+
+  loki:
+    image: grafana/loki:3.4.2
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes: [loki_data:/loki, ./loki-config.yaml:/etc/loki/local-config.yaml:ro]
+    networks: [erp]
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: smtp.gmail.com:587
+      GF_SMTP_USER: ${EMAIL_USER}
+      GF_SMTP_PASSWORD: ${EMAIL_PASSWORD}
+      GF_SMTP_FROM_ADDRESS: ${EMAIL_USER}
+      EMAIL_USER: ${EMAIL_USER}
+    volumes: [grafana_data:/var/lib/grafana, ./grafana/provisioning:/etc/grafana/provisioning:ro]
+    depends_on: [prometheus, loki]
+    networks: [erp]
+
+  # --- Borda: único com portas públicas (80/443). Config do nginx/TLS entra no próximo passo. ---
+  # Admin (erp-front-end-admin): SEM server público; só 127.0.0.1:4201 (túnel SSH).
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "127.0.0.1:4201:4201"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/nginx/templates:/etc/nginx/templates:ro
+      - ./deploy/www/web:/srv/web:ro
+      - ./deploy/www/admin:/srv/admin:ro
+      - ./deploy/certbot/conf:/etc/letsencrypt:ro
+      - ./deploy/certbot/www:/var/www/certbot:ro
+    depends_on: [gateway]
+    networks:
+      erp:
+        ipv4_address: 172.30.0.10
+
+volumes:
+  pg_data:
+  redis_data:
+  zk_data:
+  kafka_data:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+  migracao_export:
+  migracao_import:
+
+networks:
+  erp:
+    ipam:
+      config: [{subnet: 172.30.0.0/24}]

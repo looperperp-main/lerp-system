@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{targets: ['localhost:9090']}]
+  - {job_name: gateway, metrics_path: /actuator/prometheus, static_configs: [{targets: ['gateway:8090']}]}
+  - {job_name: auth-service, metrics_path: /actuator/prometheus, static_configs: [{targets: ['auth-service:8085']}]}
+  - {job_name: cadastro-service, metrics_path: /actuator/prometheus, static_configs: [{targets: ['cadastro-service:8086']}]}
+  - {job_name: partner-service, metrics_path: /actuator/prometheus, static_configs: [{targets: ['partner-service:8087']}]}
+  - {job_name: billing-service, metrics_path: /actuator/prometheus, static_configs: [{targets: ['billing-service:8088']}]}
+  - {job_name: operacoes-service, metrics_path: /actuator/prometheus, static_configs: [{targets: ['operacoes-service:8089']}]}
+  - {job_name: fiscal-service, metrics_path: /actuator/prometheus, static_configs: [{targets: ['fiscal-service:8093']}]}
+  - {job_name: migracao-service, metrics_path: /actuator/prometheus, static_configs: [{targets: ['migracao-service:8094']}]}
+  - {job_name: emissao-fiscal-service, metrics_path: /actuator/prometheus, static_configs: [{targets: ['emissao-fiscal-service:8095']}]}
+  - {job_name: registry, metrics_path: /actuator/prometheus, static_configs: [{targets: ['registry:8761']}]}

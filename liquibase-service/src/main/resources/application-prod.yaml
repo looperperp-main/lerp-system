@@ -1,0 +1,4 @@
+spring:
+  liquibase:
+    # NUNCA true em produção: apagaria o banco inteiro a cada execução.
+    drop-first: false
