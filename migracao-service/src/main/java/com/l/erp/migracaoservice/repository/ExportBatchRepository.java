@@ -93,8 +93,13 @@ public class ExportBatchRepository {
 
     /** Pedidos do tenant nas últimas 24 h, qualquer status (cota diária). */
     public long contarUltimas24h(Long tenantId) {
-        return jdbc.sql("SELECT count(*) FROM migracao.export_batch WHERE tenant_id = :tenant AND created_at > now() - interval '24 hours'")
-                .param("tenant", tenantId).query(Long.class).single();
+        return total(jdbc.sql("SELECT count(*) FROM migracao.export_batch WHERE tenant_id = :tenant AND created_at > now() - interval '24 hours'")
+                .param("tenant", tenantId).query(Long.class).single());
+    }
+
+    /** count(*) nunca devolve nulo; o JdbcClient só anota o retorno como anulável. */
+    private static long total(Long n) {
+        return n == null ? 0L : n;
     }
 
     /** Suporte (admin): sem filtro de tenant de propósito; só o AdminExportController, restrito a APP_OWNER, chama. */
@@ -114,7 +119,7 @@ public class ExportBatchRepository {
 
     public long contarAdmin(Long tenantId, String status) {
         JdbcClient.StatementSpec spec = jdbc.sql("SELECT count(*) FROM migracao.export_batch" + filtroAdmin(tenantId, status));
-        return parametrosAdmin(spec, tenantId, status).query(Long.class).single();
+        return total(parametrosAdmin(spec, tenantId, status).query(Long.class).single());
     }
 
     private static String filtroAdmin(Long tenantId, String status) {
@@ -149,8 +154,8 @@ public class ExportBatchRepository {
     }
 
     public long contar(Long tenantId) {
-        return jdbc.sql("SELECT count(*) FROM migracao.export_batch WHERE tenant_id = :tenant")
-                .param("tenant", tenantId).query(Long.class).single();
+        return total(jdbc.sql("SELECT count(*) FROM migracao.export_batch WHERE tenant_id = :tenant")
+                .param("tenant", tenantId).query(Long.class).single());
     }
 
     /** REQUESTED → PROCESSING, uma vez só: devolve false se outra thread já pegou o batch. */

@@ -49,6 +49,15 @@ public class AsaasWebhookController {
         this.expectedToken = webhookToken.getBytes(StandardCharsets.UTF_8);
     }
 
+    /** Payload ilegível vira null; quem chama decide a resposta. */
+    private JsonNode lerJson(String rawPayload) {
+        try {
+            return objectMapper.readTree(rawPayload);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     @PostMapping("/auth/webhooks/asaas")
     public ResponseEntity<Void> receber(
             @RequestHeader(value = Constants.HEADER_ASAAS_ACCESS_TOKEN, required = false) String token,
@@ -59,10 +68,8 @@ public class AsaasWebhookController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        JsonNode json;
-        try {
-            json = objectMapper.readTree(rawPayload);
-        } catch (Exception e) {
+        JsonNode json = lerJson(rawPayload);
+        if (json == null) {
             // 200 para o Asaas não pausar a fila por causa de lixo; só registramos
             log.warn("Webhook Asaas (chave de API) com payload inválido — ignorado, tamanho={}", rawPayload.length());
             return ResponseEntity.ok().build();
