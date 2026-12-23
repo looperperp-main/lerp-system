@@ -15,8 +15,6 @@ import {AuditFiltros, AuditService} from './audit.service';
 import {FormsModule} from '@angular/forms';
 import {InputText} from 'primeng/inputtext';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 @Component({
   selector: 'app-audit',
   standalone: true,
@@ -82,11 +80,7 @@ export class Audit {
   }
 
   filtrar() {
-    const { actorUserId, dataInicio, dataFim } = this.filtros;
-    if (actorUserId?.trim() && !UUID_REGEX.test(actorUserId.trim())) {
-      this.avisar('Informe o ID completo do usuário (formato UUID).');
-      return;
-    }
+    const { dataInicio, dataFim } = this.filtros;
     if (dataInicio && dataFim && dataInicio > dataFim) {
       this.avisar('A data inicial não pode ser posterior à data final.');
       return;

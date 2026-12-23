@@ -28,8 +28,8 @@
 
     <form class="audit-filtros" (ngSubmit)="filtrar()">
       <label>
-        ID do usuário
-        <input pInputText name="actorUserId" [(ngModel)]="filtros.actorUserId" placeholder="UUID" />
+        Usuário
+        <input pInputText name="actorName" [(ngModel)]="filtros.actorName" placeholder="Nome ou parte dele" />
       </label>
       <label>
         Ação

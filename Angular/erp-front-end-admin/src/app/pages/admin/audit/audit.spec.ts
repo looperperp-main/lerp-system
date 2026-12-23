@@ -22,11 +22,11 @@ describe('Audit', () => {
     expect(component).toBeTruthy();
   });
 
-  it('não consulta a API com ID de usuário inválido', () => {
+  it('não consulta a API com período invertido', () => {
     const service = TestBed.inject(AuditService);
     const spy = vi.spyOn(service, 'getLogs');
 
-    component.filtros = { actorUserId: 'abc' };
+    component.filtros = { dataInicio: '2026-12-02', dataFim: '2026-12-01' };
     component.filtrar();
 
     expect(spy).not.toHaveBeenCalled();

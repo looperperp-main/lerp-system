@@ -17,7 +17,8 @@ public interface AuditRepository extends JpaRepository<AuditLog, Long> {
     List<AuditLog> findByCorrelationIdOrderByEventDateAsc(UUID correlationId);
 
     /**
-     * Listagem com filtros. {@code targetType}, {@code targetId} e {@code actorUserId} nulos não filtram;
+     * Listagem com filtros. {@code targetType} e {@code targetId} nulos não filtram;
+     * {@code actorName} vazio não filtra (inclui atores sem cadastro, como os de sistema);
      * {@code action} vazia casa com tudo e o período é sempre fechado (quem chama informa os limites),
      * porque o PostgreSQL não infere o tipo de parâmetro nulo em CONCAT nem em comparação de data.
      */
@@ -25,14 +26,16 @@ public interface AuditRepository extends JpaRepository<AuditLog, Long> {
             SELECT a FROM AuditLog a
             WHERE (:targetType IS NULL OR a.targetType = :targetType)
               AND (:targetId IS NULL OR a.targetId = :targetId)
-              AND (:actorUserId IS NULL OR a.actorUserId = :actorUserId)
+              AND (:actorName = '' OR a.actorUserId IN (
+                    SELECT u.id FROM UserAccount u
+                    WHERE UPPER(u.displayName) LIKE UPPER(CONCAT('%', :actorName, '%'))))
               AND UPPER(a.action) LIKE UPPER(CONCAT('%', :action, '%'))
               AND a.eventDate >= :de
               AND a.eventDate < :ate
             """)
     Page<AuditLog> search(@Param("targetType") String targetType,
                           @Param("targetId") UUID targetId,
-                          @Param("actorUserId") UUID actorUserId,
+                          @Param("actorName") String actorName,
                           @Param("action") String action,
                           @Param("de") Instant de,
                           @Param("ate") Instant ate,

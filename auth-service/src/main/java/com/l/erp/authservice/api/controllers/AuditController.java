@@ -39,15 +39,15 @@ public class AuditController {
     public ResponseEntity<Page<AuditLogDTO>> getAudits(
             @RequestParam(required = false) String targetType,
             @RequestParam(required = false) UUID targetId,
-            @RequestParam(required = false) UUID actorUserId,
+            @RequestParam(required = false) String actorName,
             @RequestParam(required = false) String action,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
             @PageableDefault(size = 25, sort = "eventDate", direction = Sort.Direction.DESC) Pageable pageable) {
-        log.debug("REST request to get audits (targetType={}, targetId={}, actorUserId={}, de={}, ate={})",
-                targetType, targetId, actorUserId, dataInicio, dataFim);
+        log.debug("REST request to get audits (targetType={}, targetId={}, de={}, ate={})",
+                targetType, targetId, dataInicio, dataFim);
         return ResponseEntity.ok(auditService.getAuditLogs(
-                targetType, targetId, actorUserId, action, dataInicio, dataFim, pageable));
+                targetType, targetId, actorName, action, dataInicio, dataFim, pageable));
     }
 
     /** Rastreador: linha do tempo de uma operação por correlationId (diagnóstico). */

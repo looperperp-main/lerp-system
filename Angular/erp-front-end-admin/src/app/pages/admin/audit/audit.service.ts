@@ -5,7 +5,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { AuditLog } from './auditLog.model';
 
 export interface AuditFiltros {
-  actorUserId?: string;
+  actorName?: string;
   action?: string;
   dataInicio?: string;
   dataFim?: string;

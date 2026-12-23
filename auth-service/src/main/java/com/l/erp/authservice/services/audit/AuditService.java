@@ -106,19 +106,20 @@ public class AuditService {
      * Logs de auditoria com filtros opcionais.
      * @param targetType tipo do alvo (ex.: USER); opcional
      * @param targetId id do alvo (Visão 360 do tenant); opcional
-     * @param actorUserId usuário que executou a ação; opcional
+     * @param actorName trecho do nome de quem executou a ação; opcional
      * @param action trecho do nome da ação, sem diferenciar maiúsculas; opcional
      * @param dataInicio primeiro dia do período, no fuso do Brasil; opcional
      * @param dataFim último dia do período (inclusive); opcional
      * @param pageable paginável
      * @return página filtrada
      */
-    public Page<AuditLogDTO> getAuditLogs(String targetType, UUID targetId, UUID actorUserId, String action,
+    public Page<AuditLogDTO> getAuditLogs(String targetType, UUID targetId, String actorName, String action,
                                           LocalDate dataInicio, LocalDate dataFim, Pageable pageable) {
         Instant de = dataInicio == null ? Instant.EPOCH : dataInicio.atStartOfDay(ZONA_BR).toInstant();
         Instant ate = dataFim == null ? SEM_LIMITE_FINAL : dataFim.plusDays(1).atStartOfDay(ZONA_BR).toInstant();
         String acao = action == null ? "" : action.trim();
-        return auditRepository.search(targetType, targetId, actorUserId, acao, de, ate, pageable)
+        String nome = actorName == null ? "" : actorName.trim();
+        return auditRepository.search(targetType, targetId, nome, acao, de, ate, pageable)
                 .map(auditMapper::toAuditLogDTO);
     }
 

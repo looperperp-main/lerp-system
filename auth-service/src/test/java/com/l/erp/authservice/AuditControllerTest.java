@@ -93,18 +93,17 @@ class AuditControllerTest {
     @Test
     @WithMockUser(roles = "APP_OWNER")
     void getAudits_comFiltros_converteOPeriodoParaOFusoDoBrasil() throws Exception {
-        UUID actor = UUID.randomUUID();
         when(auditRepository.search(any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         mockMvc.perform(get("/auth/audits")
-                        .param("actorUserId", actor.toString())
+                        .param("actorName", " maria ")
                         .param("action", " login ")
                         .param("dataInicio", "2026-12-01")
                         .param("dataFim", "2026-12-01"))
                 .andExpect(status().isOk());
 
-        verify(auditRepository).search(isNull(), isNull(), eq(actor), eq("login"),
+        verify(auditRepository).search(isNull(), isNull(), eq("maria"), eq("login"),
                 eq(Instant.parse("2026-12-01T03:00:00Z")), eq(Instant.parse("2026-12-02T03:00:00Z")),
                 any(Pageable.class));
     }
