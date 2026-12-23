@@ -52,6 +52,17 @@ class MotorFiscalControllerTest {
             """;
 
     @Test
+    void listarCClassTribServico_retorna200ComCodigoENome() throws Exception {
+        when(motorFiscal.listarCClassTribServico()).thenReturn(
+                List.of(new com.l.erp.fiscalservice.services.fiscal.TabelaFiscal.CClassTribOpcao("000001", "Integral")));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/fiscal/cclasstrib"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigo").value("000001"))
+                .andExpect(jsonPath("$[0].nome").value("Integral"));
+    }
+
+    @Test
     void calcular_operacaoValida_retorna200ComResultado() throws Exception {
         OperacaoFiscalDTO resultado = OperacaoFiscalDTO.builder()
                 .baseCalculo(new BigDecimal("10000.00"))

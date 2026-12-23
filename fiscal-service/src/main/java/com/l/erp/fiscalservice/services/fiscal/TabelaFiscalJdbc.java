@@ -243,6 +243,18 @@ public class TabelaFiscalJdbc implements TabelaFiscal {
     }
 
     @Override
+    public List<CClassTribOpcao> cClassTribsServico() {
+        return jdbc.sql("""
+                        SELECT cclasstrib, MIN(nome_cclasstrib) AS nome
+                          FROM fiscal.servico_cclasstrib
+                         GROUP BY cclasstrib
+                         ORDER BY cclasstrib
+                        """)
+                .query((rs, n) -> new CClassTribOpcao(rs.getString("cclasstrib"), rs.getString("nome")))
+                .list();
+    }
+
+    @Override
     public Optional<AliquotaIbs> aliquotaIbs(String ibgeMunicipio, int ano) {
         return jdbc.sql(SQL_ALIQ_IBS)
                 .param("ibge", ibgeMunicipio)

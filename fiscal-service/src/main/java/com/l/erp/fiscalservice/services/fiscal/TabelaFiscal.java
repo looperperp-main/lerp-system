@@ -42,6 +42,12 @@ public interface TabelaFiscal {
      */
     boolean cClassTribAdmitido(String itemLc116, String cClassTrib);
 
+    /** cClassTrib distintos admitidos para serviços (Anexo VIII), ordenados por código. */
+    List<CClassTribOpcao> cClassTribsServico();
+
+    record CClassTribOpcao(String codigo, String nome) {
+    }
+
     Optional<AliquotaIbs> aliquotaIbs(String ibgeMunicipio, int ano);
 
     Optional<BigDecimal> aliquotaCbs(String regimeEmpresa, int ano);

@@ -56,7 +56,10 @@
           <!-- Linha: Classificação Tributária e CST do IBS/CBS (obrigatórios, exceto mercadoria de empresa do Simples Nacional) -->
           <div class="col-span-12 md:col-span-6 flex flex-col gap-2">
             <label for="classTrib" class="jb-label">Classificação Tributária (cClassTrib){{ exigeCsosn ? '' : ' *' }}</label>
-            <input pInputText id="classTrib" formControlName="classTrib" class="w-full" maxlength="10" placeholder="Ex: 000001" />
+            <p-select *ngIf="usarListaCClassTrib; else classTribTexto" inputId="classTrib" [options]="cClassTribOptions()" formControlName="classTrib" optionLabel="label" optionValue="value" placeholder="Selecione" [filter]="true" appendTo="body" class="w-full" styleClass="w-full"></p-select>
+            <ng-template #classTribTexto>
+              <input pInputText id="classTrib" formControlName="classTrib" class="w-full" maxlength="10" placeholder="Ex: 000001" />
+            </ng-template>
             <small class="text-red-500" *ngIf="form.get('classTrib')?.invalid && form.get('classTrib')?.touched">Informe a classificação tributária.</small>
           </div>
           <div class="col-span-12 md:col-span-6 flex flex-col gap-2">

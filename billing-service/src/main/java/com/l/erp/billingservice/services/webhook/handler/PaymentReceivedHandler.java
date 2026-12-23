@@ -8,7 +8,6 @@ import com.l.erp.billingservice.infra.asaas.dto.AsaasPaymentData;
 import com.l.erp.billingservice.infra.asaas.dto.AsaasWebhookPayload;
 import com.l.erp.billingservice.infra.exception.TransientException;
 import com.l.erp.billingservice.infra.kafka.KafkaBillingProducerService;
-import com.l.erp.billingservice.infra.redis.TenantStatusCacheService;
 import com.l.erp.billingservice.repository.SubscriptionRepository;
 import com.l.erp.billingservice.services.webhook.WebhookEventHandler;
 import org.slf4j.Logger;
@@ -36,16 +35,13 @@ public class PaymentReceivedHandler implements WebhookEventHandler {
 
     private final SubscriptionRepository subscriptionRepository;
     private final KafkaBillingProducerService kafkaProducer;
-    private final TenantStatusCacheService tenantStatusCache;
     private final AsaasGateway asaasGateway;
 
     public PaymentReceivedHandler(SubscriptionRepository subscriptionRepository,
                                   KafkaBillingProducerService kafkaProducer,
-                                  TenantStatusCacheService tenantStatusCache,
                                   AsaasGateway asaasGateway) {
         this.subscriptionRepository = subscriptionRepository;
         this.kafkaProducer = kafkaProducer;
-        this.tenantStatusCache = tenantStatusCache;
         this.asaasGateway = asaasGateway;
     }
 
@@ -118,9 +114,6 @@ public class PaymentReceivedHandler implements WebhookEventHandler {
         sub.setGracePeriodExpiresAt(null);
         sub.setUpdatedAt(now);
         subscriptionRepository.save(sub);
-
-        // Write-through no cache — o handler conhece o novo status (§28.3)
-        tenantStatusCache.put(sub.getTenantId(), SubscriptionStatus.ATIVA);
 
         // Comissão é calculada sobre o valor do plano gravado no banco (7.6) — nunca sobre o
         // valor do payload do webhook, que é dado externo não confiável pra fins financeiros.

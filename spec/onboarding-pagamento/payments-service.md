@@ -2,6 +2,7 @@
 ## Especificação para Implementação
 
 **Status:** Pronto para implementação  
+**Última atualização:** 23 de dezembro de 2026 — `TenantStatusCacheService` e `annualCommissionGuard.lua` foram removidos (sem uso); os trechos que os citam abaixo são só registro histórico.  
 **Versão:** 1.0.0  
 **Serviço:** `billing-service` (porta 8088 — ver mapeamento 1.1)  
 **Base package:** `com.l.erp.billingservice`

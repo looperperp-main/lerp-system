@@ -52,8 +52,6 @@ asaas:
 billing:
   redis:
     webhook-idempotency-ttl-seconds: 86400
-    tenant-status-cache-ttl-seconds: 300
-    annual-commission-guard-ttl-seconds: 31536000
   dunning:
     grace-period-days: 5
     cancel-after-days: 7

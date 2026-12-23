@@ -9,7 +9,6 @@ import com.l.erp.billingservice.infra.asaas.dto.AsaasSubscriptionResponse;
 import com.l.erp.billingservice.infra.asaas.dto.AsaasWebhookPayload;
 import com.l.erp.billingservice.infra.exception.TransientException;
 import com.l.erp.billingservice.infra.kafka.KafkaBillingProducerService;
-import com.l.erp.billingservice.infra.redis.TenantStatusCacheService;
 import com.l.erp.billingservice.repository.SubscriptionRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,9 +39,6 @@ class PaymentReceivedHandlerTest {
     KafkaBillingProducerService kafkaProducer;
 
     @Mock
-    TenantStatusCacheService tenantStatusCache;
-
-    @Mock
     AsaasGateway asaasGateway;
 
     @InjectMocks
@@ -62,7 +58,6 @@ class PaymentReceivedHandlerTest {
         assertThat(sub.getNextDueDate()).isNotNull();
         assertThat(sub.getSuspendAt()).isNull();
         verify(subscriptionRepository).save(sub);
-        verify(tenantStatusCache).put(1L, SubscriptionStatus.ATIVA);
         verify(kafkaProducer).sendSubscriptionActivated(
                 eq(1L), eq("BASIC"), eq(new BigDecimal("179.00")), eq("sub_1"), eq("pay_1"), any());
     }
@@ -79,7 +74,6 @@ class PaymentReceivedHandlerTest {
         assertThat(sub.getStatus()).isEqualTo(SubscriptionStatus.CANCELADO);
         verify(subscriptionRepository, never()).save(any());
         verify(kafkaProducer, never()).sendSubscriptionActivated(any(), any(), any(), any(), any(), any());
-        verify(tenantStatusCache, never()).put(any(), any());
     }
 
     @Test

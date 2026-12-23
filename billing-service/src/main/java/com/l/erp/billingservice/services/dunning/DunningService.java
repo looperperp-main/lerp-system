@@ -5,7 +5,6 @@ import com.l.erp.billingservice.domain.Subscription;
 import com.l.erp.billingservice.domain.SubscriptionStatus;
 import com.l.erp.billingservice.infra.config.DunningProperties;
 import com.l.erp.billingservice.infra.kafka.KafkaBillingProducerService;
-import com.l.erp.billingservice.infra.redis.TenantStatusCacheService;
 import com.l.erp.billingservice.repository.CommissionRepository;
 import com.l.erp.billingservice.repository.SubscriptionRepository;
 import org.slf4j.Logger;
@@ -38,18 +37,15 @@ public class DunningService {
 
     private final SubscriptionRepository subscriptionRepository;
     private final CommissionRepository commissionRepository;
-    private final TenantStatusCacheService tenantStatusCache;
     private final KafkaBillingProducerService kafkaProducer;
     private final DunningProperties dunningProps;
 
     public DunningService(SubscriptionRepository subscriptionRepository,
                           CommissionRepository commissionRepository,
-                          TenantStatusCacheService tenantStatusCache,
                           KafkaBillingProducerService kafkaProducer,
                           DunningProperties dunningProps) {
         this.subscriptionRepository = subscriptionRepository;
         this.commissionRepository = commissionRepository;
-        this.tenantStatusCache = tenantStatusCache;
         this.kafkaProducer = kafkaProducer;
         this.dunningProps = dunningProps;
     }
@@ -84,7 +80,6 @@ public class DunningService {
             sub.setSuspendedAt(now);
             sub.setUpdatedAt(now);
             subscriptionRepository.save(sub);
-            tenantStatusCache.put(sub.getTenantId(), SubscriptionStatus.SUSPENSO);
             kafkaProducer.sendSubscriptionSuspended(sub.getTenantId());
             log.warn("Assinatura SUSPENSA por inadimplência — tenant {}", sub.getTenantId());
         }
@@ -120,7 +115,6 @@ public class DunningService {
         }
         commissionRepository.saveAll(pendentes);
 
-        tenantStatusCache.put(sub.getTenantId(), SubscriptionStatus.CANCELADO);
         kafkaProducer.sendSubscriptionCancelled(sub.getTenantId());
         log.warn("Assinatura CANCELADA ({}) — tenant {} ({} comissões PENDENTE canceladas)",
                 motivo, sub.getTenantId(), pendentes.size());

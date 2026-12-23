@@ -212,6 +212,12 @@ public class TabelaFiscalFake implements TabelaFiscal {
         return paresAdmitidos.contains(par(itemLc116, cClassTrib));
     }
 
+    /** Só o SQL real agrupa e ordena; o motor não consome esta lista. */
+    @Override
+    public java.util.List<CClassTribOpcao> cClassTribsServico() {
+        return java.util.List.of();
+    }
+
     @Override
     public Optional<AliquotaIbs> aliquotaIbs(String ibgeMunicipio, int ano) {
         return Optional.ofNullable(ibsMap.get(chave(ibgeMunicipio, ano)));

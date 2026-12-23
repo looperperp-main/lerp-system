@@ -36,11 +36,11 @@ rodando, **falsifica repasses no banco**.~~
 **Verificado em 2026-07-14:** o check já está ativo no código (`if (secret == null || secret.length() < 32) throw new IllegalStateException(...)`), sem comentário — corrigido no commit `1973eb0` ("fix: reativa validação de tamanho mínimo do JWT_SECRET no startup"), anterior a esta auditoria. Este item ficou marcado como pendente nas seções 3/5 abaixo por desatualização do documento, não por o problema seguir existindo no código.
 
 ### 🟡 Médio
-**2.3 — `TenantStatusCacheService` write-through sem leitor.** Cache é atualizado (`put`) mas nada consome
+**2.3 — `TenantStatusCacheService` write-through sem leitor.** ✅ **RESOLVIDO (2026-12-23): classe e escritas removidas.** Não testado. Cache é atualizado (`put`) mas nada consome
 (`get`/`evict` sem caller). Decisão: ligar um leitor interno (ex.: dunning) **ou** remover o `put` até
 existir consumidor. A javadoc da classe já admite que o endpoint síncrono foi descartado.
 
-**2.4 — `annualGuard` (bean + Lua) é código morto.** Remover, ou marcar explicitamente como roadmap (modelo anual).
+**2.4 — `annualGuard` (bean + Lua) é código morto.** ✅ **RESOLVIDO (2026-12-23): bean, Lua e TTL do yaml removidos.** Não testado. Remover, ou marcar explicitamente como roadmap (modelo anual).
 
 **2.5 — `DistributedLockService` órfão.** ✅ **RESOLVIDO (2026-06-28, Fase 6).** O `CommissionPayoutJob`
 adquire/libera o lock por período (`syax:billing:lock:commission-payout:{período}`, TTL 1800s). Falta só o
@@ -55,8 +55,12 @@ a persistência que já vinha do consumer; é alimentado por `partner.commission
 partner-service. `CommissionService.createCommission` foi removido (corpo migrou para o engine).
 
 ### 🟢 Menor
-**2.7 — `getPixQrCode` no checkout com `billingType=UNDEFINED`.** O PIX ainda não existe nesse momento →
-sempre retorna `null`. Chamada extra ao Asaas sem efeito (tratada sem quebrar, mas desnecessária aqui).
+**2.7 — `getPixQrCode` no checkout com `billingType=UNDEFINED`.** ✅ **RESOLVIDO — falso-positivo, sem mudança de código (2026-12-23).**
+A [doc do Asaas](https://docs.asaas.com/reference/obter-qr-code-para-pagamentos-via-pix) diz que o endpoint é compatível
+com cobranças `PIX`, `BOLETO` e `UNDEFINED` quando o Pix está disponível como forma de pagamento. A chamada fica.
+**Não testado** no sandbox. O `null` registrado em `spec/onboarding-pagamento/teste-fase3-checkout.md` pode ser da
+configuração da conta (chave Pix), hipótese não confirmada.
+~~O PIX ainda não existe nesse momento → sempre retorna `null`. Chamada extra ao Asaas sem efeito.~~
 
 ---
 
@@ -109,7 +113,7 @@ sempre retorna `null`. Chamada extra ao Asaas sem efeito (tratada sem quebrar, m
 ~~O preflight retorna 200 sem passar pelo `CorsFilter` do Spring dependendo da ordem da chain — se o CORS funciona hoje é porque o filter do Spring roda antes; a curto-circuito no filtro é redundante e pode mascarar config errada.~~
 **Feito:** confirmado que o preflight real é resolvido pelo `CorsFilter` do Spring Security (`HttpSecurity.cors(...)` em `SecurityConfig`), que roda antes do `SecurityFilter` na chain e encerra a request sem chegar a ele — atalho removido. De caminho, corrigido um double-registration não documentado: `SecurityFilter` é `@Component` (necessário para injeção em `SecurityConfig` via `addFilterBefore`) mas isso também fazia o Spring Boot auto-registrá-lo como filtro de servlet standalone — toda request passava pelo filtro duas vezes. Desligado via `FilterRegistrationBean<SecurityFilter>.setEnabled(false)`.
 
-**4.8 — `PaymentReceivedHandler`/`DunningService` escrevem no `TenantStatusCacheService` (agora 2 escritores) e continua sem nenhum leitor** — reforça o 2.3: ou nasce o `get()` interno, ou remover os `put()`. **Pendente** — aguardando revisão da spec de payments antes de decidir entre plugar um leitor ou remover o cache.
+**4.8 — `PaymentReceivedHandler`/`DunningService` escrevem no `TenantStatusCacheService` (agora 2 escritores) e continua sem nenhum leitor** — reforça o 2.3: ou nasce o `get()` interno, ou remover os `put()`. ✅ **RESOLVIDO (2026-12-23): cache removido** (junto com o 2.3). Não testado.
 
 ### Melhorias (não-segurança)
 
@@ -138,8 +142,8 @@ sempre retorna `null`. Chamada extra ao Asaas sem efeito (tratada sem quebrar, m
 | Item | Status em 2026-07-03 |
 |---|---|
 | 2.2 JWT_SECRET check comentado | ✅ **Resolvido** — commit `1973eb0` reativou a validação de tamanho mínimo no startup; confirmado ativo em 2026-07-14 |
-| 2.3 Cache sem leitor | ❌ **Ainda pendente** — ganhou 2º escritor (`DunningService.put` em SUSPENSO/CANCELADO), mas `get()` continua sem caller |
-| 2.4 `annualGuard` morto | ❌ **Ainda pendente** — bean `annualGuardScript` em `RedisConfig.java:58` sem caller |
+| 2.3 Cache sem leitor | ✅ **Resolvido** (2026-12-23) — cache removido, não testado |
+| 2.4 `annualGuard` morto | ✅ **Resolvido** (2026-12-23) — removido, não testado |
 | 2.7 `getPixQrCode` com UNDEFINED | Sem mudança |
 | M8 (IDOR cross-tenant cadastro `findById`) | ✅ **Resolvido** — `FornecedorService`, `TransportadoraService` e `TabelaPrecoService` agora usam `findByIdAndTenantId` via `TenantContext` (confirmado via grep). Nota: 4.1 resolvido também — a ressalva de bypass da camada inteira não se aplica mais |
 
@@ -261,7 +265,7 @@ sempre retorna `null`. Chamada extra ao Asaas sem efeito (tratada sem quebrar, m
 | **7.12** | `gateway/.../filter/RateLimitFilter.java`, `gateway/.../filter/RateLimitFilterTest.java` | Bucket dedicado do 7.3 generalizado (`CRIAR_CONTA_PATH` → `ARGON2_PATHS`) pra cobrir também `/auth/login`, `/auth/tenant/login`, `/auth/partner/login`. |
 | **7.7 teste** | `auth-service/.../infra/AuthService.java` (visibilidade), `auth-service/.../infra/AuthServiceTest.java` | `cnpjTemDvValido`/`calcularDigitoVerificadorCnpj` viraram package-private (eram `private`) só pra testar sem reflection. 6 casos novos: DV válido (CNPJ de exemplo oficial Serpro `11.222.333/0001-81`), DV inválido, alfanumérico (auto-consistente, sem vetor oficial), tamanho errado, `null`, DVs não-numéricos. |
 
-## 8. Onde validar 2.3 e 2.4 (pendentes, não mexidos nesta sessão)
+## 8. Onde validar 2.3 e 2.4 — ✅ RESOLVIDOS em 2026-12-23 (abaixo, só o registro de como foram validados)
 
 **2.3 — `TenantStatusCacheService` sem leitor** (mesmo achado do 7.8 original antes de renumerar; hoje é o mesmo problema descrito em 2.3 e em §4.8 acima — duas entradas pro mesmo achado):
 - `billing-service/src/main/java/com/l/erp/billingservice/infra/redis/TenantStatusCacheService.java` — o `get(Long tenantId)` (linha 36) é o método sem caller.

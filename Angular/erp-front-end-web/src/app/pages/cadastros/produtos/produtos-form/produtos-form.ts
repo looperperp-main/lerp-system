@@ -91,6 +91,7 @@ export class ProdutosForm implements OnInit, OnChanges {
   fornecedoresOptions = signal<any[]>([]);
   tabelasPrecoOptions = signal<any[]>([]);
   depositosOptions = signal<any[]>([]);
+  cClassTribOptions = signal<{ label: string; value: string }[]>([]);
 
   form!: FormGroup;
 
@@ -202,8 +203,33 @@ export class ProdutosForm implements OnInit, OnChanges {
     this.loadFornecedores();
     this.loadTabelasPreco();
     this.loadDepositos();
+    this.loadCClassTrib();
 
     this.populateForm();
+  }
+
+  /**
+   * A lista só tem códigos de serviço (Anexo VIII); mercadoria segue com texto livre. Se a consulta
+   * falhar, a lista fica vazia e o template cai no mesmo campo de texto.
+   */
+  private loadCClassTrib(): void {
+    this.produtoService.getCClassTribServico().subscribe({
+      next: (res) =>
+        this.cClassTribOptions.set(
+          res.map((c) => ({ label: `${c.codigo} - ${c.nome}`, value: c.codigo })),
+        ),
+      error: () => this.cClassTribOptions.set([]),
+    });
+  }
+
+  /** Dropdown só para serviço e quando o valor atual existe na lista (senão apareceria em branco). */
+  get usarListaCClassTrib(): boolean {
+    const atual = this.form.get('classTrib')?.value;
+    return (
+      this.form.get('tipo')?.value === 'SERVICO' &&
+      this.cClassTribOptions().length > 0 &&
+      (!atual || this.cClassTribOptions().some((o) => o.value === atual))
+    );
   }
 
   ngOnChanges(changes: SimpleChanges): void {

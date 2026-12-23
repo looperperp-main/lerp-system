@@ -5,7 +5,6 @@ import com.l.erp.billingservice.domain.Subscription;
 import com.l.erp.billingservice.domain.SubscriptionStatus;
 import com.l.erp.billingservice.infra.config.DunningProperties;
 import com.l.erp.billingservice.infra.kafka.KafkaBillingProducerService;
-import com.l.erp.billingservice.infra.redis.TenantStatusCacheService;
 import com.l.erp.billingservice.repository.CommissionRepository;
 import com.l.erp.billingservice.repository.SubscriptionRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +25,6 @@ class DunningServiceTest {
 
     @Mock SubscriptionRepository subscriptionRepository;
     @Mock CommissionRepository commissionRepository;
-    @Mock TenantStatusCacheService tenantStatusCache;
     @Mock KafkaBillingProducerService kafkaProducer;
 
     DunningService service;
@@ -34,7 +32,7 @@ class DunningServiceTest {
     @BeforeEach
     void setUp() {
         service = new DunningService(subscriptionRepository, commissionRepository,
-                tenantStatusCache, kafkaProducer, new DunningProperties());
+                kafkaProducer, new DunningProperties());
         // por padrão, nada nas três janelas (cada teste sobrescreve o que precisa)
         lenient().when(subscriptionRepository.findRemindersDue(any(), any(), any())).thenReturn(List.of());
         lenient().when(subscriptionRepository.findByStatusAndSuspendAtLessThanEqual(any(), any())).thenReturn(List.of());
@@ -73,7 +71,6 @@ class DunningServiceTest {
         service.run();
 
         assertThat(s.getStatus()).isEqualTo(SubscriptionStatus.SUSPENSO);
-        verify(tenantStatusCache).put(7L, SubscriptionStatus.SUSPENSO);
         verify(kafkaProducer).sendSubscriptionSuspended(7L);
     }
 
@@ -94,7 +91,6 @@ class DunningServiceTest {
         ArgumentCaptor<List<Commission>> captor = ArgumentCaptor.forClass(List.class);
         verify(commissionRepository).saveAll(captor.capture());
         assertThat(captor.getValue()).containsExactly(c);
-        verify(tenantStatusCache).put(9L, SubscriptionStatus.CANCELADO);
         verify(kafkaProducer).sendSubscriptionCancelled(9L);
     }
 
@@ -108,7 +104,6 @@ class DunningServiceTest {
         service.run();
 
         assertThat(s.getStatus()).isEqualTo(SubscriptionStatus.CANCELADO);
-        verify(tenantStatusCache).put(11L, SubscriptionStatus.CANCELADO);
         verify(kafkaProducer).sendSubscriptionCancelled(11L);
     }
 }

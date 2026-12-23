@@ -6,8 +6,11 @@ import com.l.erp.fiscalservice.api.dto.DocumentoFiscalRequest;
 import com.l.erp.fiscalservice.api.dto.MotorFiscalRequest;
 import com.l.erp.fiscalservice.api.dto.OperacaoFiscalDTO;
 import com.l.erp.fiscalservice.services.MotorFiscalService;
+import com.l.erp.fiscalservice.services.fiscal.TabelaFiscal;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import java.util.List;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -29,6 +32,12 @@ public class MotorFiscalController {
 
     public MotorFiscalController(MotorFiscalService motorFiscal) {
         this.motorFiscal = motorFiscal;
+    }
+
+    /** cClassTrib de serviço (tabela de referência, igual para todos os tenants). */
+    @GetMapping("/cclasstrib")
+    public ResponseEntity<List<TabelaFiscal.CClassTribOpcao>> listarCClassTribServico() {
+        return ResponseEntity.ok(motorFiscal.listarCClassTribServico());
     }
 
     @PostMapping("/calcular")

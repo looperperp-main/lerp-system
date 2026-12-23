@@ -37,6 +37,12 @@ export class ProdutoService {
     return this.http.patch<void>(`${this.apiUrl}/${id}/status`, null);
   }
 
+  getCClassTribServico(): Observable<{ codigo: string; nome: string }[]> {
+    return this.http.get<{ codigo: string; nome: string }[]>(
+      `${environment.apiUrl}/fiscal/cclasstrib`,
+    );
+  }
+
   getDepositosDropdown(): Observable<any> {
     const params = new HttpParams().set('page', '0').set('size', '1000');
     return this.http.get<any>(this.depositosUrl, { params });

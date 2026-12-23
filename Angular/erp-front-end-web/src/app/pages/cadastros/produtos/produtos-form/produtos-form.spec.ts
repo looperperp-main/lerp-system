@@ -67,6 +67,18 @@ describe('ProdutosForm', () => {
     expect(component.form.get('csosn')?.hasError('required')).toBe(false);
   });
 
+  it('cClassTrib: lista só para serviço e só se o valor atual estiver nela', () => {
+    http
+      .expectOne((r) => r.url.endsWith('/fiscal/cclasstrib'))
+      .flush([{ codigo: '000001', nome: 'Integral' }]);
+
+    expect(component.usarListaCClassTrib).toBe(false); // mercadoria
+    component.form.get('tipo')?.setValue('SERVICO');
+    expect(component.usarListaCClassTrib).toBe(true);
+    component.form.get('classTrib')?.setValue('999999');
+    expect(component.usarListaCClassTrib).toBe(false);
+  });
+
   it('falha ao consultar o regime: mantém as regras do regime normal', () => {
     http
       .expectOne((r) => r.url.endsWith('/api/v1/estabelecimentos/proprio'))

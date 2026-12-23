@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * Configuração do Redis para o billing-service (spec payments-service.md §6.2).
  *
- * <p>Carrega os 5 scripts Lua de {@code src/main/resources/lua/} como beans
+ * <p>Carrega os 4 scripts Lua de {@code src/main/resources/lua/} como beans
  * {@link RedisScript} no boot. Os scripts são a barreira RÁPIDA de idempotência/lock;
  * as constraints UNIQUE no banco são a barreira DEFINITIVA.</p>
  */
@@ -53,11 +53,6 @@ public class RedisConfig {
     @Bean("releaseLockScript")
     public RedisScript<Long> releaseLockScript() {
         return RedisScript.of(loadScript("lua/releaseDistributedLock.lua"), Long.class);
-    }
-
-    @Bean("annualGuardScript")
-    public RedisScript<Long> annualGuardScript() {
-        return RedisScript.of(loadScript("lua/annualCommissionGuard.lua"), Long.class);
     }
 
     private String loadScript(String path) {

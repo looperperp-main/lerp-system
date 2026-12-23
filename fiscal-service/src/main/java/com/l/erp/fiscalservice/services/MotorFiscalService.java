@@ -56,6 +56,11 @@ public class MotorFiscalService {
         this.baseProps = baseProps;
     }
 
+    /** Opções de cClassTrib de serviço para o cadastro de produto. */
+    public java.util.List<TabelaFiscal.CClassTribOpcao> listarCClassTribServico() {
+        return tabela.cClassTribsServico();
+    }
+
     /**
      * @param tenantId tenant da requisição (header {@code X-Tenant-Id}); usado apenas para decidir
      *                 o split payment por tenant — não influencia o cálculo dos tributos.
