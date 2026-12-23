@@ -11,7 +11,11 @@ import {Tooltip} from 'primeng/tooltip';
 import {ColumnConfig} from '../../../components/table/data-table';
 import {HttpErrorResponse} from '@angular/common/http';
 import {AuditLog} from './auditLog.model';
-import {AuditService} from './audit.service';
+import {AuditFiltros, AuditService} from './audit.service';
+import {FormsModule} from '@angular/forms';
+import {InputText} from 'primeng/inputtext';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Component({
   selector: 'app-audit',
@@ -27,7 +31,9 @@ import {AuditService} from './audit.service';
     Ripple,
     TableModule,
     Tooltip,
-    DatePipe
+    DatePipe,
+    FormsModule,
+    InputText
   ],
   providers: [MessageService],
   templateUrl: './audit.html',
@@ -50,6 +56,11 @@ export class Audit {
   loading = signal<boolean>(true);
   totalRecords = signal<number>(0);
   logs = signal<AuditLog[]>([]);
+  first = signal<number>(0);
+  rows = 10;
+
+  filtros: AuditFiltros = {};
+  private filtrosAplicados: AuditFiltros = {};
 
   constructor(
     private messageService: MessageService,
@@ -65,14 +76,38 @@ export class Audit {
   }
 
   onLazyLoad(event: any) {
-    const page = event.first / event.rows;
-    const size = event.rows;
-    this.loadLogs(page, size);
+    this.first.set(event.first);
+    this.rows = event.rows;
+    this.loadLogs(event.first / event.rows, event.rows);
+  }
+
+  filtrar() {
+    const { actorUserId, dataInicio, dataFim } = this.filtros;
+    if (actorUserId?.trim() && !UUID_REGEX.test(actorUserId.trim())) {
+      this.avisar('Informe o ID completo do usuário (formato UUID).');
+      return;
+    }
+    if (dataInicio && dataFim && dataInicio > dataFim) {
+      this.avisar('A data inicial não pode ser posterior à data final.');
+      return;
+    }
+    this.filtrosAplicados = { ...this.filtros };
+    this.first.set(0);
+    this.loadLogs(0, this.rows);
+  }
+
+  limparFiltros() {
+    this.filtros = {};
+    this.filtrar();
+  }
+
+  private avisar(detail: string) {
+    this.messageService.add({ severity: 'warn', summary: 'Filtro inválido', detail });
   }
 
   loadLogs(page: number = 0, size: number = 10) {
     this.loading.set(true);
-    this.auditService.getLogs(page, size).subscribe({
+    this.auditService.getLogs(page, size, this.filtrosAplicados).subscribe({
       next: (response) => {
         this.logs.set(response.content || []);
         this.totalRecords.set(response.totalElements || 0);

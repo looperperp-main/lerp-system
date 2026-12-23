@@ -26,6 +26,27 @@
       </div>
     </div>
 
+    <form class="audit-filtros" (ngSubmit)="filtrar()">
+      <label>
+        ID do usuário
+        <input pInputText name="actorUserId" [(ngModel)]="filtros.actorUserId" placeholder="UUID" />
+      </label>
+      <label>
+        Ação
+        <input pInputText name="action" [(ngModel)]="filtros.action" placeholder="Ex.: LOGIN" />
+      </label>
+      <label>
+        De
+        <input pInputText type="date" name="dataInicio" [(ngModel)]="filtros.dataInicio" />
+      </label>
+      <label>
+        Até
+        <input pInputText type="date" name="dataFim" [(ngModel)]="filtros.dataFim" />
+      </label>
+      <button pButton type="submit" icon="pi pi-search" label="Filtrar" class="p-button-sm"></button>
+      <button pButton type="button" label="Limpar" class="p-button-sm p-button-text" (click)="limparFiltros()"></button>
+    </form>
+
     <div class="table-container">
       <p-table
         #dt
@@ -36,7 +57,8 @@
         (onLazyLoad)="onLazyLoad($event)"
         [totalRecords]="totalRecords()"
         [paginator]="true"
-        [rows]="10"
+        [rows]="rows"
+        [first]="first()"
         [showCurrentPageReport]="true"
         currentPageReportTemplate="Mostrando {first} até {last} de {totalRecords} registros"
         [rowsPerPageOptions]="[10, 25, 50]"

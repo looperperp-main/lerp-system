@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { Audit } from './audit';
+import { AuditService } from './audit.service';
 
 describe('Audit', () => {
   let component: Audit;
@@ -19,5 +20,15 @@ describe('Audit', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('não consulta a API com ID de usuário inválido', () => {
+    const service = TestBed.inject(AuditService);
+    const spy = vi.spyOn(service, 'getLogs');
+
+    component.filtros = { actorUserId: 'abc' };
+    component.filtrar();
+
+    expect(spy).not.toHaveBeenCalled();
   });
 });

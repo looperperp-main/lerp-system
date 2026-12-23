@@ -24,6 +24,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
@@ -68,7 +71,7 @@ class AuditControllerTest {
         );
 
         Page<AuditLog> page = new PageImpl<>(List.of(auditLog));
-        when(auditRepository.findAll(any(Pageable.class))).thenReturn(page);
+        when(auditRepository.search(any(), any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(page);
         when(auditMapper.toAuditLogDTO(any(AuditLog.class))).thenReturn(dto);
 
         mockMvc.perform(get("/auth/audits?page=0&size=25"))
@@ -80,10 +83,29 @@ class AuditControllerTest {
     @WithMockUser(roles = "APP_OWNER")
     void shouldGetAuditLogsEmpty() throws Exception {
         Page<AuditLog> emptyPage = new PageImpl<>(List.of());
-        when(auditRepository.findAll(any(Pageable.class))).thenReturn(emptyPage);
+        when(auditRepository.search(any(), any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(emptyPage);
 
         mockMvc.perform(get("/auth/audits"))
                 .andDo(print())
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(roles = "APP_OWNER")
+    void getAudits_comFiltros_converteOPeriodoParaOFusoDoBrasil() throws Exception {
+        UUID actor = UUID.randomUUID();
+        when(auditRepository.search(any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        mockMvc.perform(get("/auth/audits")
+                        .param("actorUserId", actor.toString())
+                        .param("action", " login ")
+                        .param("dataInicio", "2026-12-01")
+                        .param("dataFim", "2026-12-01"))
+                .andExpect(status().isOk());
+
+        verify(auditRepository).search(isNull(), isNull(), eq(actor), eq("login"),
+                eq(Instant.parse("2026-12-01T03:00:00Z")), eq(Instant.parse("2026-12-02T03:00:00Z")),
+                any(Pageable.class));
     }
 }

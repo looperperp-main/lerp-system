@@ -13,12 +13,17 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @Service
 public class AuditService {
+
+    private static final ZoneId ZONA_BR = ZoneId.of("America/Sao_Paulo");
+    private static final Instant SEM_LIMITE_FINAL = Instant.parse("9999-01-01T00:00:00Z");
 
     private final Logger logger = LoggerFactory.getLogger(AuditService.class);
 
@@ -98,23 +103,23 @@ public class AuditService {
     }
 
     /**
-     * Retorna todos os logs de auditoria
-     * @param pageable paginavel
-     * @return pagina
-     */
-    public Page<AuditLogDTO> getAuditLogs(Pageable pageable) {
-        return auditRepository.findAll(pageable).map(auditMapper::toAuditLogDTO);
-    }
-
-    /**
-     * Logs de auditoria filtrados por alvo (Visão 360 do tenant).
+     * Logs de auditoria com filtros opcionais.
      * @param targetType tipo do alvo (ex.: USER); opcional
-     * @param targetId id do alvo; opcional
+     * @param targetId id do alvo (Visão 360 do tenant); opcional
+     * @param actorUserId usuário que executou a ação; opcional
+     * @param action trecho do nome da ação, sem diferenciar maiúsculas; opcional
+     * @param dataInicio primeiro dia do período, no fuso do Brasil; opcional
+     * @param dataFim último dia do período (inclusive); opcional
      * @param pageable paginável
      * @return página filtrada
      */
-    public Page<AuditLogDTO> getAuditLogs(String targetType, UUID targetId, Pageable pageable) {
-        return auditRepository.findByTarget(targetType, targetId, pageable).map(auditMapper::toAuditLogDTO);
+    public Page<AuditLogDTO> getAuditLogs(String targetType, UUID targetId, UUID actorUserId, String action,
+                                          LocalDate dataInicio, LocalDate dataFim, Pageable pageable) {
+        Instant de = dataInicio == null ? Instant.EPOCH : dataInicio.atStartOfDay(ZONA_BR).toInstant();
+        Instant ate = dataFim == null ? SEM_LIMITE_FINAL : dataFim.plusDays(1).atStartOfDay(ZONA_BR).toInstant();
+        String acao = action == null ? "" : action.trim();
+        return auditRepository.search(targetType, targetId, actorUserId, acao, de, ate, pageable)
+                .map(auditMapper::toAuditLogDTO);
     }
 
     /** Linha do tempo de uma operação (rastreador por correlationId — diagnóstico). */
