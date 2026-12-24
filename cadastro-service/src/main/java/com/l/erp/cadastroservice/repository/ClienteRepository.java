@@ -13,6 +13,8 @@ import java.util.UUID;
 public interface ClienteRepository extends JpaRepository<Cliente, UUID> {
     Page<Cliente> findAllByTenantId(Long tenantId, Pageable pageable);
     Optional<Cliente> findByIdAndTenantId(UUID id, Long tenantId);
+
+    java.util.List<Cliente> findAllByTenantIdAndIdIn(Long tenantId, java.util.Collection<UUID> ids);
     boolean existsByTenantIdAndPessoaNomeRazaoIgnoreCase(Long tenantId, String nome);
     boolean existsByTenantIdAndPessoaId(Long tenantId, UUID pessoaId);
     long deleteByIdAndTenantId(UUID id, Long tenantId);

@@ -917,6 +917,7 @@ public class Constants {
     public static final String PEDIDO_PRODUTO_NAO_ENCONTRADO = "Produto não encontrado: %s";
     // Placeholder: nome do produto.
     public static final String PEDIDO_PRODUTO_INATIVO = "Produto inativo: %s";
+    public static final String PEDIDO_CLIENTE_INATIVO = "Cliente inativo";
     // Placeholder: produtoId. Defesa: tipoItem só fica null se o controller não tiver resolvido
     // o produto antes de montar a entidade — não deveria acontecer no fluxo normal via API.
     public static final String PEDIDO_ITEM_SEM_TIPO = "Tipo do item não resolvido para o produto %s";

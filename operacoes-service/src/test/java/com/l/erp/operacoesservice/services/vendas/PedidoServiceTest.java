@@ -78,10 +78,27 @@ class PedidoServiceTest {
                 .build();
     }
 
-    /** resolverTiposDosItens (chamado por criarOrcamento/atualizar) sempre busca o tipo no cadastro-service. */
+    /** criarOrcamento/atualizar validam cliente e produtos em lote no cadastro-service. */
     private void stubTipoMercadoria(UUID produtoId) {
-        when(cadastroServiceClient.buscarProduto(produtoId, TENANT_ID, USER_ID))
-                .thenReturn(new CadastroServiceClient.ProdutoRef("MERCADORIA", null, true, null, null, "Produto Teste"));
+        stubReferencias(produtoId, true, true);
+    }
+
+    private void stubReferencias(UUID produtoId, boolean clienteAtivo, boolean produtoAtivo) {
+        when(cadastroServiceClient.validarReferencias(CLIENTE_ID, List.of(produtoId), TENANT_ID, USER_ID))
+                .thenReturn(new CadastroServiceClient.Referencias(
+                        List.of(new CadastroServiceClient.ClienteReferencia(CLIENTE_ID, clienteAtivo)),
+                        List.of(new CadastroServiceClient.ProdutoReferencia(produtoId, produtoAtivo, "MERCADORIA", "Produto Teste"))));
+    }
+
+    @Test
+    void deveLancarAoCriarOrcamentoComClienteInativo() {
+        PedidoItem item = item(BigDecimal.ONE, BigDecimal.TEN);
+        stubReferencias(item.getProdutoId(), false, true);
+
+        assertThatThrownBy(() -> pedidoService.criarOrcamento(
+                Pedido.builder().clienteId(CLIENTE_ID).build(), List.of(item), TENANT_ID, USER_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Cliente inativo");
     }
 
     /**
@@ -106,6 +123,7 @@ class PedidoServiceTest {
     void deveLancarSeItemSemPrecoUnitarioEMotorNaoResolve() {
         PedidoItem semPreco = PedidoItem.builder().produtoId(UUID.randomUUID())
                 .tipoItem(TipoItemPedido.MERCADORIA).quantidade(BigDecimal.ONE).build();
+        stubTipoMercadoria(semPreco.getProdutoId());
         when(cadastroServiceClient.resolverPreco(semPreco.getProdutoId(), CLIENTE_ID, TENANT_ID, USER_ID))
                 .thenReturn(null);
         when(cadastroServiceClient.buscarProduto(semPreco.getProdutoId(), TENANT_ID, USER_ID))
@@ -716,13 +734,12 @@ class PedidoServiceTest {
     void deveLancarAoCriarOrcamentoComProdutoInativo() {
         PedidoItem item = PedidoItem.builder().produtoId(UUID.randomUUID())
                 .quantidade(BigDecimal.ONE).precoUnitario(BigDecimal.TEN).build();
-        when(cadastroServiceClient.buscarProduto(item.getProdutoId(), TENANT_ID, USER_ID))
-                .thenReturn(new CadastroServiceClient.ProdutoRef("MERCADORIA", null, false, null, null, "Produto Desativado"));
+        stubReferencias(item.getProdutoId(), true, false);
 
         assertThatThrownBy(() -> pedidoService.criarOrcamento(
                 Pedido.builder().clienteId(CLIENTE_ID).build(), List.of(item), TENANT_ID, USER_ID))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Produto Desativado");
+                .hasMessageContaining("Produto inativo: Produto Teste");
     }
 
     // ---------------------------------------------------------------- atualizar / recalcularPrecos (Fase 4, §5/§10)

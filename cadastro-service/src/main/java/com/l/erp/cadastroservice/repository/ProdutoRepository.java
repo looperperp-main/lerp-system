@@ -24,4 +24,6 @@ public interface ProdutoRepository extends JpaRepository<Produto, UUID> {
     Optional<Produto> findByIdAndTenantId(UUID id, Long tenantId);
 
     long deleteByIdAndTenantId(UUID id, Long tenantId);
+
+    java.util.List<Produto> findAllByTenantIdAndIdIn(Long tenantId, java.util.Collection<UUID> ids);
 }

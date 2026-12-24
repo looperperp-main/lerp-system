@@ -110,6 +110,35 @@ public class CadastroServiceClient {
     public record PrecoResolvidoRef(UUID tabelaPrecoId, String origem, BigDecimal preco) {
     }
 
+    /** Existência/atividade de cliente e produtos numa chamada só (spec o2c-vendas §7). Id inexistente não volta. */
+    public Referencias validarReferencias(UUID clienteId, List<UUID> produtoIds, Long tenantId, UUID userId) {
+        try {
+            return restClient.post()
+                    .uri("/api/v1/interno/referencias/validar")
+                    .headers(headers -> headersInternos(headers, tenantId, userId))
+                    .body(new ReferenciasRequest(clienteId == null ? List.of() : List.of(clienteId), produtoIds))
+                    .retrieve()
+                    .body(Referencias.class);
+        } catch (HttpServerErrorException e) {
+            throw new BusinessException(Constants.CADASTRO_SERVICE_INDISPONIVEL, HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private record ReferenciasRequest(List<UUID> clienteIds, List<UUID> produtoIds) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Referencias(List<ClienteReferencia> clientes, List<ProdutoReferencia> produtos) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ClienteReferencia(UUID id, Boolean ativo) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ProdutoReferencia(UUID id, Boolean ativo, String tipo, String nome) {
+    }
+
     public ProdutoRef buscarProduto(UUID produtoId, Long tenantId, UUID userId) {
         try {
             return restClient.get()
