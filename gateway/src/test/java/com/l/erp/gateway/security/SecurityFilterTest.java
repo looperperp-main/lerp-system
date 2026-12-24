@@ -14,6 +14,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SecurityFilterTest {
 
@@ -243,6 +244,31 @@ class SecurityFilterTest {
 
         assertThat(res.getStatus()).isEqualTo(401);
         assertThat(chain.called).isFalse();
+    }
+
+    @Test
+    void tokenDeConvite_naoValeComoSessao_retorna401() throws Exception {
+        String invitation = JWT.create()
+                .withIssuer(ISSUER)
+                .withSubject("42")
+                .withClaim("type", "INVITATION")
+                .sign(Algorithm.HMAC256(SECRET));
+        var req = new MockHttpServletRequest("GET", "/cadastro/api/v1/produtos");
+        req.addHeader("Authorization", "Bearer " + invitation);
+        var res = new MockHttpServletResponse();
+        var chain = new CapturingChain();
+
+        filter.doFilter(req, res, chain);
+
+        assertThat(res.getStatus()).isEqualTo(401);
+        assertThat(chain.called).isFalse();
+    }
+
+    @Test
+    void jwtSecretCurto_impedeOStartup() {
+        ReflectionTestUtils.setField(filter, "secret", "curto");
+
+        assertThatThrownBy(filter::validateSecret).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

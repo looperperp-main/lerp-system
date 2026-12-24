@@ -96,6 +96,24 @@ class EmailConsumerServiceEmissaoAlertaTest {
         verify(mailSender, never()).send(any(MimeMessage.class));
     }
 
+    @Test
+    void escapaHtmlDaMensagemEDosNomesNoFollowupDoParceiro() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(novaMensagem());
+
+        service.consumePartnerEmailEvent(objectMapper.writeValueAsString(Map.of(
+                "type", "FOLLOWUP_MENSAGEM",
+                "to", "cliente@exemplo.com",
+                "clientName", "<b>cliente</b>",
+                "partnerName", "<i>parceiro</i>",
+                "extraData", Map.of("message", "<a href='https://evil.example'>clique</a>"))));
+
+        ArgumentCaptor<MimeMessage> enviada = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(enviada.capture());
+        String corpo = html(enviada.getValue());
+        assertFalse(corpo.contains("<a href") || corpo.contains("<b>") || corpo.contains("<i>"));
+        assertTrue(corpo.contains("&lt;a href="));
+    }
+
     // ---- helpers ----
 
     private String payload(String motivo) throws Exception {

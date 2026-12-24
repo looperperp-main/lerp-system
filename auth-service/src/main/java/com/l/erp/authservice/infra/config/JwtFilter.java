@@ -27,11 +27,14 @@ import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Component
 public class JwtFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(JwtFilter.class);
+    private static final Set<String> SESSION_LOGIN_TYPES =
+            Set.of(Constants.ADMIN, Constants.TENANT, Constants.PARTNER);
 
     @Value("${api.security.jwt.secret}")
     private String secret;
@@ -76,6 +79,14 @@ public class JwtFilter extends OncePerRequestFilter {
                         .withIssuer("L-ERP-auth-service")
                         .build()
                         .verify(token);
+
+                // O token de convite usa a mesma chave e issuer: só token de sessão autentica (10.7).
+                String loginType = decodedJWT.getClaim("loginType").asString();
+                if (loginType == null || !SESSION_LOGIN_TYPES.contains(loginType)) {
+                    log.warn("Token sem loginType de sessão recusado");
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    return;
+                }
 
                 List<String> roles = decodedJWT.getClaim("roles").asList(String.class);
                 List<String> authoritiesList = decodedJWT.getClaim("authorities").asList(String.class);

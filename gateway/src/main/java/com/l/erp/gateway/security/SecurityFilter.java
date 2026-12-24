@@ -6,6 +6,7 @@ import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.exceptions.TokenExpiredException;
 import com.auth0.jwt.interfaces.Claim;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import jakarta.annotation.PostConstruct;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,6 +38,17 @@ public class SecurityFilter extends OncePerRequestFilter {
     private String trustedProxies = "";
 
     private final Logger log = LoggerFactory.getLogger(SecurityFilter.class);
+
+    // loginType dos tokens de sessão emitidos pelo TokenService (gateway não depende de common).
+    private static final Set<String> SESSION_LOGIN_TYPES = Set.of("ADMIN", "TENANT", "PARTNER");
+
+    @PostConstruct
+    void validateSecret() {
+        if (secret == null || secret.length() < 32) {
+            throw new IllegalStateException(
+                    "JWT_SECRET deve ter no mínimo 32 caracteres. Verifique a variável de ambiente.");
+        }
+    }
 
     private static final Set<String> PUBLIC_PATHS = Set.of(
             "/auth/login", "/auth/tenant/login", "/auth/partner/login", "/auth/refresh", "/auth/logout",
@@ -131,6 +143,13 @@ public class SecurityFilter extends OncePerRequestFilter {
 
                 // Lista final que o Spring vai usar
                 String loginType = decodedJWT.getClaim("loginType").asString();
+
+                // Mesma chave e issuer assinam o token de convite (type=INVITATION): só token de sessão passa (10.7).
+                if (loginType == null || !SESSION_LOGIN_TYPES.contains(loginType)) {
+                    log.warn("Token sem loginType de sessão recusado");
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    return true;
+                }
 
                 if (verifyPartnerURL(response, path, loginType)) return true;
 

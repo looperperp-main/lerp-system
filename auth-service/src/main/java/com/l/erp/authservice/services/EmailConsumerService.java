@@ -86,6 +86,11 @@ public class EmailConsumerService {
         }
     }
 
+    /** Valores de usuário ou de evento passam por aqui antes de entrar no corpo HTML (o assunto é texto puro). */
+    private static String esc(Object value) {
+        return HtmlUtils.htmlEscape(String.valueOf(value), Constants.UTF8);
+    }
+
     private void sendExportEmail(UserAccount user, String subject, String headline, String downloadUrl, String expiresAt) {
         try {
             String validade = expiresAt == null ? "" : java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm")
@@ -112,7 +117,7 @@ public class EmailConsumerService {
                     <p style='color:#c00;font-size:13px'>&#128274; O arquivo contém dados de clientes e fornecedores. Guarde-o em local seguro e não encaminhe este e-mail.</p>
                     <p>Atenciosamente,<br><strong>Equipe Syax</strong></p>
                     </div></body></html>
-                    """, nome, headline, validade, link, botao), true);
+                    """, nome, headline, validade, esc(link), botao), true);
             mailSender.send(msg);
             logger.info("E-mail do export enviado ao usuário {}", user.getId());
         } catch (Exception e) {
@@ -288,7 +293,7 @@ public class EmailConsumerService {
                     "    <p>Atenciosamente,<br/><strong>Equipe ERP</strong></p>" +
                     "  </div>" +
                     "</body>" +
-                    "</html>", name, email, tempPassword, referralCode);
+                    "</html>", esc(name), esc(email), esc(tempPassword), esc(referralCode));
 
             helper.setText(htmlBody, true);
             mailSender.send(mimeMessage);
@@ -329,7 +334,7 @@ public class EmailConsumerService {
                     "    <p>Atenciosamente,<br/><strong>Equipe ERP</strong></p>" +
                     "  </div>" +
                     "</body>" +
-                    "</html>", clientName, partnerName, activationLink, prazo);
+                    "</html>", esc(clientName), esc(partnerName), activationLink, prazo);
 
             helper.setText(htmlBody, true);
             mailSender.send(mimeMessage);
@@ -354,7 +359,7 @@ public class EmailConsumerService {
                     <p>Acesse o portal do parceiro para acompanhar o engajamento e garantir a conversão.</p>
                     <p>Atenciosamente,<br><strong>Equipe ERP</strong></p>
                     </div></body></html>
-                    """, partnerName, clientName, clientCnpj), true);
+                    """, esc(partnerName), esc(clientName), esc(clientCnpj)), true);
             mailSender.send(msg);
         } catch (Exception e) {
             logger.error("Erro ao enviar CLIENTE_ATIVOU para {}", to, e);
@@ -377,7 +382,7 @@ public class EmailConsumerService {
                     <p>Acesse o portal e inicie o follow-up agora.</p>
                     <p>Atenciosamente,<br><strong>Equipe ERP</strong></p>
                     </div></body></html>
-                    """, partnerName, clientName, clientCnpj), true);
+                    """, esc(partnerName), esc(clientName), esc(clientCnpj)), true);
             mailSender.send(msg);
         } catch (Exception e) {
             logger.error("Erro ao enviar TRIAL_EXPIROU ao parceiro {}", to, e);
@@ -405,7 +410,7 @@ public class EmailConsumerService {
                     <p>Seu contador também pode te ajudar nessa escolha.</p>
                     <p>Atenciosamente,<br><strong>Equipe ERP</strong></p>
                     </div></body></html>
-                    """, clientName), true);
+                    """, esc(clientName)), true);
             mailSender.send(msg);
         } catch (Exception e) {
             logger.error("Erro ao enviar TRIAL_EXPIROU ao cliente {}", to, e);
@@ -427,7 +432,7 @@ public class EmailConsumerService {
                     <blockquote style='border-left:4px solid #0056b3;padding:10px 20px;margin:20px 0;background:#f9f9f9'>%s</blockquote>
                     <p>Atenciosamente,<br><strong>Equipe ERP</strong></p>
                     </div></body></html>
-                    """, clientName, partnerName, message), true);
+                    """, esc(clientName), esc(partnerName), esc(message)), true);
             mailSender.send(msg);
         } catch (Exception e) {
             logger.error("Erro ao enviar FOLLOWUP_MENSAGEM para {}", to, e);
@@ -449,7 +454,7 @@ public class EmailConsumerService {
                     <p>Acesse o portal para ver o histórico completo.</p>
                     <p>Atenciosamente,<br><strong>Equipe ERP</strong></p>
                     </div></body></html>
-                    """, partnerName, clientName, clientCnpj), true);
+                    """, esc(partnerName), esc(clientName), esc(clientCnpj)), true);
             mailSender.send(msg);
         } catch (Exception e) {
             logger.error("Erro ao enviar PERDIDO para {}", to, e);
@@ -467,10 +472,10 @@ public class EmailConsumerService {
                     ? (java.util.List<String>) g : java.util.Collections.emptyList();
 
             StringBuilder featuresHtml = new StringBuilder();
-            features.forEach(f -> featuresHtml.append("<li>").append(f).append("</li>"));
+            features.forEach(f -> featuresHtml.append("<li>").append(esc(f)).append("</li>"));
 
             StringBuilder gapsHtml = new StringBuilder();
-            gaps.forEach(g -> gapsHtml.append("<li style='color:#c00'>").append(g).append(" — nunca acessado</li>"));
+            gaps.forEach(g -> gapsHtml.append("<li style='color:#c00'>").append(esc(g)).append(" — nunca acessado</li>"));
 
             MimeMessage msg = mailSender.createMimeMessage();
             MimeMessageHelper h = new MimeMessageHelper(msg, true, Constants.UTF8);
@@ -488,7 +493,7 @@ public class EmailConsumerService {
                     <p>Use essas informações para guiar o follow-up e aumentar a chance de conversão.</p>
                     <p>Atenciosamente,<br><strong>Equipe ERP</strong></p>
                     </div></body></html>
-                    """, clientName, partnerName, clientName, clientCnpj, loginCount,
+                    """, esc(clientName), esc(partnerName), esc(clientName), esc(clientCnpj), loginCount,
                     featuresHtml.toString(), gapsHtml.toString()), true);
             mailSender.send(msg);
         } catch (Exception e) {
@@ -522,7 +527,7 @@ public class EmailConsumerService {
                     <p style='font-size:12px;color:#6b7280'>A comissão será processada após a confirmação do pagamento pelo Asaas.</p>
                     <p>Atenciosamente,<br><strong>Equipe ERP</strong></p>
                     </div></body></html>
-                    """, partnerName, clientName, clientCnpj, planType, planValue, commission), true);
+                    """, esc(partnerName), esc(clientName), esc(clientCnpj), esc(planType), esc(planValue), esc(commission)), true);
             mailSender.send(msg);
             logger.info("E-mail CLIENTE_CONVERTEU enviado para {}", to);
         } catch (Exception e) {
@@ -546,10 +551,10 @@ public class EmailConsumerService {
             String tipoLabel = "RELATORIO_D10".equals(ticketTipo) ? "Relatório D+10" : "Trial Expirado";
 
             StringBuilder featHtml = new StringBuilder();
-            features.forEach(f -> featHtml.append("<li>").append(f).append("</li>"));
+            features.forEach(f -> featHtml.append("<li>").append(esc(f)).append("</li>"));
 
             StringBuilder gapsHtml = new StringBuilder();
-            gaps.forEach(g -> gapsHtml.append("<li style='color:#c00'>").append(g).append(" — nunca acessado</li>"));
+            gaps.forEach(g -> gapsHtml.append("<li style='color:#c00'>").append(esc(g)).append(" — nunca acessado</li>"));
 
             MimeMessage msg = mailSender.createMimeMessage();
             MimeMessageHelper h = new MimeMessageHelper(msg, true, "UTF-8");
@@ -574,10 +579,10 @@ public class EmailConsumerService {
                     </div>
                     </div></body></html>
                     """,
-                    tipoLabel, ticketId, clientName, clientCnpj, loginCount,
+                    tipoLabel, esc(ticketId), esc(clientName), esc(clientCnpj), loginCount,
                     features.isEmpty() ? "" : "<h3>Features acessadas:</h3><ul>" + featHtml + "</ul>",
                     gaps.isEmpty() ? "" : "<h3 style='color:#c00'>GAPs de adoção:</h3><ul>" + gapsHtml + "</ul>",
-                    adminUrl), true);
+                    esc(adminUrl)), true);
             mailSender.send(msg);
             logger.info("TICKET_INTERNO_SYAX enviado para {} — ticket #{}", to, ticketId);
         } catch (Exception e) {
@@ -632,7 +637,7 @@ public class EmailConsumerService {
                       <p style='font-size:13px;color:#888'>Precisa de ajuda? Responda este e-mail ou acesse nossa central de suporte.<br/>
                       Atenciosamente,<br/><strong>Equipe Syax</strong></p>
                     </div></body></html>
-                    """, name, tenantName, expiry, clientPortalUrl), true);
+                    """, esc(name), esc(tenantName), expiry, clientPortalUrl), true);
             mailSender.send(msg);
             logger.info("E-mail BOAS_VINDAS_TRIAL enviado para {}", to);
         } catch (Exception e) {
@@ -663,7 +668,7 @@ public class EmailConsumerService {
                             "       <p>Atenciosamente,<br/><strong>Equipe ERP</strong></p>" +
                             "   </div>" +
                             "</body>" +
-                            "</html>", name);
+                            "</html>", esc(name));
 
             // O segundo parâmetro 'true' informa que o conteúdo é HTML
             helper.setText(htmlBody, true);
@@ -701,7 +706,7 @@ public class EmailConsumerService {
                         <p>Atenciosamente,<br/><strong>Equipe Syax</strong></p>
                       </div>
                     </body></html>
-                    """, displayName, resetLink);
+                    """, esc(displayName), resetLink);
             helper.setText(htmlBody, true);
             mailSender.send(mimeMessage);
             logger.info("E-mail RESET_SENHA enviado para {}", to);
