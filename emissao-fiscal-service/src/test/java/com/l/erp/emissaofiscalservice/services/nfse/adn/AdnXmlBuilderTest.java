@@ -40,7 +40,7 @@ class AdnXmlBuilderTest {
     private static final OffsetDateTime AGORA = OffsetDateTime.of(2026, 10, 3, 10, 30, 0, 0, ZoneOffset.ofHours(-3));
     private static final String CHAVE = "31040072240152424000196000000000000126100123456789";
 
-    private final AdnXmlBuilder builder = new AdnXmlBuilder("1.02");
+    private final AdnXmlBuilder builder = new AdnXmlBuilder(ParametrosDeTeste.padrao());
     private final XmlSignatureService assinatura = new XmlSignatureService();
 
     @Test

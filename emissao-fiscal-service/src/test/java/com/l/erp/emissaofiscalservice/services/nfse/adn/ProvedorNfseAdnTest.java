@@ -76,8 +76,8 @@ class ProvedorNfseAdnTest {
                 case Timeout t -> throw new WebServiceComunicacaoException("timeout");
             };
         };
-        provedor = new ProvedorNfseAdn(new AdnXmlBuilder("1.02"), new XmlSignatureService(), falso,
-                json, "https://homologacao.exemplo/sefin", "https://producao.exemplo/sefin");
+        provedor = new ProvedorNfseAdn(new AdnXmlBuilder(ParametrosDeTeste.padrao()), new XmlSignatureService(), falso,
+                json, ParametrosDeTeste.padrao());
     }
 
     @Test

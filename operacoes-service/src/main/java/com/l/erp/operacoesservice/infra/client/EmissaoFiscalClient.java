@@ -9,6 +9,7 @@ import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
 
@@ -73,6 +74,25 @@ public class EmissaoFiscalClient {
                 .retrieve()
                 .body(DocumentoResposta.class);
         return idDe(resposta);
+    }
+
+    /** Ambiente gravado na plataforma (tela do admin); vazio = vale o {@code emissao.ambiente} deste serviço. */
+    public Optional<String> ambiente(Long tenantId, UUID userId) {
+        AmbienteResposta resposta = restClient.get()
+                .uri("/emissao/parametros/ambiente")
+                .headers(headers -> {
+                    headers.add(Constants.HEADER_INTERNAL_SECRET, internalSecret);
+                    headers.add(Constants.HEADER_TENANT_ID, String.valueOf(tenantId));
+                    headers.add(Constants.HEADER_USER_ID, userId.toString());
+                    headers.add(Constants.HEADER_AUTHORITIES, Constants.AUTHORITY_INTERNAL);
+                })
+                .retrieve()
+                .body(AmbienteResposta.class);
+        return Optional.ofNullable(resposta).map(AmbienteResposta::ambiente);
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record AmbienteResposta(String ambiente) {
     }
 
     private static UUID idDe(DocumentoResposta resposta) {

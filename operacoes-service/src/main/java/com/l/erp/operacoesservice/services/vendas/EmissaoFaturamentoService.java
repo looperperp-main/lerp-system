@@ -213,7 +213,7 @@ public class EmissaoFaturamentoService {
         String descricao = String.join("; ", descricoes);
 
         return new EmissaoFiscalClient.NfseRequest(
-                emitente.emitenteId(), ambiente, serie, LocalDate.now(FUSO_BRASIL),
+                emitente.emitenteId(), ambienteAtual(tenantId, userId), serie, LocalDate.now(FUSO_BRASIL),
                 new EmissaoFiscalClient.NfsePrestador(apenasDigitos(emitente.cnpj()), blankParaNull(emitente.inscricaoMunicipal()), emitente.razaoSocial(),
                         endereco(emitente.endereco()), null,
                         meEpp ? Constants.EMISSAO_NFSE_OPCAO_SIMPLES_ME_EPP : Constants.EMISSAO_NFSE_OPCAO_SIMPLES_NAO_OPTANTE,
@@ -240,6 +240,10 @@ public class EmissaoFaturamentoService {
         return snapshotRepository.findAllByPedidoItemIn(itens).stream().collect(Collectors.toMap(
                 s -> s.getPedidoItem().getId(), Function.identity(),
                 (a, b) -> versaoDe(a) >= versaoDe(b) ? a : b));
+    }
+
+    private String ambienteAtual(Long tenantId, UUID userId) {
+        return emissaoFiscalClient.ambiente(tenantId, userId).orElse(ambiente);
     }
 
     private static int versaoDe(PedidoItemFiscalSnapshot s) {
@@ -277,7 +281,7 @@ public class EmissaoFaturamentoService {
         int indicadorFinal = Constants.EMISSAO_IND_IE_DEST_NAO_CONTRIBUINTE.equals(destinatario.indicadorIe()) ? 1 : 0;
 
         return new EmissaoFiscalClient.DocumentoRequest(
-                emitente.emitenteId(), Constants.EMISSAO_DOCUMENTO_NFE, Constants.EMISSAO_MODELO_NFE, serie, ambiente,
+                emitente.emitenteId(), Constants.EMISSAO_DOCUMENTO_NFE, Constants.EMISSAO_MODELO_NFE, serie, ambienteAtual(tenantId, userId),
                 Constants.EMISSAO_NATUREZA_OPERACAO_VENDA, Constants.EMISSAO_TIPO_OPERACAO_SAIDA, indicadorFinal,
                 Constants.EMISSAO_IND_PRESENCA_OUTROS,
                 new EmissaoFiscalClient.Emitente(emitente.cnpj(), emitente.razaoSocial(), emitente.nomeFantasia(),

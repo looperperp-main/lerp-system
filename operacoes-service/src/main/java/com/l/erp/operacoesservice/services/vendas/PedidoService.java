@@ -451,7 +451,7 @@ public class PedidoService {
         for (PedidoItem item : pedidoItemRepository.findAllByPedidoId(pedido.getId())) {
             CadastroServiceClient.ProdutoRef produto = cadastroServiceClient.buscarProduto(item.getProdutoId(), tenantId, userId);
             FiscalServiceClient.ResultadoFiscalItem r =
-                    fiscalServiceClient.calcularItem(item, produto, dataCompetencia, tenantId, endereco, ufOrigem, crt);
+                    fiscalServiceClient.calcularItem(item, produto, dataCompetencia, tenantId, endereco, ufOrigem, crt, ctx.indIEDest());
             snapshots.add(criarSnapshot(item, r, tenantId, userId, agora, 1, null));
             ibs = ibs.add(r.valorIbs());
             cbs = cbs.add(r.valorCbs());
@@ -464,7 +464,7 @@ public class PedidoService {
     }
 
     /** Dados de contexto do cálculo fiscal do pedido: endereço do cliente e UF/CRT do emitente. */
-    private record ContextoFiscal(CadastroServiceClient.EnderecoFiscalRef endereco, String ufOrigem, String crt) {
+    private record ContextoFiscal(CadastroServiceClient.EnderecoFiscalRef endereco, String ufOrigem, String crt, String indIEDest) {
     }
 
     private ContextoFiscal contextoFiscal(Pedido pedido, Long tenantId, UUID userId) {
@@ -481,7 +481,11 @@ public class PedidoService {
                     cadastroServiceClient.buscarEnderecoFiscal(pessoaIdProprio, tenantId, userId);
             ufOrigem = enderecoOrigem != null ? enderecoOrigem.uf() : null;
         }
-        return new ContextoFiscal(endereco, ufOrigem, proprio != null ? proprio.crt() : null);
+        // o endpoint do destinatário exige endereço; sem ele não há UF de destino, logo nem DIFAL
+        CadastroServiceClient.DestinatarioEmissaoRef destinatario = endereco == null ? null
+                : cadastroServiceClient.buscarDestinatarioEmissao(pessoaId, tenantId, userId);
+        return new ContextoFiscal(endereco, ufOrigem, proprio != null ? proprio.crt() : null,
+                destinatario == null ? null : destinatario.indicadorIe());
     }
 
     /**
@@ -519,7 +523,7 @@ public class PedidoService {
             CadastroServiceClient.ProdutoRef produto =
                     cadastroServiceClient.buscarProduto(item.getProdutoId(), tenantId, userId);
             FiscalServiceClient.ResultadoFiscalItem r = fiscalServiceClient.calcularItem(
-                    item, produto, competencia, tenantId, ctx.endereco(), ctx.ufOrigem(), ctx.crt());
+                    item, produto, competencia, tenantId, ctx.endereco(), ctx.ufOrigem(), ctx.crt(), ctx.indIEDest());
             if (r.cstPisCofins() == null) {
                 continue;
             }

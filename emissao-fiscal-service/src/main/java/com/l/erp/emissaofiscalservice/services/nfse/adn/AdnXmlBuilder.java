@@ -24,11 +24,11 @@ public class AdnXmlBuilder {
     private static final XmlMapper XML = XmlMapper.builder().build();
     private static final DateTimeFormatter DATA_HORA = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx");
 
-    /** Versão do leiaute da DPS/evento ({@code EMISSAO_NFSE_VERSAO_LEIAUTE}): o ADN troca de versão por release. */
-    private final String versaoLeiaute;
+    /** Dá a versão do leiaute da DPS/evento: o ADN troca de versão por release. */
+    private final com.l.erp.emissaofiscalservice.services.nfse.ParametrosEmissaoService parametros;
 
-    public AdnXmlBuilder(@org.springframework.beans.factory.annotation.Value("${emissao.nfse.versao-leiaute}") String versaoLeiaute) {
-        this.versaoLeiaute = versaoLeiaute;
+    public AdnXmlBuilder(com.l.erp.emissaofiscalservice.services.nfse.ParametrosEmissaoService parametros) {
+        this.parametros = parametros;
     }
 
     /** {@code municipioEmissor} é o município onde o prestador está cadastrado para emitir (cLocEmi). */
@@ -93,7 +93,7 @@ public class AdnXmlBuilder {
     }
 
     private String envolver(String raiz, String conteudo) {
-        return "<" + raiz + " xmlns=\"" + NAMESPACE + "\" versao=\"" + versaoLeiaute + "\">"
+        return "<" + raiz + " xmlns=\"" + NAMESPACE + "\" versao=\"" + parametros.versaoLeiaute() + "\">"
                 + conteudo + "</" + raiz + ">";
     }
 

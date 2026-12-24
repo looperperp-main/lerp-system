@@ -35,11 +35,9 @@ import java.util.Map;
  * spec/estabelecimentos-filiais.md §6.1) vem do endereço fiscal do mesmo estabelecimento.
  * cClassTrib (Produto) e UF/IBGE de destino (Endereco do cliente) já vêm de dado real desde P1/P2.
  *
- * <p>indFinal/indIEDest (issue #103, DIFAL/FCP): o pedido/Cliente ainda não modela se o
- * destinatário é consumidor final não contribuinte — manda o par fixo "0"/"1" (não é consumidor
- * final / contribuinte), que preserva o comportamento de antes do #103 (só ICMS interestadual,
- * sem DIFAL) sem travar com o 400 novo de indicador obrigatório. Upgrade: subir dado real do
- * cliente quando o cadastro de Cliente ganhar esse campo.
+ * <p>indFinal/indIEDest (issue #103, DIFAL/FCP) vêm do indicador de IE do cliente: não contribuinte (9)
+ * é consumidor final, como na emissão da NF-e. No Simples Nacional segue o par fixo de contribuinte (sem
+ * DIFAL): o motor não distingue o regime, e o optante não recolhe o DIFAL da EC 87/2015 (STF, ADI 5464).
  */
 @Component
 public class FiscalServiceClient {
@@ -68,10 +66,12 @@ public class FiscalServiceClient {
     public ResultadoFiscalItem calcularItem(PedidoItem item, CadastroServiceClient.ProdutoRef produto,
                                              LocalDate dataCompetencia, Long tenantId,
                                              CadastroServiceClient.EnderecoFiscalRef endereco, String ufOrigem,
-                                             String crt) {
+                                             String crt, String indIEDest) {
         boolean servico = item.getTipoItem() == TipoItemPedido.SERVICO;
         String ibge = endereco != null ? endereco.ibgeCodigo() : null;
         String uf = endereco != null ? endereco.uf() : null;
+        boolean naoContribuinte = Constants.FISCAL_IND_IE_DEST_NAO_CONTRIBUINTE.equals(indIEDest)
+                && !Constants.REGIME_SIMPLES_NACIONAL.equals(regimeDoMotor(crt));
         MotorFiscalRequestLocal req = new MotorFiscalRequestLocal(
                 servico ? Constants.PEDIDO_FISCAL_CFOP_SERVICO_DEFAULT : null,
                 servico ? null : Constants.NATUREZA_OPERACAO_VENDA,
@@ -89,8 +89,8 @@ public class FiscalServiceClient {
                 servico ? "NFSe" : "NFe",
                 uf,
                 ufOrigem,
-                Constants.FISCAL_IND_FINAL_NORMAL,
-                Constants.FISCAL_IND_IE_DEST_CONTRIBUINTE);
+                naoContribuinte ? Constants.FISCAL_IND_FINAL_CONSUMIDOR_FINAL : Constants.FISCAL_IND_FINAL_NORMAL,
+                naoContribuinte ? Constants.FISCAL_IND_IE_DEST_NAO_CONTRIBUINTE : Constants.FISCAL_IND_IE_DEST_CONTRIBUINTE);
         try {
             OperacaoFiscalResultado resultado = restClient.post()
                     .uri("/fiscal/calcular")

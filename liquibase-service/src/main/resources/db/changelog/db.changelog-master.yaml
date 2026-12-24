@@ -406,6 +406,9 @@ databaseChangeLog:
   - include:
       file: emissao/emissao-schema-013.yaml
       relativeToChangelogFile: true
+  - include:
+      file: emissao/emissao-schema-014.yaml
+      relativeToChangelogFile: true
 
   # 14. Schema de Migração — export/import de dados (migracao-service)
   - include:

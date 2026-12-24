@@ -596,7 +596,7 @@ class PedidoServiceTest {
         stubEmitenteComCrt("REGIME_NORMAL");
         when(pedidoItemFiscalSnapshotRepository.findAllByPedidoItemIn(any()))
                 .thenReturn(List.of(snapshotDoItem(item, 1, null)));
-        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), eq("SP"), eq("REGIME_NORMAL")))
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), eq("SP"), eq("REGIME_NORMAL"), any()))
                 .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder()
                         .cstPisCofins("01").valorPis(new BigDecimal("0.53")).valorCofins(new BigDecimal("2.46")).build());
 
@@ -630,7 +630,7 @@ class PedidoServiceTest {
         stubEmitenteComCrt("REGIME_NORMAL");
         when(pedidoItemFiscalSnapshotRepository.findAllByPedidoItemIn(any())).thenReturn(
                 List.of(snapshotDoItem(item, 2, null), snapshotDoItem(item, 1, null)));
-        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any()))
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any(), any()))
                 .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder().cstPisCofins("01").build());
 
         pedidoService.recalcularSnapshotsSemPisCofins(pedido.getId(), TENANT_ID, USER_ID);
@@ -660,7 +660,7 @@ class PedidoServiceTest {
         stubEmitenteComCrt("REGIME_NORMAL");
         when(pedidoItemFiscalSnapshotRepository.findAllByPedidoItemIn(any()))
                 .thenReturn(List.of(snapshotDoItem(item, 1, null)));
-        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any()))
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any(), any()))
                 .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder().build());
 
         pedidoService.recalcularSnapshotsSemPisCofins(pedido.getId(), TENANT_ID, USER_ID);
@@ -710,7 +710,7 @@ class PedidoServiceTest {
         when(pedidoItemRepository.findAllByPedidoId(pedido.getId())).thenReturn(List.of(itemServico));
         when(cadastroServiceClient.buscarEstabelecimentoEmitente(TENANT_ID, USER_ID, filialId, null))
                 .thenReturn(new CadastroServiceClient.EstabelecimentoProprioRef(UUID.randomUUID(), "REGIME_NORMAL", "SP"));
-        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any()))
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any(), any()))
                 .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder().build());
         when(cadastroServiceClient.buscarParcelas(pedido.getCondicaoPagamentoId(), TENANT_ID, USER_ID))
                 .thenReturn(List.of(new PedidoService.ParcelaDefinicao(1, 0, new BigDecimal("100"), "BOLETO")));
@@ -718,7 +718,7 @@ class PedidoServiceTest {
         PedidoService.FaturamentoResultado resultado = pedidoService.faturar(pedido.getId(), TENANT_ID, USER_ID, filialId);
 
         assertThat(resultado.pedido().getEstabelecimentoId()).isEqualTo(filialId);
-        verify(fiscalServiceClient).calcularItem(any(), any(), any(), eq(TENANT_ID), any(), eq("SP"), eq("REGIME_NORMAL"));
+        verify(fiscalServiceClient).calcularItem(any(), any(), any(), eq(TENANT_ID), any(), eq("SP"), eq("REGIME_NORMAL"), any());
     }
 
     @Test
@@ -731,7 +731,7 @@ class PedidoServiceTest {
                 .tipoItem(TipoItemPedido.SERVICO).quantidade(BigDecimal.ONE).precoUnitario(new BigDecimal("100.00"))
                 .build();
         when(pedidoItemRepository.findAllByPedidoId(pedido.getId())).thenReturn(List.of(itemServico));
-        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any()))
+        when(fiscalServiceClient.calcularItem(any(), any(), any(), eq(TENANT_ID), any(), any(), any(), any()))
                 .thenReturn(FiscalServiceClient.ResultadoFiscalItem.builder().build());
         List<PedidoService.ParcelaDefinicao> parcelas = List.of(
                 new PedidoService.ParcelaDefinicao(1, 0, new BigDecimal("100"), "BOLETO"));

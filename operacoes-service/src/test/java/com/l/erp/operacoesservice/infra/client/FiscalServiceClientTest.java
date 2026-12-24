@@ -25,6 +25,31 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class FiscalServiceClientTest {
 
     @Test
+    void naoContribuinteViraConsumidorFinalSoForaDoSimples() {
+        for (var caso : new String[][]{{"REGIME_NORMAL", "1", "9"}, {"SIMPLES_NACIONAL", "0", "1"}}) {
+            RestClient.Builder builder = RestClient.builder();
+            MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+            FiscalServiceClient client = new FiscalServiceClient(builder, "http://fiscal-service");
+            server.expect(requestTo("http://fiscal-service/fiscal/calcular"))
+                    .andExpect(content().string(containsString("\\"indFinal\\":\\"" + caso[1] + "\\"")))
+                    .andExpect(content().string(containsString("\\"indIEDest\\":\\"" + caso[2] + "\\"")))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+            PedidoItem item = PedidoItem.builder().produtoId(UUID.randomUUID())
+                    .tipoItem(TipoItemPedido.MERCADORIA).valorTotal(new BigDecimal("100.00")).build();
+            CadastroServiceClient.ProdutoRef produto = new CadastroServiceClient.ProdutoRef("MERCADORIA",
+                    null, true, "12345678", null, "Produto");
+
+            try {
+                client.calcularItem(item, produto, LocalDate.now(), 1L,
+                        new CadastroServiceClient.EnderecoFiscalRef("SP", "3550308"), "RJ", caso[0], "9");
+            } catch (NullPointerException respostaVazia) {
+                // só interessa o que foi enviado
+            }
+            server.verify();
+        }
+    }
+
+    @Test
     void calcularItem_naoDescartaIcmsDifalFcpDaResposta() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -63,7 +88,7 @@ class FiscalServiceClientTest {
         CadastroServiceClient.EnderecoFiscalRef endereco = new CadastroServiceClient.EnderecoFiscalRef("SP", "3550308");
 
         FiscalServiceClient.ResultadoFiscalItem resultado =
-                client.calcularItem(item, produto, LocalDate.now(), 1L, endereco, "RJ", "REGIME_NORMAL");
+                client.calcularItem(item, produto, LocalDate.now(), 1L, endereco, "RJ", "REGIME_NORMAL", null);
 
         assertThat(resultado.valorIcms()).isEqualByComparingTo("12.34");
         assertThat(resultado.regimeAplicado()).isEqualTo("PADRAO");
@@ -108,7 +133,7 @@ class FiscalServiceClientTest {
                 new CadastroServiceClient.ProdutoRef("MERCADORIA", null, true, "12345678", null, "Produto");
 
         client.calcularItem(item, produto, LocalDate.now(), 1L,
-                new CadastroServiceClient.EnderecoFiscalRef("SP", "3550308"), "RJ", "SIMPLES_NACIONAL");
+                new CadastroServiceClient.EnderecoFiscalRef("SP", "3550308"), "RJ", "SIMPLES_NACIONAL", null);
 
         server.verify();
     }

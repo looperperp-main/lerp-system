@@ -236,6 +236,16 @@ class EmissaoFaturamentoServiceTest {
     }
 
     @Test
+    void ambienteGravadoNaPlataformaVenceOPadraoDoServico() {
+        prepararMontagem("1");
+        PedidoItem item = servicoItem(new BigDecimal("100.00"));
+        prepararItem(item, "010101", "Consultoria", null, null);
+        when(emissaoFiscalClient.ambiente(any(), any())).thenReturn(java.util.Optional.of("PRODUCAO"));
+
+        assertThat(service.montarNfseRequest(pedido, List.of(item)).ambiente()).isEqualTo("PRODUCAO");
+    }
+
+    @Test
     void foraDoSimplesUsaAAliquotaEfetivaEMarcaRetencaoQuandoHa() {
         prepararMontagem("3");
         PedidoItem item = servicoItem(new BigDecimal("200.00"));

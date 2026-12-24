@@ -1,0 +1,29 @@
+databaseChangeLog:
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # parametro_plataforma: parâmetros de emissão globais (sem tenant_id), editados pelo operador no
+  # portal admin (issue #110). Sem linha = vale a variável de ambiente do serviço.
+  # ──────────────────────────────────────────────────────────────────────────
+  - changeSet:
+      id: "emissao-031-parametro-plataforma"
+      author: vitor fernandes ferreira
+      changes:
+        - createTable:
+            schemaName: emissao
+            tableName: parametro_plataforma
+            columns:
+              - column:
+                  name: chave
+                  type: varchar(50)
+                  constraints: { primaryKey: true, primaryKeyName: pk_parametro_plataforma, nullable: false }
+              - column:
+                  name: valor
+                  type: varchar(255)
+                  constraints: { nullable: false }
+              - column:
+                  name: updated_by
+                  type: uuid
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  constraints: { nullable: false }

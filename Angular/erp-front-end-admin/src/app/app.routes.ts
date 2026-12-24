@@ -23,6 +23,7 @@ import { Saude } from './pages/admin/diagnostico/saude';
 import { Logs } from './pages/admin/diagnostico/logs';
 import { Jobs } from './pages/admin/diagnostico/jobs';
 import { ChavesApi } from './pages/admin/diagnostico/chaves-api';
+import { ParametrosEmissao } from './pages/admin/emissao/parametros-emissao';
 import { authGuard } from './util/authguard';
 
 export const routes: Routes = [
@@ -54,6 +55,7 @@ export const routes: Routes = [
       { path: 'fila-interna', component: FilaInterna },
       { path: 'exportacoes', component: Exportacoes },
       { path: 'importacoes', component: Importacoes },
+      { path: 'emissao/parametros', component: ParametrosEmissao },
       { path: 'diagnostico/rastreador', component: Rastreador },
       { path: 'diagnostico/saude', component: Saude },
       { path: 'diagnostico/logs', component: Logs },

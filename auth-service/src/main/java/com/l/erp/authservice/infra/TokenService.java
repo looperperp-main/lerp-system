@@ -42,7 +42,7 @@ public class TokenService {
                     user.getDisplayName(), user.getTenant(), Constants.ADMIN);
 
         } catch (JWTCreationException ex){
-            throw new RuntimeException("Erro ao gerar token", ex);
+            throw new TokenGenerationException("Erro ao gerar token", ex);
         }
     }
 
@@ -54,7 +54,7 @@ public class TokenService {
         try {
             return createJWT(user, List.of(Roles.ROLE_TENANT_USER), false, permissions,user.getEmail(), user.getDisplayName(), tenant, Constants.TENANT);
         } catch (JWTCreationException ex) {
-            throw new RuntimeException("Erro ao gerar token para usuário do tenant", ex);
+            throw new TokenGenerationException("Erro ao gerar token para usuário do tenant", ex);
         }
     }
 
@@ -78,7 +78,7 @@ public class TokenService {
                     .withClaim("loginType", Constants.PARTNER)
                     .sign(Algorithm.HMAC256(secret));
         } catch (JWTCreationException ex) {
-            throw new RuntimeException("Erro ao gerar token para parceiro", ex);
+            throw new TokenGenerationException("Erro ao gerar token para parceiro", ex);
         }
     }
 
@@ -126,7 +126,7 @@ public class TokenService {
                     .withClaim("email", email)
                     .sign(Algorithm.HMAC256(secret));
         } catch (JWTCreationException ex) {
-            throw new RuntimeException("Erro ao gerar token de ativação", ex);
+            throw new TokenGenerationException("Erro ao gerar token de ativação", ex);
         }
     }
 

@@ -1,6 +1,8 @@
 # Emissão Fiscal — NF-e, CT-e, NFS-e, NFCom, NF3e (plano)
 
-> Última atualização: 6 de dezembro de 2026 (link para `notas-tomadas.md` no §6; antes: 28 de novembro de 2026 (NFS-e: removida a configuração por emitente — município/IM vêm do estabelecimento no pedido e o provedor é sempre ADN, §4.4; antes: 5 de outubro de 2026 (NFS-e/ADN: pendências respondidas e fatias 3.1–3.6 no §4.4; antes: 2 de outubro de 2026 — NFS-e antes da etapa 3, provedor atrás de porta com ADN primeiro — §4.4/§5; Etapa 2, Fatia 6 — primeira homologação real, ver nota no §5)))
+> Última atualização: 24 de dezembro de 2026 (#110: parâmetros do ADN e ambiente de emissão passam a ser editáveis no portal admin, não testado; antes: 6 de dezembro de 2026 (link para `notas-tomadas.md` no §6; antes: 28 de novembro de 2026 (NFS-e: removida a configuração por emitente — município/IM vêm do estabelecimento no pedido e o provedor é sempre ADN, §4.4; antes: 5 de outubro de 2026 (NFS-e/ADN: pendências respondidas e fatias 3.1–3.6 no §4.4; antes: 2 de outubro de 2026 — NFS-e antes da etapa 3, provedor atrás de porta com ADN primeiro — §4.4/§5; Etapa 2, Fatia 6 — primeira homologação real, ver nota no §5))))
+>
+> **Parâmetros de emissão (#110, não testado):** versão do leiaute da NFS-e, URLs do Sefin e ambiente (NF-e e NFS-e) são globais, gravados em `emissao.parametro_plataforma` e editados só por `APP_OWNER` (`/emissao/parametros`). Sem valor gravado, vale a variável de ambiente.
 
 Escrito para ser lido do zero. Nada aqui foi implementado — é planejamento.
 

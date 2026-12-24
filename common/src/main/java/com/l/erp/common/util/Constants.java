@@ -434,6 +434,20 @@ public class Constants {
     public static final String HEADER_INTERNAL_SECRET = "X-Internal-Secret";
     // Authority concedida a quem apresenta o segredo interno válido (ex.: proxy do painel de diagnóstico -> /actuator/loggers)
     public static final String AUTHORITY_INTERNAL = "INTERNAL";
+
+    // ── Parâmetros de emissão globais da plataforma (tela do portal admin, issue #110) ──
+    public static final String PARAMETRO_NFSE_VERSAO_LEIAUTE = "NFSE_VERSAO_LEIAUTE";
+    public static final String PARAMETRO_NFSE_SEFIN_HOMOLOGACAO = "NFSE_SEFIN_HOMOLOGACAO";
+    public static final String PARAMETRO_NFSE_SEFIN_PRODUCAO = "NFSE_SEFIN_PRODUCAO";
+    public static final String PARAMETRO_EMISSAO_AMBIENTE = "EMISSAO_AMBIENTE";
+    public static final String PARAMETRO_VERSAO_LEIAUTE_REGEX = "\\d\\.\\d{2}";
+    /** A chamada ao Sefin leva o certificado A1 do emitente: só https e só domínio do ADN. */
+    public static final String PARAMETRO_SEFIN_DOMINIO = ".nfse.gov.br";
+    public static final String PARAMETRO_ERRO_VERSAO = "Versão do leiaute inválida: use o formato 1.02.";
+    public static final String PARAMETRO_ERRO_URL = "URL do Sefin inválida: use https em um endereço terminado em .nfse.gov.br.";
+    public static final String PARAMETRO_ERRO_AMBIENTE = "Ambiente inválido: use HOMOLOGACAO ou PRODUCAO.";
+    public static final String AUDIT_ACTION_UPDATE_PARAMETRO_EMISSAO = "UPDATE_PARAMETRO_EMISSAO";
+    public static final String TARGET_TYPE_PARAMETRO_EMISSAO = "PARAMETRO_EMISSAO";
     public static final String HEADER_ASAAS_ACCESS_TOKEN = "asaas-access-token";
     // Eventos de chave de API do Asaas (ACCESS_TOKEN_CREATED/EXPIRING_SOON/EXPIRED/DISABLED/...) recebidos pelo auth-service
     public static final String ASAAS_EVENT_ACCESS_TOKEN_PREFIX = "ACCESS_TOKEN_";
@@ -1196,7 +1210,8 @@ public class Constants {
     // configuracao_nfse/credenciamento_sefaz podem guardar credencial; o resto é técnico.
     public static final Set<String> EXPORT_TABELAS_EXCLUIDAS = Set.of(
             "emissao.certificado_digital", "emissao.idempotency_key", "emissao.outbox_evento",
-            "emissao.configuracao_nfse", "emissao.credenciamento_sefaz");
+            "emissao.configuracao_nfse", "emissao.credenciamento_sefaz",
+            "emissao.parametro_plataforma");
     // Primeira que existir na tabela vira o filtro de período; nenhuma = tabela sempre completa.
     public static final List<String> EXPORT_COLUNAS_DATA = List.of("created_at", "ocorrido_em", "criada_em", "data_fechamento");
     public static final String EXPORT_COLUNA_TENANT = "tenant_id";

@@ -11,7 +11,7 @@ import com.l.erp.emissaofiscalservice.services.assinatura.XmlSignatureService;
 import com.l.erp.emissaofiscalservice.services.nfse.ProvedorNfse;
 import com.l.erp.emissaofiscalservice.services.nfse.ProvedorNfse.ResultadoNfse.Situacao;
 import com.l.erp.emissaofiscalservice.services.soap.WebServiceComunicacaoException;
-import org.springframework.beans.factory.annotation.Value;
+import com.l.erp.emissaofiscalservice.services.nfse.ParametrosEmissaoService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -40,19 +40,16 @@ public class ProvedorNfseAdn implements ProvedorNfse {
     private final XmlSignatureService assinatura;
     private final NfseRestClient restClient;
     private final ObjectMapper objectMapper;
-    private final String urlHomologacao;
-    private final String urlProducao;
+    private final ParametrosEmissaoService parametros;
 
     public ProvedorNfseAdn(AdnXmlBuilder xmlBuilder,
                            XmlSignatureService assinatura, NfseRestClient restClient, ObjectMapper objectMapper,
-                           @Value("${emissao.nfse.adn.sefin-url-homologacao}") String urlHomologacao,
-                           @Value("${emissao.nfse.adn.sefin-url-producao}") String urlProducao) {
+                           ParametrosEmissaoService parametros) {
         this.xmlBuilder = xmlBuilder;
         this.assinatura = assinatura;
         this.restClient = restClient;
         this.objectMapper = objectMapper;
-        this.urlHomologacao = urlHomologacao;
-        this.urlProducao = urlProducao;
+        this.parametros = parametros;
     }
 
     @Override
@@ -152,7 +149,7 @@ public class ProvedorNfseAdn implements ProvedorNfse {
 
     private String urlBase(DocumentoFiscal documento) {
         boolean producao = AmbienteEmissao.PRODUCAO.name().equalsIgnoreCase(documento.getAmbiente());
-        return producao ? urlProducao : urlHomologacao;
+        return parametros.urlSefin(producao);
     }
 
     /** Município do emissor (cLocEmi) = o do endereço do prestador no pedido; quem chama manda, nada é cadastrado aqui. */
