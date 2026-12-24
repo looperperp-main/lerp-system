@@ -416,8 +416,7 @@ Mesma checagem do spec do motor de preço: 3 workspaces Angular.
    `@LoadBalanced RestClient.Builder`, módulo adicionado ao `pom.xml` raiz, rota
    `operacoes-service` inserida no gateway antes do catch-all do cadastro, `Jenkinsfile`
    com `operacoes-service` nas 4 listas (verify/sonar/docker build/docker cleanup).
-   **`POST /api/v1/interno/referencias/validar`:** ✅ feito para cliente e produto, não testado
-   (24 de dezembro de 2026, #90).
+   **`POST /api/v1/interno/referencias/validar`:** ✅ feito, não testado (24 de dezembro de 2026, #90).
 1. **Schema** — ✅ feito, não testado (2 de setembro de 2026). `vendas/vendas-schema-001.yaml` (4 tabelas, FKs internas, uniques, índices) + include no master. Seed de permissões `PEDIDO_*` (incluindo `PEDIDO_CONFIRMACAO_SEM_LIMITE`) no auth (padrão `DOMINIO_ACAO`, changelog `auth-schema-018.yaml` idempotente).
 2. **Domínio + repositories** — ✅ feito, não testado (2 de setembro de 2026). entidades `Pedido`, `PedidoItem`, `PedidoStatusHistorico`, `PedidoSequencia`, enums `StatusPedido` (com `BLOQUEADO_CREDITO`)/`ModalidadeFrete`; repositories; `ddl-auto=validate` contra o schema da fase 1.
 3. **Services** — `PedidoNumeroService`; `PedidoService`: CRUD do orçamento, máquina de estados (tabela de transições válidas), validações §7 (limite de crédito com query de exposição), cálculo de totais e parcelas. Integração com `PrecoResolverService` (§6) — **depende da fase 3 do motor de preço**; até lá, stub que força `preco_manual`. Testes unitários: transições válidas/inválidas, limite de crédito (com/sem limite, estouro, exposição acumulada), arredondamento de parcelas (soma exata), resolver 404 + preço manual, numeração concorrente.
@@ -432,9 +431,8 @@ Mesma checagem do spec do motor de preço: 3 workspaces Angular.
    **Pendente/adiado dentro da Fase 3 (documentado, não esquecido):**
    - resolver de preço real (§6) — segue como stub (preço manual obrigatório) até a fase 3
      do motor de resolução de preço existir;
-   - validação das referências opcionais (vendedor, condição de pagamento, transportadora,
-     depósito) e do `codigo_servico` em item `SERVICO` (§7) — o endpoint de lote cobre só cliente
-     e produto (#90);
+   - validações de cadastro do §7 (criação/edição, confirmação e expedição) — ✅ feitas pelo
+     endpoint de lote, não testadas (24 de dezembro de 2026);
    - baixa/estorno de estoque in-process em `expedir`/`cancelar` — módulo de estoque do
      `operacoes-service` ainda não foi escrito;
    - publicação do evento `venda.pedido.faturado` — fica para a Fase 5 (Kafka); `faturar()`

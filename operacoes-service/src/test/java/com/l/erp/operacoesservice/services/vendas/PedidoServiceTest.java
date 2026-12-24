@@ -15,6 +15,7 @@ import com.l.erp.operacoesservice.repository.vendas.PedidoItemRepository;
 import com.l.erp.operacoesservice.repository.vendas.PedidoRepository;
 import com.l.erp.operacoesservice.repository.vendas.PedidoStatusHistoricoRepository;
 import com.l.erp.operacoesservice.services.estoque.EstoqueService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -35,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -69,6 +71,14 @@ class PedidoServiceTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final UUID CLIENTE_ID = UUID.randomUUID();
 
+    /** Padrão: tudo válido. Confirmação e expedição revalidam cadastros; quem testa o contrário sobrescreve. */
+    @BeforeEach
+    void cadastrosValidos() {
+        lenient().when(cadastroServiceClient.validarReferencias(any(), any(), any())).thenReturn(
+                new CadastroServiceClient.Referencias(
+                        List.of(new CadastroServiceClient.ClienteReferencia(CLIENTE_ID, true)), List.of(), List.of()));
+    }
+
     private PedidoItem item(BigDecimal quantidade, BigDecimal precoUnitario) {
         return PedidoItem.builder()
                 .produtoId(UUID.randomUUID())
@@ -84,10 +94,44 @@ class PedidoServiceTest {
     }
 
     private void stubReferencias(UUID produtoId, boolean clienteAtivo, boolean produtoAtivo) {
-        when(cadastroServiceClient.validarReferencias(CLIENTE_ID, List.of(produtoId), TENANT_ID, USER_ID))
+        stubReferencias(produtoId, clienteAtivo,
+                new CadastroServiceClient.ProdutoReferencia(produtoId, produtoAtivo, "MERCADORIA", "Produto Teste", null),
+                List.of());
+    }
+
+    private void stubReferencias(UUID produtoId, boolean clienteAtivo,
+                                 CadastroServiceClient.ProdutoReferencia produto, List<String> invalidas) {
+        when(cadastroServiceClient.validarReferencias(new CadastroServiceClient.ReferenciasRequest(
+                List.of(CLIENTE_ID), List.of(produtoId), null, null, null, null), TENANT_ID, USER_ID))
                 .thenReturn(new CadastroServiceClient.Referencias(
                         List.of(new CadastroServiceClient.ClienteReferencia(CLIENTE_ID, clienteAtivo)),
-                        List.of(new CadastroServiceClient.ProdutoReferencia(produtoId, produtoAtivo, "MERCADORIA", "Produto Teste"))));
+                        List.of(produto), invalidas));
+    }
+
+    @Test
+    void deveLancarAoCriarOrcamentoComServicoSemCodigoDeServico() {
+        PedidoItem item = item(BigDecimal.ONE, BigDecimal.TEN);
+        stubReferencias(item.getProdutoId(), true,
+                new CadastroServiceClient.ProdutoReferencia(item.getProdutoId(), true, "SERVICO", "Consultoria", " "),
+                List.of());
+
+        assertThatThrownBy(() -> pedidoService.criarOrcamento(
+                Pedido.builder().clienteId(CLIENTE_ID).build(), List.of(item), TENANT_ID, USER_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Consultoria");
+    }
+
+    @Test
+    void deveLancarAoCriarOrcamentoComReferenciaInvalida() {
+        PedidoItem item = item(BigDecimal.ONE, BigDecimal.TEN);
+        stubReferencias(item.getProdutoId(), true,
+                new CadastroServiceClient.ProdutoReferencia(item.getProdutoId(), true, "MERCADORIA", "Produto Teste", null),
+                List.of("Vendedor"));
+
+        assertThatThrownBy(() -> pedidoService.criarOrcamento(
+                Pedido.builder().clienteId(CLIENTE_ID).build(), List.of(item), TENANT_ID, USER_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Vendedor");
     }
 
     @Test

@@ -111,12 +111,12 @@ public class CadastroServiceClient {
     }
 
     /** Existência/atividade de cliente e produtos numa chamada só (spec o2c-vendas §7). Id inexistente não volta. */
-    public Referencias validarReferencias(UUID clienteId, List<UUID> produtoIds, Long tenantId, UUID userId) {
+    public Referencias validarReferencias(ReferenciasRequest request, Long tenantId, UUID userId) {
         try {
             return restClient.post()
                     .uri("/api/v1/interno/referencias/validar")
                     .headers(headers -> headersInternos(headers, tenantId, userId))
-                    .body(new ReferenciasRequest(clienteId == null ? List.of() : List.of(clienteId), produtoIds))
+                    .body(request)
                     .retrieve()
                     .body(Referencias.class);
         } catch (HttpServerErrorException e) {
@@ -124,11 +124,13 @@ public class CadastroServiceClient {
         }
     }
 
-    private record ReferenciasRequest(List<UUID> clienteIds, List<UUID> produtoIds) {
+    public record ReferenciasRequest(List<UUID> clienteIds, List<UUID> produtoIds, UUID vendedorId,
+                                     UUID condicaoPagamentoId, UUID transportadoraId, UUID depositoId) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Referencias(List<ClienteReferencia> clientes, List<ProdutoReferencia> produtos) {
+    public record Referencias(List<ClienteReferencia> clientes, List<ProdutoReferencia> produtos,
+                              List<String> invalidas) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -136,7 +138,7 @@ public class CadastroServiceClient {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record ProdutoReferencia(UUID id, Boolean ativo, String tipo, String nome) {
+    public record ProdutoReferencia(UUID id, Boolean ativo, String tipo, String nome, String codigoServico) {
     }
 
     public ProdutoRef buscarProduto(UUID produtoId, Long tenantId, UUID userId) {

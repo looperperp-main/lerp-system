@@ -3,7 +3,11 @@ package com.l.erp.cadastroservice;
 import com.l.erp.cadastroservice.api.controllers.ReferenciasInternoController;
 import com.l.erp.cadastroservice.domain.Cliente;
 import com.l.erp.cadastroservice.repository.ClienteRepository;
+import com.l.erp.cadastroservice.repository.CondicaoPagamentoRepository;
+import com.l.erp.cadastroservice.repository.DepositoRepository;
 import com.l.erp.cadastroservice.repository.ProdutoRepository;
+import com.l.erp.cadastroservice.repository.TransportadoraRepository;
+import com.l.erp.cadastroservice.repository.VendedorRepository;
 import com.l.erp.common.util.Constants;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +40,18 @@ class ReferenciasInternoControllerTest {
     @MockitoBean
     private ProdutoRepository produtoRepository;
 
+    @MockitoBean
+    private VendedorRepository vendedorRepository;
+
+    @MockitoBean
+    private CondicaoPagamentoRepository condicaoPagamentoRepository;
+
+    @MockitoBean
+    private TransportadoraRepository transportadoraRepository;
+
+    @MockitoBean
+    private DepositoRepository depositoRepository;
+
     @Test
     void shouldRetornarSoOsIdsEncontradosNoTenant() throws Exception {
         UUID clienteId = UUID.randomUUID();
@@ -52,6 +68,16 @@ class ReferenciasInternoControllerTest {
                 .andExpect(jsonPath("$.clientes[0].id").value(clienteId.toString()))
                 .andExpect(jsonPath("$.clientes[0].ativo").value(false))
                 .andExpect(jsonPath("$.produtos").isEmpty());
+    }
+
+    @Test
+    void shouldApontarReferenciaOpcionalInexistente() throws Exception {
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vendedorId\":\"" + UUID.randomUUID() + "\"}")
+                        .header(Constants.HEADER_TENANT_ID, 1L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invalidas[0]").value(Constants.REFERENCIA_VENDEDOR));
     }
 
     @Test

@@ -918,6 +918,14 @@ public class Constants {
     // Placeholder: nome do produto.
     public static final String PEDIDO_PRODUTO_INATIVO = "Produto inativo: %s";
     public static final String PEDIDO_CLIENTE_INATIVO = "Cliente inativo";
+    // Referências opcionais do pedido (spec o2c-vendas §7). Placeholder: rótulo abaixo.
+    public static final String PEDIDO_REFERENCIA_INVALIDA = "%s: cadastro inexistente ou inativo";
+    public static final String REFERENCIA_VENDEDOR = "Vendedor";
+    public static final String REFERENCIA_CONDICAO_PAGAMENTO = "Condição de pagamento";
+    public static final String REFERENCIA_TRANSPORTADORA = "Transportadora";
+    public static final String REFERENCIA_DEPOSITO = "Depósito";
+    // Placeholder: nome do produto.
+    public static final String PEDIDO_SERVICO_SEM_CODIGO = "Serviço sem código de serviço no cadastro: %s";
     // Placeholder: produtoId. Defesa: tipoItem só fica null se o controller não tiver resolvido
     // o produto antes de montar a entidade — não deveria acontecer no fluxo normal via API.
     public static final String PEDIDO_ITEM_SEM_TIPO = "Tipo do item não resolvido para o produto %s";

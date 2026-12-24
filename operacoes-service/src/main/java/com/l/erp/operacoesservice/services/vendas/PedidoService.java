@@ -41,8 +41,7 @@ import java.util.UUID;
  *
  * <p>ponytail: item sem {@code precoUnitario} informado é resolvido via motor de preço
  * (spec/modulos/precos/motor-resolucao-preco.md, {@link CadastroServiceClient#resolverPreco}); a validação em lote de
- * referências é feita em lote para cliente e produtos; as
- * opcionais (vendedor, condição de pagamento, transportadora, depósito) e o código de serviço ainda não.</p>
+ * referências do pedido é feita em lote (§7).</p>
  */
 @Service
 public class PedidoService {
@@ -98,7 +97,7 @@ public class PedidoService {
         }
         aplicarCabecalhoPadrao(pedido);
 
-        validarReferencias(pedido.getClienteId(), itens, tenantId, userId);
+        validarReferencias(pedido, itens, tenantId, userId);
         validarItensSemDuplicidade(itens);
         Instant agora = Instant.now();
         for (PedidoItem item : itens) {
@@ -123,21 +122,15 @@ public class PedidoService {
     }
 
     /**
-     * Valida cliente e produtos numa chamada só ao cadastro-service (existem e estão ativos) e resolve o tipo
+     * Valida as referências do pedido numa chamada só ao cadastro-service (existem e estão ativas) e resolve o tipo
      * (mercadoria/serviço) de cada item — precisa acontecer antes da validação de item, que já espera tipoItem
      * setado. Tipo nunca vem do request: o cadastro-service é a fonte única de verdade.
      */
-    private void validarReferencias(UUID clienteId, List<PedidoItem> itens, Long tenantId, UUID userId) {
-        CadastroServiceClient.Referencias refs = cadastroServiceClient.validarReferencias(
-                clienteId, itens.stream().map(PedidoItem::getProdutoId).distinct().toList(), tenantId, userId);
-        if (clienteId != null) {
-            CadastroServiceClient.ClienteReferencia cliente = refs.clientes().stream()
-                    .filter(c -> clienteId.equals(c.id())).findFirst()
-                    .orElseThrow(() -> new BusinessException(Constants.CLIENTE_NOT_FOUND, HttpStatus.BAD_REQUEST));
-            if (Boolean.FALSE.equals(cliente.ativo())) {
-                throw new BusinessException(Constants.PEDIDO_CLIENTE_INATIVO, HttpStatus.BAD_REQUEST);
-            }
-        }
+    private void validarReferencias(Pedido cabecalho, List<PedidoItem> itens, Long tenantId, UUID userId) {
+        CadastroServiceClient.Referencias refs = validarCadastros(cabecalho.getClienteId(),
+                itens.stream().map(PedidoItem::getProdutoId).distinct().toList(), cabecalho.getVendedorId(),
+                cabecalho.getCondicaoPagamentoId(), cabecalho.getTransportadoraId(), cabecalho.getDepositoId(),
+                tenantId, userId);
         Map<UUID, CadastroServiceClient.ProdutoReferencia> produtos = refs.produtos().stream()
                 .collect(java.util.stream.Collectors.toMap(CadastroServiceClient.ProdutoReferencia::id, p -> p));
         for (PedidoItem item : itens) {
@@ -150,7 +143,34 @@ public class PedidoService {
                 throw new BusinessException(String.format(Constants.PEDIDO_PRODUTO_INATIVO, ref.nome()), HttpStatus.BAD_REQUEST);
             }
             item.setTipoItem(TipoItemPedido.valueOf(ref.tipo()));
+            if (item.getTipoItem() == TipoItemPedido.SERVICO
+                    && (ref.codigoServico() == null || ref.codigoServico().isBlank())) {
+                throw new BusinessException(
+                        String.format(Constants.PEDIDO_SERVICO_SEM_CODIGO, ref.nome()), HttpStatus.BAD_REQUEST);
+            }
         }
+    }
+
+    /** Cliente e referências opcionais informadas; usado na criação/edição, confirmação e expedição (§7). */
+    private CadastroServiceClient.Referencias validarCadastros(UUID clienteId, List<UUID> produtoIds, UUID vendedorId,
+            UUID condicaoPagamentoId, UUID transportadoraId, UUID depositoId, Long tenantId, UUID userId) {
+        CadastroServiceClient.Referencias refs = cadastroServiceClient.validarReferencias(
+                new CadastroServiceClient.ReferenciasRequest(clienteId == null ? List.of() : List.of(clienteId),
+                        produtoIds, vendedorId, condicaoPagamentoId, transportadoraId, depositoId),
+                tenantId, userId);
+        if (clienteId != null) {
+            CadastroServiceClient.ClienteReferencia cliente = refs.clientes().stream()
+                    .filter(c -> clienteId.equals(c.id())).findFirst()
+                    .orElseThrow(() -> new BusinessException(Constants.CLIENTE_NOT_FOUND, HttpStatus.BAD_REQUEST));
+            if (Boolean.FALSE.equals(cliente.ativo())) {
+                throw new BusinessException(Constants.PEDIDO_CLIENTE_INATIVO, HttpStatus.BAD_REQUEST);
+            }
+        }
+        if (!refs.invalidas().isEmpty()) {
+            throw new BusinessException(String.format(Constants.PEDIDO_REFERENCIA_INVALIDA,
+                    String.join(", ", refs.invalidas())), HttpStatus.BAD_REQUEST);
+        }
+        return refs;
     }
 
     private void validarItensSemDuplicidade(List<PedidoItem> itens) {
@@ -248,6 +268,9 @@ public class PedidoService {
                     HttpStatus.BAD_REQUEST);
         }
 
+        validarCadastros(pedido.getClienteId(), List.of(), null, pedido.getCondicaoPagamentoId(), null, null,
+                tenantId, userId);
+
         // ponytail: exposição soma só pedidos locais (CONFIRMADO/EXPEDIDO ainda não faturados); o AR
         // do financeiro-service (§7) entra na soma quando esse serviço existir — hoje não existe no
         // monorepo.
@@ -312,6 +335,8 @@ public class PedidoService {
         if (modalidade != ModalidadeFrete.SEM_FRETE && transportadoraId == null) {
             throw new BusinessException(Constants.PEDIDO_TRANSPORTADORA_OBRIGATORIA, HttpStatus.BAD_REQUEST);
         }
+
+        validarCadastros(null, List.of(), null, null, transportadoraId, depositoId, tenantId, userId);
 
         StatusPedido statusAnterior = pedido.getStatus();
         Instant agora = Instant.now();
@@ -638,7 +663,8 @@ public class PedidoService {
         pedido.setObservacao(dados.getObservacao());
         aplicarCabecalhoPadrao(pedido);
 
-        validarReferencias(pedido.getClienteId(), itens, tenantId, userId);
+        // dados (e não pedido): transportadora/depósito não são alterados aqui, só o que veio na edição é validado.
+        validarReferencias(dados, itens, tenantId, userId);
         validarItensSemDuplicidade(itens);
         Map<UUID, PedidoItem> existentesPorProduto = pedidoItemRepository.findAllByPedidoId(pedidoId).stream()
                 .collect(java.util.stream.Collectors.toMap(PedidoItem::getProdutoId, item -> item));
