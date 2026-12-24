@@ -34,10 +34,6 @@ public class TenantOwnerBootstrapService {
 
     private static final Logger logger = LoggerFactory.getLogger(TenantOwnerBootstrapService.class);
 
-    // Domínios cujas permissões a role do owner recebe no bootstrap.
-    private static final List<String> OWNER_DOMAINS = List.of(Constants.PERMISSION, Constants.USER, Constants.ROLE,
-            Constants.MIGRACAO_DOMINIO_PERMISSAO);
-
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
     private final RolePermissionRepository rolePermissionRepository;
@@ -68,7 +64,7 @@ public class TenantOwnerBootstrapService {
         role.setCreatedDate(Instant.now());
         Role savedRole = roleRepository.save(role);
 
-        List<Permission> permissions = permissionRepository.findByDomainIn(OWNER_DOMAINS);
+        List<Permission> permissions = permissionRepository.findByScope(Constants.SCOPE_TENANT);
         for (Permission permission : permissions) {
             RolePermission rp = new RolePermission();
             rp.setId(new RolePermissionId(savedRole.getId(), permission.getId()));

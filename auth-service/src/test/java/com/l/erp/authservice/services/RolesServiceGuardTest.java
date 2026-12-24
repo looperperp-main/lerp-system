@@ -103,6 +103,47 @@ class RolesServiceGuardTest {
         }
     }
 
+    @Test
+    void assertRolesDentroDoTeto_soBarraPerfilNovoAcimaDoTeto() {
+        UUID actorId = UUID.randomUUID();
+        UUID alvoId = UUID.randomUUID();
+        UUID roleDoAtor = UUID.randomUUID();
+        UUID roleForte = UUID.randomUUID();
+        when(userRoleRepository.findAllByUserId(actorId)).thenReturn(List.of(vinculo(roleDoAtor)));
+        when(userRoleRepository.findAllByUserId(alvoId)).thenReturn(List.of());
+        when(rolePermissionRepository.findAllByRoleId(roleDoAtor)).thenReturn(List.of(concessao("USER_UPDATE")));
+        when(rolePermissionRepository.findAllByRoleId(roleForte)).thenReturn(List.of(concessao("FATURAMENTO_EXECUTE")));
+
+        try (MockedStatic<SecurityUtils> mocked = mockStatic(SecurityUtils.class)) {
+            mocked.when(SecurityUtils::getCurrentUserId).thenReturn(Optional.of(actorId));
+
+            assertThatThrownBy(() -> rolesService.assertRolesDentroDoTeto(alvoId, List.of(roleForte)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("não possui");
+            // perfil dentro do teto passa
+            rolesService.assertRolesDentroDoTeto(alvoId, List.of(roleDoAtor));
+            // perfil forte que o usuário já tinha, reenviado na lista, passa
+            when(userRoleRepository.findAllByUserId(alvoId)).thenReturn(List.of(vinculo(roleForte)));
+            rolesService.assertRolesDentroDoTeto(alvoId, List.of(roleForte));
+        }
+    }
+
+    private static UserRole vinculo(UUID roleId) {
+        Role role = new Role();
+        role.setId(roleId);
+        UserRole userRole = new UserRole();
+        userRole.setRole(role);
+        return userRole;
+    }
+
+    private static RolePermission concessao(String code) {
+        Permission permission = new Permission();
+        permission.setCode(code);
+        RolePermission rp = new RolePermission();
+        rp.setPermission(permission);
+        return rp;
+    }
+
     /** Ator tem {@code codeDoAtor}; a permissão a conceder (escopo TENANT) tem {@code codeAConceder}. */
     private void arrange(UUID roleId, UUID permissionId, UUID actorId, String codeDoAtor, String codeAConceder) {
         when(roleRepository.findByIdAndTenantId(roleId, 1L)).thenReturn(Optional.of(new Role()));

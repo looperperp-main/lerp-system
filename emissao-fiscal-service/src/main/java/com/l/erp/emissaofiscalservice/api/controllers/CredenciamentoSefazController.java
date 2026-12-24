@@ -1,5 +1,6 @@
 package com.l.erp.emissaofiscalservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.emissaofiscalservice.api.dto.CredenciamentoSefazRequestDTO;
 import com.l.erp.emissaofiscalservice.api.dto.CredenciamentoSefazResponseDTO;
 import com.l.erp.emissaofiscalservice.services.credenciamento.CredenciamentoSefazService;
@@ -28,6 +29,7 @@ public class CredenciamentoSefazController {
         this.service = service;
     }
 
+    @PreAuthorize("hasAuthority('EMISSAO_CONFIGURAR')")
     @PostMapping("/emissao/credenciamentos/{emitenteId}")
     public ResponseEntity<CredenciamentoSefazResponseDTO> registrar(@PathVariable UUID emitenteId,
                                                                       @Valid @RequestBody CredenciamentoSefazRequestDTO request) {

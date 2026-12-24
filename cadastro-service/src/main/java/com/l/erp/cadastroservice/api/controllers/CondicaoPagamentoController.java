@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.CondicaoPagamentoDTO;
 import com.l.erp.cadastroservice.services.CondicaoPagamentoService;
 import com.l.erp.cadastroservice.util.SecurityUtils;
@@ -49,6 +50,7 @@ public class CondicaoPagamentoController {
         return ResponseEntity.ok(service.findById(id, tenantId.orElseThrow(() -> new BusinessException(Constants.USUARIO_UUID_NAO_ENCONTRADO, HttpStatus.UNAUTHORIZED))));
     }
 
+    @PreAuthorize("hasAuthority('CONDICAO_PAGAMENTO_INSERT')")
     @PostMapping
     public ResponseEntity<CondicaoPagamentoDTO> save(@RequestBody @Valid CondicaoPagamentoDTO dto) {
         logger.info("Criando Condicao de Pagamento: {}", dto);
@@ -59,6 +61,7 @@ public class CondicaoPagamentoController {
         return ResponseEntity.status(HttpStatus.CREATED).body(salvo);
     }
 
+    @PreAuthorize("hasAuthority('CONDICAO_PAGAMENTO_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<CondicaoPagamentoDTO> update(@PathVariable UUID id, @RequestBody @Valid CondicaoPagamentoDTO dto) {
         logger.info("Atualizando Condição de Pagamento: {}", dto);
@@ -76,6 +79,7 @@ public class CondicaoPagamentoController {
      * @return a {@code ResponseEntity} with no content (HTTP status 204) indicating the update operation was successful
      * @throws BusinessException if the tenant or user ID cannot be resolved
      */
+    @PreAuthorize("hasAuthority('CONDICAO_PAGAMENTO_UPDATE')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<Void> updateStatus(@PathVariable UUID id){
         logger.info("Atualizando status do Depósito ID: {}", id);

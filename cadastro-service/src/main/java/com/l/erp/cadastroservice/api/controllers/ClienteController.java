@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.ClienteDTO;
 import com.l.erp.cadastroservice.api.dto.ClienteResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.ClienteAssembler;
@@ -71,6 +72,7 @@ public class ClienteController {
         return ResponseEntity.ok(assembler.toModel(dto));
     }
 
+    @PreAuthorize("hasAuthority('CLIENTE_INSERT')")
     @PostMapping
     public ResponseEntity<ClienteResponseDTO> save(@RequestBody @Valid ClienteDTO dto) {
         logger.info("Criando Cliente vinculado a Pessoa ID: {}", dto.pessoaId());
@@ -84,6 +86,7 @@ public class ClienteController {
                 .body(response);
     }
 
+    @PreAuthorize("hasAuthority('CLIENTE_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<ClienteResponseDTO> update(@PathVariable UUID id, @RequestBody @Valid ClienteDTO dto) {
         logger.info("Atualizando Cliente ID: {}", id);
@@ -96,6 +99,7 @@ public class ClienteController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('CLIENTE_STATUS')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<Void> updateStatus(@PathVariable UUID id) {
         logger.info("Atualizando status do Cliente ID: {}", id);
@@ -107,6 +111,7 @@ public class ClienteController {
         return ResponseEntity.noContent().build();
     }
 
+    @PreAuthorize("hasAuthority('CLIENTE_STATUS')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
         logger.info("Deletando Cliente ID: {}", id);

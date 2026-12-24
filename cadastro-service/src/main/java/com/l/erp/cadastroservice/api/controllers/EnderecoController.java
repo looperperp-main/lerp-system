@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.EnderecoRequestDTO;
 import com.l.erp.cadastroservice.api.dto.EnderecoResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.EnderecoAssembler;
@@ -56,6 +57,7 @@ public class EnderecoController {
         return ResponseEntity.ok(assembler.toModel(endereco));
     }
 
+    @PreAuthorize("hasAuthority('ENDERECO_INSERT')")
     @PostMapping
     public ResponseEntity<EnderecoResponseDTO> criarParaPessoa(
             @PathVariable UUID pessoaId,
@@ -73,6 +75,7 @@ public class EnderecoController {
                 .body(response);
     }
 
+    @PreAuthorize("hasAuthority('ENDERECO_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<EnderecoResponseDTO> atualizar(
             @PathVariable UUID pessoaId,

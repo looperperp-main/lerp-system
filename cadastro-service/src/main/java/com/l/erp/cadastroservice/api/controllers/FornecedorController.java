@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.FornecedorDto;
 import com.l.erp.cadastroservice.api.dto.FornecedorResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.FornecedorAssembler;
@@ -54,6 +55,7 @@ public class FornecedorController {
         return ResponseEntity.ok(assembler.toModel(fornecedor));
     }
 
+    @PreAuthorize("hasAuthority('FORNECEDOR_INSERT')")
     @PostMapping
     public ResponseEntity<FornecedorResponseDTO> save(@RequestBody @Valid FornecedorDto dto) {
         logger.info("Criando Fornecedor: {}", dto);
@@ -66,6 +68,7 @@ public class FornecedorController {
                 .body(response);
     }
 
+    @PreAuthorize("hasAuthority('FORNECEDOR_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<FornecedorResponseDTO> update(@PathVariable UUID id, @RequestBody @Valid FornecedorDto dto) {
         logger.info("Atualizando Fornecedor: {}", dto);
@@ -77,6 +80,7 @@ public class FornecedorController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('FORNECEDOR_STATUS')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<Void> updateStatus(@PathVariable UUID id) {
         logger.info("Alterando status do Fornecedor por ID: {}", id);

@@ -1,5 +1,6 @@
 package com.l.erp.partnerservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.common.util.Constants;
 import com.l.erp.partnerservice.api.dto.AssinaturaResumoDTO;
 import com.l.erp.partnerservice.api.dto.ClienteDetalheResponseDTO;
@@ -57,6 +58,7 @@ public class PartnerController {
         this.cnpjService = cnpjService;
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_APP_OWNER', 'PARCEIRO_MANAGE')")
     @GetMapping
     public ResponseEntity<PagedModel<PartnerResponseDTO>> findAll(
             @RequestParam(required = false) String status,
@@ -67,24 +69,28 @@ public class PartnerController {
         return ResponseEntity.ok(pagedResourcesAssembler.toModel(page, assembler));
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_APP_OWNER', 'PARCEIRO_MANAGE')")
     @GetMapping("/indicacoes")
     public ResponseEntity<java.util.List<com.l.erp.partnerservice.api.dto.IndicacoesPorContadorDTO>> listIndicacoes() {
         logger.info("Listando indicações agrupadas por contador");
         return ResponseEntity.ok(service.listIndicacoesPorContador());
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_APP_OWNER', 'PARCEIRO_MANAGE')")
     @GetMapping("/referrals/by-tenant/{tenantId}")
     public ResponseEntity<com.l.erp.partnerservice.api.dto.OrigemTenantDTO> origemPorTenant(@PathVariable Long tenantId) {
         logger.info("Consultando origem (indicação) do tenant {}", tenantId);
         return ResponseEntity.of(service.getOrigemPorTenant(tenantId));
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_APP_OWNER', 'PARCEIRO_MANAGE')")
     @GetMapping("/engajamento/by-tenant/{tenantId}")
     public ResponseEntity<com.l.erp.partnerservice.api.dto.EngajamentoTenantDTO> engajamentoPorTenant(@PathVariable Long tenantId) {
         logger.info("Consultando engajamento do tenant {}", tenantId);
         return ResponseEntity.ok(service.getEngajamentoPorTenant(tenantId));
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_APP_OWNER', 'PARCEIRO_MANAGE')")
     @GetMapping("/{id}")
     public ResponseEntity<PartnerResponseDTO> findById(@PathVariable UUID id) {
         logger.info("Buscando parceiro por ID: {}", id);
@@ -100,6 +106,7 @@ public class PartnerController {
         return ResponseEntity.created(response.getRequiredLink(IanaLinkRelations.SELF).toUri()).body(response);
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_APP_OWNER', 'PARCEIRO_MANAGE')")
     @PutMapping("/{id}")
     public ResponseEntity<PartnerResponseDTO> update(
             @PathVariable UUID id,
@@ -109,6 +116,7 @@ public class PartnerController {
         return ResponseEntity.ok(assembler.toModel(service.update(id, dto, actor)));
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_APP_OWNER', 'PARCEIRO_MANAGE')")
     @PatchMapping("/{id}/approve")
     public ResponseEntity<PartnerResponseDTO> approve(
             @PathVariable UUID id,
@@ -118,6 +126,7 @@ public class PartnerController {
         return ResponseEntity.ok(assembler.toModel(service.approve(id, dto, actor)));
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_APP_OWNER', 'PARCEIRO_MANAGE')")
     @PatchMapping("/{id}/reject")
     public ResponseEntity<PartnerResponseDTO> reject(
             @PathVariable UUID id,
@@ -127,6 +136,7 @@ public class PartnerController {
         return ResponseEntity.ok(assembler.toModel(service.reject(id, dto, actor)));
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_APP_OWNER', 'PARCEIRO_MANAGE')")
     @PatchMapping("/{id}/inactivate")
     public ResponseEntity<PartnerResponseDTO> inactivate(@PathVariable UUID id) {
         logger.info("Inativando parceiro {}", id);

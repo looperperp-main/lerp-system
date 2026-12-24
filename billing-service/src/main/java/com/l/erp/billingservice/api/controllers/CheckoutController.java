@@ -1,5 +1,6 @@
 package com.l.erp.billingservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.billingservice.api.dto.CheckoutRequest;
 import com.l.erp.billingservice.api.dto.CheckoutResponse;
 import com.l.erp.billingservice.services.CheckoutService;
@@ -18,6 +19,7 @@ public class CheckoutController {
         this.checkoutService = checkoutService;
     }
 
+    @PreAuthorize("hasAuthority('MINHA_ASSINATURA_GERENCIAR')")
     @PostMapping
     public ResponseEntity<CheckoutResponse> checkout(
             @RequestHeader(Constants.HEADER_TENANT_ID) Long tenantId,

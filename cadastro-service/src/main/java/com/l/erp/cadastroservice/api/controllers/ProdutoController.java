@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.ProdutoDTO;
 import com.l.erp.cadastroservice.api.dto.ProdutoPrecoDTO;
 import com.l.erp.cadastroservice.api.dto.ProdutoResponseDTO;
@@ -65,6 +66,7 @@ public class ProdutoController {
         return ResponseEntity.ok(assembler.toModel(produto));
     }
 
+    @PreAuthorize("hasAuthority('PRODUTO_INSERT')")
     @PostMapping
     public ResponseEntity<ProdutoResponseDTO> create(@Valid @RequestBody ProdutoDTO dto) {
         Long tenantId = SecurityUtils.getCurrentTenantId().orElseThrow(() -> new BusinessException(Constants.TENANT_NOT_FOUND, HttpStatus.UNAUTHORIZED));
@@ -88,6 +90,7 @@ public class ProdutoController {
      * @return a {@code ResponseEntity} with no content (HTTP status 204) indicating the update operation was successful
      * @throws BusinessException if the tenant or user ID cannot be resolved
      */
+    @PreAuthorize("hasAuthority('PRODUTO_UPDATE')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<Void> updateStatus(@PathVariable UUID id){
         logger.info("Atualizando status da Pessoa ID: {}", id);
@@ -98,6 +101,7 @@ public class ProdutoController {
         return ResponseEntity.noContent().build();
     }
 
+    @PreAuthorize("hasAuthority('PRODUTO_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<ProdutoResponseDTO> update(@PathVariable UUID id, @Valid @RequestBody ProdutoDTO dto) {
         Optional<Long> tenantId = SecurityUtils.getCurrentTenantId();

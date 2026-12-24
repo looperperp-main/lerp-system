@@ -49,6 +49,13 @@ export const routes: Routes = [
         },
       },
       {
+        path: 'minha-conta',
+        loadComponent: () => import('./pages/minha-conta/minha-conta').then((m) => m.MinhaConta),
+        data: {
+          breadcrumb: [{ label: 'Home', link: '/web/home' }, { label: 'Minha Conta' }],
+        },
+      },
+      {
         path: 'assinar',
         loadComponent: () => import('./pages/assinar/assinar').then((m) => m.Assinar),
         data: {

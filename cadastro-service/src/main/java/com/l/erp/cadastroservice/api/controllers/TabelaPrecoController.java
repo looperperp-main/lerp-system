@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.TabelaPrecoDTO;
 import com.l.erp.cadastroservice.api.dto.TabelaPrecoResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.TabelaPrecoAssembler;
@@ -54,6 +55,7 @@ public class TabelaPrecoController {
         return ResponseEntity.ok(assembler.toModel(tabelaPreco));
     }
 
+    @PreAuthorize("hasAuthority('TABELA_PRECO_INSERT')")
     @PostMapping
     public ResponseEntity<TabelaPrecoResponseDTO> save(@RequestBody @Valid TabelaPrecoDTO dto) {
         logger.info("Criando Tabela de Preço: {}", dto.nome());
@@ -66,6 +68,7 @@ public class TabelaPrecoController {
                 .body(response);
     }
 
+    @PreAuthorize("hasAuthority('TABELA_PRECO_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<TabelaPrecoResponseDTO> update(@PathVariable UUID id, @RequestBody @Valid TabelaPrecoDTO dto) {
         logger.info("Atualizando Tabela de Preço: {}", id);
@@ -77,6 +80,7 @@ public class TabelaPrecoController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('TABELA_PRECO_STATUS')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<Void> updateStatus(@PathVariable UUID id) {
         logger.info("Alterando status da Tabela de Preço: {}", id);

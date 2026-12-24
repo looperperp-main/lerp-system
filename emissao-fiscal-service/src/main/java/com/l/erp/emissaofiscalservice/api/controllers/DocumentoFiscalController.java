@@ -1,5 +1,6 @@
 package com.l.erp.emissaofiscalservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.common.exception.custom.BusinessException;
 import com.l.erp.emissaofiscalservice.api.dto.CancelamentoNfseRequestDTO;
 import com.l.erp.emissaofiscalservice.services.documento.EmissaoNfseService;
@@ -38,6 +39,7 @@ public class DocumentoFiscalController {
      * {@code Idempotency-Key} é obrigatório e validado manualmente (não via {@code required=true} do
      * Spring) para devolver 400 em PT-BR consistente com o GlobalExceptionHandler.
      */
+    @PreAuthorize("hasAnyAuthority('EMISSAO_EMITIR', 'INTERNAL')")
     @PostMapping(value = "/emissao/documentos", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<DocumentoFiscalResponseDTO> criar(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                                               @Valid @RequestBody DocumentoFiscalRequestDTO request) {
@@ -49,6 +51,7 @@ public class DocumentoFiscalController {
     }
 
     /** NFS-e: mesmo contrato assíncrono do documento acima (202 + id); o job emite pelo provedor do emitente. */
+    @PreAuthorize("hasAnyAuthority('EMISSAO_EMITIR', 'INTERNAL')")
     @PostMapping(value = "/emissao/documentos/nfse", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<DocumentoFiscalResponseDTO> criarNfse(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                                                   @Valid @RequestBody NfseRequestDTO request) {
@@ -60,6 +63,7 @@ public class DocumentoFiscalController {
     }
 
     /** Pedido de cancelamento da NFS-e: 202 (o job cancela no provedor); acompanhe por {@code GET /emissao/documentos/{id}}. */
+    @PreAuthorize("hasAnyAuthority('EMISSAO_EMITIR', 'INTERNAL')")
     @PostMapping(value = "/emissao/documentos/{id}/cancelamento", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<DocumentoFiscalResponseDTO> cancelar(@PathVariable UUID id,
                                                                  @Valid @RequestBody CancelamentoNfseRequestDTO request) {

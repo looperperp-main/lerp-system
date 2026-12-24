@@ -1,0 +1,51 @@
+<div class="jb-page-head">
+  <div>
+    <app-breadcrumb></app-breadcrumb>
+    <h1>Minha Conta</h1>
+    <p class="sub">Troque sua senha e confira seus acessos recentes</p>
+  </div>
+</div>
+
+<div class="jb-panel">
+  <h3>Trocar senha</h3>
+  <form class="senha-form" [formGroup]="form" (ngSubmit)="salvar()">
+    <label>
+      Senha atual
+      <input pInputText type="password" formControlName="senhaAtual" autocomplete="current-password" />
+    </label>
+    <label>
+      Nova senha
+      <input pInputText type="password" formControlName="novaSenha" autocomplete="new-password" />
+      <small>Mínimo de 14 caracteres, com maiúscula, minúscula, número e caractere especial.</small>
+    </label>
+    <label>
+      Confirmar nova senha
+      <input pInputText type="password" formControlName="confirmacaoSenha" autocomplete="new-password" />
+      @if (senhasNaoConferem) {
+        <small class="erro">As senhas não conferem.</small>
+      }
+    </label>
+    <p class="aviso">Ao salvar, todas as sessões são encerradas e você precisa entrar de novo.</p>
+    <button pButton type="submit" label="Alterar senha" [loading]="salvando()"></button>
+  </form>
+</div>
+
+<div class="jb-panel">
+  <h3>Acessos recentes</h3>
+  @if (carregando()) {
+    <p><i class="pi pi-spin pi-spinner"></i> Carregando...</p>
+  } @else if (erroLogins()) {
+    <p class="erro">Não foi possível carregar seus acessos.</p>
+  } @else {
+    <ul class="logins">
+      @for (login of logins(); track $index) {
+        <li>
+          <span>{{ login.data | date: 'dd/MM/yyyy HH:mm' }}</span>
+          <span [class.erro]="!login.sucesso">{{ login.sucesso ? 'Acesso realizado' : 'Tentativa recusada' }}</span>
+        </li>
+      } @empty {
+        <li>Nenhum acesso registrado.</li>
+      }
+    </ul>
+  }
+</div>

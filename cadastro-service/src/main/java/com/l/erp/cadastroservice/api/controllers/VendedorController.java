@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.VendedorDTO;
 import com.l.erp.cadastroservice.api.dto.VendedorResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.VendedorAssembler;
@@ -69,6 +70,7 @@ public class VendedorController {
         return ResponseEntity.ok(assembler.toModel(dto));
     }
 
+    @PreAuthorize("hasAuthority('VENDEDOR_INSERT')")
     @PostMapping
     public ResponseEntity<VendedorResponseDTO> save(@RequestBody @Valid VendedorDTO dto) {
         logger.info("Criando Vendedor: {}", dto);
@@ -82,6 +84,7 @@ public class VendedorController {
                 .body(response);
     }
 
+    @PreAuthorize("hasAuthority('VENDEDOR_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<VendedorResponseDTO> update(@PathVariable UUID id, @RequestBody @Valid VendedorDTO dto) {
         logger.info("Atualizando Vendedor: {}", dto);

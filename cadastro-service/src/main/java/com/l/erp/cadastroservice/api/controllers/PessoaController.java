@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.PessoaRequestDTO;
 import com.l.erp.cadastroservice.api.dto.PessoaResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.PessoaAssembler;
@@ -82,6 +83,7 @@ public class PessoaController {
      * @return a ResponseEntity containing a PessoaResponseDTO representation of the newly created Pessoa entity
      * @throws RuntimeException if the tenant ID or user ID is not found
      */
+    @PreAuthorize("hasAnyAuthority('PESSOA_INSERT', 'INTERNAL')")
     @PostMapping
     public ResponseEntity<PessoaResponseDTO> create(@Valid @RequestBody PessoaRequestDTO request) {
         Optional<Long> tenantId = getCurrentTenantId();
@@ -103,6 +105,7 @@ public class PessoaController {
      * @return a ResponseEntity containing a PessoaResponseDTO representation of the updated Pessoa entity
      * @throws RuntimeException if the tenant ID or user ID is not found
      */
+    @PreAuthorize("hasAuthority('PESSOA_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<PessoaResponseDTO> upadte(@PathVariable UUID id, @RequestBody @Valid PessoaRequestDTO dto) {
         Optional<Long> tenantId = getCurrentTenantId();
@@ -122,6 +125,7 @@ public class PessoaController {
      * @return a ResponseEntity with no content indicating the status update was successful
      * @throws BusinessException if the tenant ID or user ID cannot be retrieved
      */
+    @PreAuthorize("hasAuthority('PESSOA_UPDATE')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<Void> updateStatus(@PathVariable UUID id) {
         logger.info("Atualizando status da Pessoa ID: {}", id);

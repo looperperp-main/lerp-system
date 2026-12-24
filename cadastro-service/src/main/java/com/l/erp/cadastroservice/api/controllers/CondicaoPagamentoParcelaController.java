@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.CondicaoPagamentoParcelaRequestDTO;
 import com.l.erp.cadastroservice.api.dto.CondicaoPagamentoParcelaResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.CondicaoPagamentoParcelaAssembler;
@@ -46,6 +47,7 @@ public class CondicaoPagamentoParcelaController {
         return ResponseEntity.ok(assembler.toCollectionModel(parcelas));
     }
 
+    @PreAuthorize("hasAuthority('CONDICAO_PAGAMENTO_PARCELA_UPDATE')")
     @PutMapping // Usando PUT em lote para substituir todas as parcelas de uma vez
     public ResponseEntity<CollectionModel<CondicaoPagamentoParcelaResponseDTO>> saveParcelas(
             @PathVariable UUID condicaoPagamentoId,

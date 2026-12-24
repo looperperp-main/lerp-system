@@ -5,6 +5,7 @@
 **Adendo 2026-07-03:** ver §4 (auditoria geral de segurança e melhorias — todos os serviços) e §5 (status dos itens antigos).
 **Adendo 2026-07-03 (correções):** 4.1 a 4.5 **RESOLVIDOS** — ver §6.
 **Adendo 2026-07-21 (revisão pós-commit):** re-revisão do commit `c2ae6d5` achou 2 follow-ups (órfã Asaas no 409 do checkout, `MethodArgumentTypeMismatch` 500→400) — ver §9.
+**Adendo 2026-12-23:** reconferência das quatro análises anteriores e novos achados — ver §10.
 
 ---
 
@@ -289,3 +290,72 @@ Re-revisão manual do commit de correções da §7 (`c2ae6d5`). Três achados, t
 | **9.3** | **Param tipado mal-formado virava 500.** Path/query var tipada (UUID/Long/enum/data) inválida estourava `MethodArgumentTypeMismatchException` sem handler → 500 (viola o padrão de erros: erro de cliente nunca vira 5xx). | `common/GlobalExceptionHandler`: handler novo → **400** com `StandardError` PT-BR (WARN 1 linha, sem stacktrace). | Sem teste dedicado (mapeamento trivial em infra do `common`; validado manualmente via curl). |
 
 > Achado **falso-positivo** descartado na mesma revisão: a trava `hasRole('APP_OWNER')` nas rotas planas `/auth/roles`/`/auth/users` (M7) **não** quebra o portal do tenant — o `erp-front-end-web` usa só `/auth/tenant/security/**` (escopado). Confirmado por grep no frontend; ver `spec/seguranca-tenant-scoping.md` §M7. Nenhuma mudança necessária.
+
+---
+
+## 10. Reconferência geral e novos achados — 2026-12-23
+
+**Última atualização:** 23 de dezembro de 2026
+**Método:** leitura e grep do código na branch `fix-revisao-auditoria-billing`. Nenhum exploit foi executado e nada foi rodado.
+**Fontes reconferidas:** este arquivo, `spec/plataforma/seguranca-tenant-scoping.md`, `CLAUDE-SECURITY-20260723-151608/` e `docs/security-audit/` (PDF de 31/08/2026).
+
+### 🔴 Crítico
+
+**10.0 — Nome de perfil virava authority no token.** ✅ **CORRIGIDO (2026-12-23, não testado).**
+`resolveRoles` colocava o nome de cada perfil na claim `roles`, e `/auth/login` aceita usuário de tenant. Como o nome é texto livre, um dono de tenant podia criar o perfil `ROLE_APP_OWNER` e virar administrador da plataforma. Era a consequência não vista da correção 4.11. Agora a claim leva só `APP_OWNER` (quando `owner_marker`). **Conferir no banco se existe perfil com nome iniciado em `ROLE_` ou igual a um código de permissão.**
+
+**10.1 — `partner-service`: `PartnerController` sem nenhuma autorização.** ✅ **CORRIGIDO (2026-12-23, não testado).** `ROLE_APP_OWNER` ou `PARCEIRO_MANAGE` nas rotas administrativas.
+Nenhum `@PreAuthorize` nem checagem de authority no serviço. O `InternalRequestFilter` só exige o segredo interno e `X-User-Id`, ambos injetados pelo gateway em qualquer request autenticada. Logo, qualquer usuário de qualquer tenant (inclusive trial) pode, via `/partner/api/v1/partners`: listar parceiros, criar e alterar (inclui `commissionRate`), aprovar, reprovar, inativar e consultar origem e engajamento de outros tenants. O token de parceiro fica restrito a `/me` e `/cnpj` pelo gateway.
+**Correção:** permissão `PLATFORM` (mesmo molde do 7.1) nas rotas que não são `/me`, `/cnpj` nem o POST público.
+
+**10.2 — Actuator `loggers` alcançável e gravável pelo gateway.** ✅ **CORRIGIDO (2026-12-23, não testado).** Gateway nega `/*/actuator/**`; `/actuator/loggers` exige o segredo interno em billing, partner, cadastro, operações e emissão.
+`/partner/**` e `/billing/**` usam `StripPrefix=1`, então `/partner/actuator/loggers` e `/billing/actuator/loggers` chegam ao serviço. Os dois filtros liberam `/actuator/loggers` sem checar segredo, e o acesso é `unrestricted`. Qualquer usuário autenticado pode `POST .../loggers/ROOT` e ligar DEBUG/TRACE (vazamento em log, disco cheio). `/actuator/metrics` desses serviços passa pelo mesmo caminho para quem tem sessão. O `auth-service` já foi corrigido (`AUTHORITY_INTERNAL`); o `cadastro-service` não é alcançável por essa via.
+**Correção:** no gateway, negar `/*/actuator/**`; nos serviços, exigir o segredo interno em `/actuator/loggers` (o gateway injeta o segredo, então a negação no gateway é a parte que fecha o furo).
+
+### 🟠 Alto
+
+**10.3 — `cadastro-service` não aplica RBAC no back-end.** ✅ **CORRIGIDO (2026-12-23, não testado).** Só as **escritas** exigem permissão; a leitura segue aberta dentro do tenant.
+Nenhum `@PreAuthorize`/`hasAuthority` no serviço e o filtro não popula authorities. Qualquer usuário do tenant cria, altera e exclui clientes, produtos, fornecedores e tabelas de preço chamando a API, mesmo sem a permissão. Só a tela esconde os botões. O isolamento entre tenants continua valendo.
+**Correção:** popular authorities no `InternalRequestFilter` (como o `emissao-fiscal-service` já faz) e anotar os controllers. Exige conferir antes quais perfis têm quais permissões, para não travar usuário legítimo.
+
+**10.4 — `emissao-fiscal-service` sem permissão por operação.** ✅ **CORRIGIDO (2026-12-23, não testado).** `EMISSAO_CONFIGURAR` (certificado/credenciamento) e `EMISSAO_EMITIR` (emitir/cancelar); leitura aberta no tenant.
+Os três controllers não têm `@PreAuthorize`. Qualquer usuário do tenant pode trocar o certificado A1, credenciar, emitir e cancelar documento fiscal. Os acessos são escopados por tenant (`findByTenantIdAnd...`).
+
+**10.5 — Cancelar assinatura e abrir checkout sem permissão.** ✅ **CORRIGIDO (2026-12-23, não testado).** `MINHA_ASSINATURA_GERENCIAR`.
+`POST /billing/api/v1/subscriptions/me/cancel` e `POST /billing/api/v1/checkout` aceitam qualquer usuário do tenant: um funcionário cancela a assinatura da empresa.
+
+### 🟡 Médio
+
+**10.6 — Mensagem do parceiro vai sem escape para o HTML do e-mail.** ❌ ABERTO (F3 do PDF, parcial).
+`EmailConsumerService.sendFollowupMensagemEmail` insere `message`, `clientName` e `partnerName` crus. Permite HTML/link de phishing num e-mail enviado pelo domínio da plataforma. Conferir com o mesmo critério os demais `send*Email`.
+
+**10.7 — Gateway aceita qualquer JWT assinado com a chave, sem checar o tipo.** ⚠️ A CONFIRMAR.
+O token de convite (`type=INVITATION`, 7 dias, enviado por e-mail) usa a mesma chave e issuer do token de sessão e o `SecurityFilter` não verifica `type` nem `loginType`. Pela leitura, ele passaria como autenticado (sem authorities nem tenant) e alcançaria o 10.1 e o 10.2. Não executado.
+
+### 🟢 Menor
+
+- **10.8** — ✅ corrigido (2026-12-23). Antes: `billing-service/application.yaml` ainda tem `${REDIS_PASSWORD:test-password}`. O item 4.2 acima marca como resolvido, mas o default continua no arquivo.
+- **10.9** — Gateway não valida o tamanho mínimo do `JWT_SECRET` no startup (F4 do PDF).
+- **10.10** — Endpoints `/api/v1/interno/**` do cadastro são alcançáveis pelo gateway (rota `/api/**`); o segredo interno não os protege de usuário logado. Continuam escopados por tenant.
+- **7.7** (trial por rotação de CNPJ) — segue pendente, decisão de produto.
+
+### Corrigido na branch `fix-revisao-auditoria-billing` (não testado)
+
+- Atribuição de perfil a usuário no portal do tenant respeita o teto de delegação.
+- Só o próprio proprietário altera a senha dele pelo portal do tenant.
+
+### Conferido como resolvido
+
+F1 do CLAUDE-SECURITY (`PermissionController` exige `APP_OWNER`); loggers do `auth-service`; auditoria, diagnóstico e jobs protegidos por role/permissão.
+
+### Não coberto
+
+`operacoes-service`, `migracao-service` e `fiscal-service` só tiveram a presença de anotações conferida, sem revisão de lógica. Front-ends, Liquibase, Kafka e dependências não foram revisados. Verificar também se o profile `prod` do gateway carrega todas as rotas: `application-prod.properties` declara só duas, apontando para `localhost` (problema funcional, não de segurança).
+
+### Implantação das correções do §10
+
+1. Rodar o `liquibase-service` (`auth-schema-025`) **antes** de subir os serviços.
+2. Todos precisam logar de novo: o token antigo não tem as permissões novas.
+3. Perfis que não são `PROPRIETARIO` perdem a escrita no cadastro, a emissão e a assinatura até receberem a permissão.
+4. `billing-service` passa a exigir `REDIS_PASSWORD` também no ambiente local.
+5. `auth-025` reclassifica `TENANT_*` como `PLATFORM` e dá ao `PROPRIETARIO` todas as permissões `TENANT`.

@@ -16,6 +16,9 @@ public interface AuditRepository extends JpaRepository<AuditLog, Long> {
     /** Todos os eventos de uma operação (rastreador por correlationId — diagnóstico). */
     List<AuditLog> findByCorrelationIdOrderByEventDateAsc(UUID correlationId);
 
+    /** Últimos acessos do próprio usuário ("Minha Conta"). */
+    List<AuditLog> findTop10ByActorUserIdAndActionInOrderByEventDateDesc(UUID actorUserId, List<String> actions);
+
     /**
      * Listagem com filtros. {@code targetType} e {@code targetId} nulos não filtram;
      * {@code actorName} vazio não filtra (inclui atores sem cadastro, como os de sistema);

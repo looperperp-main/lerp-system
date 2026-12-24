@@ -43,6 +43,7 @@ public class EmissaoFiscalClient {
                     headers.add(Constants.HEADER_INTERNAL_SECRET, internalSecret);
                     headers.add(Constants.HEADER_TENANT_ID, String.valueOf(tenantId));
                     headers.add(Constants.HEADER_USER_ID, userId.toString());
+                    headers.add(Constants.HEADER_AUTHORITIES, Constants.AUTHORITY_INTERNAL);
                     headers.add(HEADER_IDEMPOTENCY_KEY, idempotencyKey);
                 })
                 .body(request)
@@ -65,6 +66,7 @@ public class EmissaoFiscalClient {
                     headers.add(Constants.HEADER_INTERNAL_SECRET, internalSecret);
                     headers.add(Constants.HEADER_TENANT_ID, String.valueOf(tenantId));
                     headers.add(Constants.HEADER_USER_ID, userId.toString());
+                    headers.add(Constants.HEADER_AUTHORITIES, Constants.AUTHORITY_INTERNAL);
                     headers.add(HEADER_IDEMPOTENCY_KEY, idempotencyKey);
                 })
                 .body(request)

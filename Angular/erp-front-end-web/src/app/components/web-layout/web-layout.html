@@ -149,7 +149,7 @@
         </button>
 
         <!-- User Profile -->
-        <div class="jb-user" (click)="toggleDropdown()">
+        <div class="jb-user" routerLink="/web/minha-conta" title="Minha Conta" tabindex="0" style="cursor: pointer;">
           <span class="avatar">{{ user.name.charAt(0).toUpperCase() }}</span>
           <div class="meta">
             <b>{{ user.name }}</b>

@@ -35,14 +35,17 @@ public class AttributionsService {
 
     private final AuditService auditService;
     private final AttributionsService self;
+    private final RolesService rolesService;
 
     public AttributionsService(
             UserAccountRepository userAccountRepository,
             RoleRepository roleRepository,
             UserRoleRepository userRoleRepository,
             AuditService auditService,
-            @Lazy AttributionsService self
+            @Lazy AttributionsService self,
+            RolesService rolesService
     ) {
+        this.rolesService = rolesService;
         this.userAccountRepository = userAccountRepository;
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
@@ -168,6 +171,7 @@ public class AttributionsService {
     @Transactional
     public void assignRolesToUserForTenant(UUID userId, List<UUID> roleIds, Long tenantId) {
         assertUserInTenant(userId, tenantId);
+        rolesService.assertRolesDentroDoTeto(userId, roleIds);
         // assignRolesToUser já valida que cada role pertence ao mesmo tenant do usuário.
         self.assignRolesToUser(userId, roleIds);
     }

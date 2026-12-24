@@ -23,6 +23,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Actuator dos serviços downstream (chegaria via StripPrefix) nunca passa pelo gateway.
+                        .requestMatchers("/*/actuator/**").denyAll()
                         .requestMatchers("/auth/**", "/error").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         // prometheus: alvo de scrape do Prometheus, que chega sem token nenhum.

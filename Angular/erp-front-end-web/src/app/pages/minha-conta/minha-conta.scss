@@ -1,0 +1,46 @@
+.jb-panel {
+  margin-bottom: 16px;
+
+  h3 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+}
+
+.senha-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 420px;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  small,
+  .aviso {
+    color: var(--muted);
+  }
+}
+
+.logins {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+.senha-form small.erro,
+.erro {
+  color: var(--p-red-500, #ef4444);
+}

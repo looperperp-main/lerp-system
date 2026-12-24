@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.EstabelecimentoRequestDTO;
 import com.l.erp.cadastroservice.api.dto.EstabelecimentoResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.EstabelecimentoAssembler;
@@ -57,6 +58,7 @@ public class EstabelecimentoController {
         return ResponseEntity.ok(assembler.toModel(estabelecimento));
     }
 
+    @PreAuthorize("hasAuthority('PESSOA_UPDATE')")
     @PostMapping
     public ResponseEntity<EstabelecimentoResponseDTO> criarParaPessoa(
             @PathVariable UUID pessoaId,
@@ -71,6 +73,7 @@ public class EstabelecimentoController {
     }
 
     /** Marca a matriz como o estabelecimento próprio do tenant — chamado pelo onboarding do auth-service. */
+    @PreAuthorize("hasAnyAuthority('PESSOA_UPDATE', 'INTERNAL')")
     @PatchMapping("/matriz/proprio")
     public ResponseEntity<EstabelecimentoResponseDTO> marcarProprio(@PathVariable UUID pessoaId) {
         Long tenantId = getCurrentTenantId().orElseThrow(() -> new BusinessException(Constants.TENANT_NOT_FOUND, HttpStatus.UNAUTHORIZED));
@@ -79,6 +82,7 @@ public class EstabelecimentoController {
         return ResponseEntity.ok(assembler.toModel(atualizado));
     }
 
+    @PreAuthorize("hasAuthority('PESSOA_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<EstabelecimentoResponseDTO> atualizar(
             @PathVariable UUID pessoaId,

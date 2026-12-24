@@ -108,9 +108,13 @@ export class SecurityUserRoles {
         this.saving = false;
         this.dialog = false;
       },
-      error: () => {
+      error: (err) => {
         this.saving = false;
-        this.messages.add({ severity: 'error', summary: 'Erro', detail: 'Erro ao salvar acessos' });
+        this.messages.add({
+          severity: 'error',
+          summary: 'Erro',
+          detail: err.error?.message ?? 'Erro ao salvar acessos',
+        });
       },
     });
   }

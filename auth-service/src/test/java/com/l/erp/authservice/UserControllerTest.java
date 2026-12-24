@@ -61,6 +61,9 @@ class UserControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean
+    private com.l.erp.authservice.repositorios.UserRoleRepository userRoleRepository;
+
+    @MockitoBean
     private UserAccountRepository userAccountRepository;
 
     @MockitoBean

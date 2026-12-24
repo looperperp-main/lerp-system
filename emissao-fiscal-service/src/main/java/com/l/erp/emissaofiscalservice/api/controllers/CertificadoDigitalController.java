@@ -1,5 +1,6 @@
 package com.l.erp.emissaofiscalservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.emissaofiscalservice.api.dto.CertificadoDigitalResponseDTO;
 import com.l.erp.emissaofiscalservice.services.certificado.CertificadoDigitalService;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,7 @@ public class CertificadoDigitalController {
      * erp-vsd). {@code cnpjEmitente} vem de quem chama (ex. operacoes-service, admin UI), nunca
      * buscado em cadastro-service (spec §2).
      */
+    @PreAuthorize("hasAuthority('EMISSAO_CONFIGURAR')")
     @PostMapping(value = "/emissao/certificados/{emitenteId}", consumes = "multipart/form-data")
     public ResponseEntity<CertificadoDigitalResponseDTO> upload(@PathVariable UUID emitenteId,
                                                                   @RequestParam String cnpjEmitente,

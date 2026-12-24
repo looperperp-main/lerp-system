@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.GrupoClienteTabelaPrecoRequestDTO;
 import com.l.erp.cadastroservice.api.dto.GrupoClienteTabelaPrecoResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.GrupoClienteTabelaPrecoAssembler;
@@ -43,6 +44,7 @@ public class GrupoClienteTabelaPrecoController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('GRUPO_CLIENTE_TABELA_PRECO_UPDATE')")
     @PutMapping
     public ResponseEntity<Void> sincronizarAssociacoes(
             @PathVariable UUID grupoClienteId,

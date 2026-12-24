@@ -8,10 +8,8 @@ import com.l.erp.authservice.api.dto.CriarContaGratisRequest;
 import com.l.erp.authservice.api.dto.LoginResponse;
 import com.l.erp.authservice.api.dto.TenantLoginResponse;
 import com.l.erp.authservice.api.mappers.AuthMapper;
-import com.l.erp.authservice.dominio.Role;
 import com.l.erp.authservice.dominio.Tenant;
 import com.l.erp.authservice.dominio.UserAccount;
-import com.l.erp.authservice.dominio.UserRole;
 import com.l.erp.authservice.dominio.enumerators.EnumTenantStatus;
 import com.l.erp.authservice.infra.client.CadastroServiceClient;
 import com.l.erp.authservice.infra.config.Roles;
@@ -110,15 +108,6 @@ class AuthServiceTest {
         return u;
     }
 
-    private UserRole userRoleWithName(String roleName) {
-        Role role = new Role();
-        role.setId(UUID.randomUUID());
-        role.setName(roleName);
-        UserRole ur = new UserRole();
-        ur.setRole(role);
-        return ur;
-    }
-
     @SuppressWarnings("unchecked")
     private List<String> loginAndCaptureRoles() {
         ArgumentCaptor<List<String>> rolesCaptor = ArgumentCaptor.forClass(List.class);
@@ -132,7 +121,6 @@ class AuthServiceTest {
         UserAccount user = user();
         when(userRepo.findByEmail("user@empresa.com")).thenReturn(Optional.of(user));
         when(ownerRepo.existsByUser_IdAndEnabledTrue(user.getId())).thenReturn(false);
-        when(userRoleRepository.findAllByUserId(user.getId())).thenReturn(List.of());
 
         List<String> roles = loginAndCaptureRoles();
 
@@ -141,16 +129,14 @@ class AuthServiceTest {
     }
 
     @Test
-    void naoOwner_comRoleAtribuida_recebeARoleRealDoUserRole() {
+    void naoOwner_nomeDePerfilNuncaViraAuthority() {
         UserAccount user = user();
         when(userRepo.findByEmail("user@empresa.com")).thenReturn(Optional.of(user));
         when(ownerRepo.existsByUser_IdAndEnabledTrue(user.getId())).thenReturn(false);
-        when(userRoleRepository.findAllByUserId(user.getId())).thenReturn(List.of(userRoleWithName(Constants.OWNER_ROLE_NAME)));
 
         List<String> roles = loginAndCaptureRoles();
 
-        assertThat(roles).containsExactly(Constants.OWNER_ROLE_NAME);
-        assertThat(roles).doesNotContain("ROLE_USER");
+        assertThat(roles).isEmpty();
     }
 
     @Test
@@ -158,7 +144,6 @@ class AuthServiceTest {
         UserAccount user = user();
         when(userRepo.findByEmail("user@empresa.com")).thenReturn(Optional.of(user));
         when(ownerRepo.existsByUser_IdAndEnabledTrue(user.getId())).thenReturn(true);
-        when(userRoleRepository.findAllByUserId(user.getId())).thenReturn(List.of());
 
         List<String> roles = loginAndCaptureRoles();
 
@@ -166,15 +151,14 @@ class AuthServiceTest {
     }
 
     @Test
-    void owner_comRolePropriaAtribuida_recebeRoleRealMaisFlagAppOwner() {
+    void owner_comPerfilAtribuido_recebeApenasFlagAppOwner() {
         UserAccount user = user();
         when(userRepo.findByEmail("user@empresa.com")).thenReturn(Optional.of(user));
         when(ownerRepo.existsByUser_IdAndEnabledTrue(user.getId())).thenReturn(true);
-        when(userRoleRepository.findAllByUserId(user.getId())).thenReturn(List.of(userRoleWithName(Constants.OWNER_ROLE_NAME)));
 
         List<String> roles = loginAndCaptureRoles();
 
-        assertThat(roles).containsExactlyInAnyOrder(Constants.OWNER_ROLE_NAME, Roles.APP_OWNER);
+        assertThat(roles).containsExactly(Roles.APP_OWNER);
     }
 
     // ── CNPJ: dígito verificador (spec/auditoria/auditoria.md §7.7) ──

@@ -387,9 +387,13 @@ public class Constants {
     public static final String PASSWORD_RESET_ACTOR = "password-reset";
     public static final String EMAIL_TYPE_RESET_SENHA = "RESET_SENHA";
     public static final String SENHAS_NAO_CONFEREM = "Senhas não conferem";
+    public static final String SENHA_ALTERADA = "SENHA_ALTERADA";
+    public static final String SENHA_ATUAL_INCORRETA = "Senha atual incorreta";
+    public static final String SENHA_IGUAL_ATUAL = "A nova senha deve ser diferente da atual";
     public static final String TOKEN_INVALIDO_EXPIRADO = "Token inválido ou expirado";
 
     // Bootstrap da role do owner do tenant (criação inicial automática)
+    public static final String SCOPE_TENANT = "TENANT";
     public static final String OWNER_ROLE_NAME = "PROPRIETARIO";
     public static final String SYSTEM_BOOTSTRAP = "system-bootstrap";
 
@@ -400,6 +404,9 @@ public class Constants {
             "Esta é a última role de proprietário do tenant — remova-a só depois de atribuir outro proprietário";
     public static final String OWNER_ROLE_CONCESSAO_NAO_AUTORIZADA =
             "Apenas um proprietário do tenant pode conceder a role de proprietário a um usuário";
+
+    public static final String SENHA_PROPRIETARIO_SO_PELO_PROPRIO =
+            "Apenas o próprio proprietário pode alterar a senha dele";
 
     // Teto de delegação: não se concede a uma role permissão que o próprio ator não possui
     public static final String PERMISSAO_DELEGACAO_ACIMA_DO_TETO =

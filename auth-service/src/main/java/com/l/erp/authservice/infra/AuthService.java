@@ -170,7 +170,7 @@ public class AuthService {
                 Constants.SUCCESS, null, null);
 
         boolean isOwner = ownerRepo.existsByUser_IdAndEnabledTrue(user.getId());
-        List<String> roles = resolveRoles(user.getId(), isOwner);
+        List<String> roles = resolveRoles(isOwner);
 
         String jwt = tokenService.generateToken(user, roles, isOwner, getPermissions(user.getId()));
 
@@ -308,7 +308,7 @@ public class AuthService {
             return tokenService.generateTenantUserToken(user, permissions, user.getTenant());
         }
         boolean isOwner = ownerRepo.existsByUser_IdAndEnabledTrue(user.getId());
-        List<String> roles = resolveRoles(user.getId(), isOwner);
+        List<String> roles = resolveRoles(isOwner);
         return tokenService.generateToken(user, roles, isOwner, getPermissions(user.getId()));
     }
 
@@ -333,19 +333,11 @@ public class AuthService {
     }
 
     /**
-     * Roles reais do usuário (tabela user_role), não um binário owner/não-owner.
-     * isOwner entra só como flag adicional (APP_OWNER), pois hoje é global (owner_marker
-     * único na instalação) e não substitui a role de tenant (ex.: PROPRIETARIO).
+     * Claim `roles`: só a flag APP_OWNER. Nome de perfil é texto livre do tenant e a claim vira authority —
+     * um perfil chamado "ROLE_APP_OWNER" daria acesso de plataforma. Autorização é pela claim `authorities`.
      */
-    private List<String> resolveRoles(UUID userId, boolean isOwner) {
-        List<String> roles = new ArrayList<>(userRoleRepository.findAllByUserId(userId).stream()
-                .map(ur -> ur.getRole().getName())
-                .distinct()
-                .toList());
-        if (isOwner && !roles.contains(Roles.APP_OWNER)) {
-            roles.add(Roles.APP_OWNER);
-        }
-        return roles;
+    private List<String> resolveRoles(boolean isOwner) {
+        return isOwner ? List.of(Roles.APP_OWNER) : List.of();
     }
 
     private boolean isUserLocked(UserAccount user) {

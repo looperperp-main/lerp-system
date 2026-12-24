@@ -164,14 +164,15 @@ class InternalRequestFilterTest {
     }
 
     @Test
-    void actuatorLoggers_passaSemHeader() throws Exception {
+    void actuatorLoggers_semSegredo_bloqueia() throws Exception {
         var req = new MockHttpServletRequest("GET", "/actuator/loggers/com.l.erp");
         var res = new MockHttpServletResponse();
         var chain = new CountingChain();
 
         filter.doFilter(req, res, chain);
 
-        assertThat(chain.calls).isEqualTo(1);
+        assertThat(chain.calls).isZero();
+        assertThat(res.getStatus()).isEqualTo(401);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.ContatoRequestDTO;
 import com.l.erp.cadastroservice.api.dto.ContatoResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.ContatoAssembler;
@@ -55,6 +56,7 @@ public class ContatoController {
         return ResponseEntity.ok(assembler.toModel(contato));
     }
 
+    @PreAuthorize("hasAuthority('CONTATO_INSERT')")
     @PostMapping
     public ResponseEntity<ContatoResponseDTO> criarParaPessoa(
             @PathVariable UUID pessoaId,
@@ -71,6 +73,7 @@ public class ContatoController {
                 .body(response);
     }
 
+    @PreAuthorize("hasAuthority('CONTATO_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<ContatoResponseDTO> atualizar(
             @PathVariable UUID pessoaId,

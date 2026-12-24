@@ -452,6 +452,27 @@ public class RolesService {
         self.assignPermissionsToRole(roleId, permissionIds);
     }
 
+    /**
+     * Teto de delegação na atribuição de perfis: nenhum perfil <b>novo</b> para o usuário pode ter permissão
+     * que o ator não possui (APP_OWNER isento). Os que ele já tem passam, pois o front reenvia a lista completa.
+     */
+    public void assertRolesDentroDoTeto(UUID userId, List<UUID> roleIds) {
+        if (actorIsAppOwner()) {
+            return;
+        }
+        Set<UUID> atuais = userRoleRepository.findAllByUserId(userId).stream()
+                .map(ur -> ur.getRole().getId())
+                .collect(Collectors.toSet());
+        Set<String> permissoesDoAtor = actorPermissionCodes();
+        boolean acimaDoTeto = roleIds.stream()
+                .filter(roleId -> !atuais.contains(roleId))
+                .flatMap(roleId -> rolePermissionRepository.findAllByRoleId(roleId).stream())
+                .anyMatch(rp -> !permissoesDoAtor.contains(rp.getPermission().getCode().toUpperCase()));
+        if (acimaDoTeto) {
+            throw new BusinessException(Constants.PERMISSAO_DELEGACAO_ACIMA_DO_TETO, HttpStatus.FORBIDDEN);
+        }
+    }
+
     @Transactional
     public void removePermissionFromRoleForTenant(UUID roleId, UUID permissionId, Long tenantId) {
         assertRoleInTenant(roleId, tenantId);

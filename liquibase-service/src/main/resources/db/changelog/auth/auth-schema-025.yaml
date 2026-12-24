@@ -1,0 +1,64 @@
+databaseChangeLog:
+  - changeSet:
+      id: "auth-025-tenant-permissions-platform"
+      author: vitor fernandes ferreira
+      comment: "TENANT_* gerencia todos os tenants: só plataforma. Precisa rodar antes do grant ao PROPRIETARIO."
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: UPDATE auth.permission SET scope = 'PLATFORM' WHERE domain = 'TENANT';
+      rollback:
+        - sql:
+            dbms: postgresql
+            sql: UPDATE auth.permission SET scope = 'TENANT' WHERE domain = 'TENANT';
+
+  - changeSet:
+      id: "auth-025-permissions-parceiro-emissao-assinatura"
+      author: vitor fernandes ferreira
+      changes:
+        - sql:
+            dbms: postgresql
+            splitStatements: false
+            sql: >
+              INSERT INTO auth.permission (id, code, domain, description, scope, created_by) VALUES
+              (gen_random_uuid(), 'PARCEIRO_MANAGE', 'PARCEIRO', 'Administrar parceiros (admin Syax)', 'PLATFORM', 'system-seed'),
+              (gen_random_uuid(), 'EMISSAO_CONFIGURAR', 'EMISSAO', 'Enviar certificado A1 e credenciar emissor', 'TENANT', 'system-seed'),
+              (gen_random_uuid(), 'EMISSAO_EMITIR', 'EMISSAO', 'Emitir e cancelar documentos fiscais', 'TENANT', 'system-seed'),
+              (gen_random_uuid(), 'MINHA_ASSINATURA_GERENCIAR', 'MINHA_ASSINATURA', 'Contratar e cancelar a assinatura da empresa', 'TENANT', 'system-seed')
+              ON CONFLICT (code) DO NOTHING;
+      rollback:
+        - sql:
+            dbms: postgresql
+            sql: DELETE FROM auth.permission WHERE code IN ('PARCEIRO_MANAGE', 'EMISSAO_CONFIGURAR', 'EMISSAO_EMITIR', 'MINHA_ASSINATURA_GERENCIAR');
+
+  - changeSet:
+      id: "auth-025-revoke-platform-from-proprietario"
+      author: vitor fernandes ferreira
+      comment: "O bootstrap entregava PLATFORM_PERMISSION_ASSIGN ao dono. Preserva o tenant do admin da plataforma."
+      changes:
+        - sql:
+            dbms: postgresql
+            splitStatements: false
+            sql: >
+              DELETE FROM auth.role_permission rp USING auth.role r, auth.permission p
+              WHERE rp.role_id = r.id AND rp.permission_id = p.id
+              AND r.name = 'PROPRIETARIO' AND p.scope = 'PLATFORM'
+              AND r.tenant_id NOT IN (SELECT u.tenant_id FROM auth.users_account u
+                JOIN auth.owner_marker om ON om.user_id = u.id
+                WHERE om.enabled AND u.tenant_id IS NOT NULL);
+
+  - changeSet:
+      id: "auth-025-grant-tenant-permissions-proprietario"
+      author: vitor fernandes ferreira
+      comment: "O proprietário tem todas as permissões de escopo TENANT (tenants novos: TenantOwnerBootstrapService)."
+      changes:
+        - sql:
+            dbms: postgresql
+            splitStatements: false
+            sql: >
+              INSERT INTO auth.role_permission (role_id, permission_id, tenant_id)
+              SELECT r.id, p.id, r.tenant_id
+              FROM auth.role r
+              CROSS JOIN auth.permission p
+              WHERE r.name = 'PROPRIETARIO' AND p.scope = 'TENANT'
+              ON CONFLICT DO NOTHING;

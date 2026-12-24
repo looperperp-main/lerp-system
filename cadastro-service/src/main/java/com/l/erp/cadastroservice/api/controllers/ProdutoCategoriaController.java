@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.ProdutoCategoriaDTO;
 import com.l.erp.cadastroservice.api.dto.ProdutoCategoriaResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.ProdutoCategoriaAssembler;
@@ -75,6 +76,7 @@ public class ProdutoCategoriaController {
         return ResponseEntity.ok(assembler.toModel(dto));
     }
 
+    @PreAuthorize("hasAuthority('PRODUTO_CATEGORIA_INSERT')")
     @PostMapping
     public ResponseEntity<ProdutoCategoriaResponseDTO> save(@RequestBody @Valid ProdutoCategoriaDTO dto) {
         logger.info("Criando Categoria de Produto: {}", dto);
@@ -88,6 +90,7 @@ public class ProdutoCategoriaController {
                 .body(response);
     }
 
+    @PreAuthorize("hasAuthority('PRODUTO_CATEGORIA_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<ProdutoCategoriaResponseDTO> update(@PathVariable UUID id, @RequestBody @Valid ProdutoCategoriaDTO dto) {
         logger.info("Atualizando Categoria de Produto: {}", dto);
@@ -100,6 +103,7 @@ public class ProdutoCategoriaController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('PRODUTO_CATEGORIA_STATUS')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<Void> updateStatus(@PathVariable UUID id) {
         logger.info("Atualizando status da Categoria do Produto ID: {}", id);

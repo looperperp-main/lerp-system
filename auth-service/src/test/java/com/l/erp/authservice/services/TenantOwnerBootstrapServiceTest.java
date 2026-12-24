@@ -76,7 +76,7 @@ class TenantOwnerBootstrapServiceTest {
             r.setId(UUID.randomUUID());
             return r;
         });
-        when(permissionRepository.findByDomainIn(any())).thenReturn(List.of(
+        when(permissionRepository.findByScope(Constants.SCOPE_TENANT)).thenReturn(List.of(
                 perm("USER_READ", "USER"),
                 perm("ROLE_INSERT", "ROLE"),
                 perm("PERMISSION_READ", "PERMISSION")));

@@ -10,6 +10,7 @@ import com.l.erp.authservice.dominio.UserAccount;
 import com.l.erp.authservice.repositorios.OwnerMarkerRepository;
 import com.l.erp.authservice.repositorios.TenantRepository;
 import com.l.erp.authservice.repositorios.UserAccountRepository;
+import com.l.erp.authservice.repositorios.UserRoleRepository;
 import com.l.erp.authservice.services.audit.AuditService;
 import com.l.erp.common.util.Constants;
 import com.l.erp.authservice.util.PasswordValidatorUtil;
@@ -49,6 +50,8 @@ public class UserService {
 
     private final EmailNotificationService emailNotificationService;
 
+    private final UserRoleRepository userRoleRepository;
+
     public UserService(
             UserAccountRepository userAccountRepository,
             AuditService auditService,
@@ -56,8 +59,10 @@ public class UserService {
             PasswordEncoder passwordEncoder,
             TenantRepository tenantRepository,
             PasswordValidatorUtil passwordValidatorUtil,
-            OwnerMarkerRepository ownerMarkerRepository, EmailNotificationService emailNotificationService
+            OwnerMarkerRepository ownerMarkerRepository, EmailNotificationService emailNotificationService,
+            UserRoleRepository userRoleRepository
     ) {
+        this.userRoleRepository = userRoleRepository;
         this.userAccountRepository = userAccountRepository;
         this.auditService = auditService;
         this.userMapper = userMapper;
@@ -245,6 +250,7 @@ public class UserService {
     /** Atualiza usuário do tenant (IDOR-safe); mantém o tenant atual (sem troca). */
     public UserAccountDTO updateUserForTenant(UUID userId, UserAccountDTO userDTO, Long tenantId) {
         assertUserInTenant(userId, tenantId);
+        assertTrocaDeSenhaPermitida(userId, userDTO.passwordHash());
         UserAccountDTO scoped = new UserAccountDTO(userId, tenantId, userDTO.email(), userDTO.passwordHash(),
                 userDTO.displayName(), null, null, null, null, null, null);
         return updateUserById(userId, scoped);
@@ -260,6 +266,19 @@ public class UserService {
     public void unlockUserForTenant(UUID userId, Long tenantId) {
         assertUserInTenant(userId, tenantId);
         unlockUserById(userId);
+    }
+
+    // Senão quem tem USER_UPDATE define a senha do proprietário e assume a conta, contornando o teto de delegação.
+    private void assertTrocaDeSenhaPermitida(UUID userId, String novaSenha) {
+        if (novaSenha == null || novaSenha.isBlank()
+                || userId.equals(SecurityUtils.getCurrentUserId().orElse(null))) {
+            return;
+        }
+        boolean alvoEhProprietario = userRoleRepository.findAllByUserId(userId).stream()
+                .anyMatch(ur -> Constants.OWNER_ROLE_NAME.equals(ur.getRole().getName()));
+        if (alvoEhProprietario) {
+            throw new BusinessException(Constants.SENHA_PROPRIETARIO_SO_PELO_PROPRIO, HttpStatus.FORBIDDEN);
+        }
     }
 
     private void assertUserInTenant(UUID userId, Long tenantId) {

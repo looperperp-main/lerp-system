@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.GrupoClienteDTO;
 import com.l.erp.cadastroservice.services.GrupoClienteService;
 import com.l.erp.common.exception.custom.BusinessException;
@@ -49,6 +50,7 @@ public class GrupoClienteController {
         return ResponseEntity.ok(service.findById(id, tenantId.orElseThrow(() -> new BusinessException(Constants.USUARIO_UUID_NAO_ENCONTRADO, HttpStatus.UNAUTHORIZED))));
     }
 
+    @PreAuthorize("hasAuthority('GRUPO_CLIENTE_INSERT')")
     @PostMapping
     public ResponseEntity<GrupoClienteDTO> save(@RequestBody @Valid GrupoClienteDTO dto) {
         logger.info("Criando grupo de cliente: {}", dto);
@@ -59,6 +61,7 @@ public class GrupoClienteController {
         return ResponseEntity.status(HttpStatus.CREATED).body(salvo);
     }
 
+    @PreAuthorize("hasAuthority('GRUPO_CLIENTE_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<GrupoClienteDTO> update(@PathVariable UUID id, @RequestBody @Valid GrupoClienteDTO dto) {
         logger.info("Atualizando grupo de cliente: {}", dto);
@@ -76,6 +79,7 @@ public class GrupoClienteController {
      * @return a {@code ResponseEntity} with no content (HTTP status 204) indicating the update operation was successful
      * @throws BusinessException if the tenant or user ID cannot be resolved
      */
+    @PreAuthorize("hasAuthority('GRUPO_CLIENTE_UPDATE')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<Void> updateStatus(@PathVariable UUID id){
         logger.info("Atualizando status do Grupo de Cliente ID: {}", id);

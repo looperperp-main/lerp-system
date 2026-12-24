@@ -435,3 +435,6 @@ databaseChangeLog:
   - include:
       file: migracao/migracao-schema-007.yaml
       relativeToChangelogFile: true
+  - include:
+      file: auth/auth-schema-025.yaml
+      relativeToChangelogFile: true

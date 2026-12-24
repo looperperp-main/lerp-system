@@ -74,6 +74,7 @@ public class SubscriptionController {
     }
 
     /** Cancelamento manual da assinatura do tenant logado (gateway injeta X-Tenant-Id). */
+    @PreAuthorize("hasAuthority('MINHA_ASSINATURA_GERENCIAR')")
     @PostMapping("/me/cancel")
     public ResponseEntity<CancelSubscriptionResponse> cancelar(@RequestHeader(Constants.HEADER_TENANT_ID) Long tenantId) {
         return ResponseEntity.ok(subscriptionService.cancelForTenant(tenantId));

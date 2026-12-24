@@ -64,6 +64,7 @@ public class CadastroServiceClient {
         headers.add(Constants.HEADER_INTERNAL_SECRET, internalSecret);
         headers.add(Constants.HEADER_TENANT_ID, String.valueOf(tenantId));
         headers.add(Constants.HEADER_USER_ID, userId.toString());
+        headers.add(Constants.HEADER_AUTHORITIES, Constants.AUTHORITY_INTERNAL);
     }
 
     // Records locais espelhando só os campos usados de PessoaRequestDTO/PessoaResponseDTO do

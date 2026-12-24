@@ -1,5 +1,6 @@
 package com.l.erp.cadastroservice.api.controllers;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.l.erp.cadastroservice.api.dto.TransportadoraDTO;
 import com.l.erp.cadastroservice.api.dto.TransportadoraResponseDTO;
 import com.l.erp.cadastroservice.api.mappers.TransportadoraAssembler;
@@ -47,6 +48,7 @@ public class TransportadoraController {
         return ResponseEntity.ok(assembler.toModel(transportadora));
     }
 
+    @PreAuthorize("hasAuthority('TRANSPORTADORA_INSERT')")
     @PostMapping
     public ResponseEntity<TransportadoraResponseDTO> save(@RequestBody @Valid TransportadoraDTO dto) {
         logger.info("Criando Transportadora: {}", dto);
@@ -59,6 +61,7 @@ public class TransportadoraController {
                 .body(response);
     }
 
+    @PreAuthorize("hasAuthority('TRANSPORTADORA_UPDATE')")
     @PutMapping("/{id}")
     public ResponseEntity<TransportadoraResponseDTO> update(@PathVariable UUID id, @RequestBody @Valid TransportadoraDTO dto) {
         logger.info("Atualizando Transportadora: {}", dto);
@@ -70,6 +73,7 @@ public class TransportadoraController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('TRANSPORTADORA_STATUS')")
     @PatchMapping("/{id}/status")
     public ResponseEntity<Void> updateStatus(@PathVariable UUID id) {
         logger.info("Alterando status da Transportadora por ID: {}", id);

@@ -55,6 +55,9 @@ class AttributionsControllerTest {
     private ObjectMapper objectMapper;
 
     @MockitoBean
+    private com.l.erp.authservice.services.RolesService rolesService;
+
+    @MockitoBean
     private UserAccountRepository userAccountRepository;
 
     @MockitoBean

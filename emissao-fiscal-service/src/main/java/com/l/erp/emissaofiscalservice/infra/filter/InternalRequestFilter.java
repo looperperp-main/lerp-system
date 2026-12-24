@@ -57,6 +57,14 @@ public class InternalRequestFilter extends OncePerRequestFilter {
             return;
         }
 
+        // Painel de diagnóstico (proxy interno): vale o segredo interno, não há usuário (mesmo padrão do auth-service).
+        if (path.startsWith("/actuator/loggers")) {
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                    Constants.AUTHORITY_INTERNAL, null, List.of(new SimpleGrantedAuthority(Constants.AUTHORITY_INTERNAL))));
+            chain.doFilter(request, response);
+            return;
+        }
+
         String userId = request.getHeader(Constants.HEADER_USER_ID);
         if (userId == null) {
             unauthorized(response);
@@ -96,7 +104,6 @@ public class InternalRequestFilter extends OncePerRequestFilter {
 
     private boolean isPublic(String path) {
         if (PUBLIC_EXACT.contains(path)) return true;
-        if (path.startsWith("/actuator/loggers")) return true;
         if (path.startsWith("/v3/api-docs") || path.startsWith("/swagger-ui")) return true;
         return false;
     }
