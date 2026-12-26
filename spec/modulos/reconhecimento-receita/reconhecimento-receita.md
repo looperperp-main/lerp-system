@@ -2,19 +2,21 @@
 
 **Última atualização:** 26 de dezembro de 2026
 
-> **Estado:** proposta. Nada implementado, compilado ou testado. O plano v4 não passou por nova rodada do VALIDATOR.
+> **Estado:** proposta. Nada implementado, compilado ou testado. Plano na **v5**, que resolve os 17 achados (R1 a R17) da revisão do VALIDATOR sobre a v4. **A v5 não foi revalidada.**
 >
 > **Confirmado em 26/12/2026:** os 240 do upgrade (seção 6.6) são o preço dos 9 meses restantes; upgrade ou downgrade que gere CM passa por aprovação.
+>
+> **Em aberto:** cinco decisões novas do dono do produto (P11 a P15, seção 10). O texto já adota a opção recomendada de cada uma.
 
 26 de dezembro de 2026. Nada foi compilado, executado nem testado.
 
-Os ajustes N1 a N6 (seção 17) e as decisões do dono do produto (seção 18) foram aplicados, mas **não foram revalidados** pelo VALIDATOR. A tabela de validação abaixo se refere à v1 e à v2. Nos itens D sem dependência de código, EXISTE significa que o pressuposto é compatível com o código. Caminhos abreviados: OPS = operacoes-service/src/main/java/com/l/erp/operacoesservice; EMI = emissao-fiscal-service/src/main/java/com/l/erp/emissaofiscalservice; LB = liquibase-service/src/main/resources/db/changelog; CONST = common/.../util/Constants.java.
+Os ajustes N1 a N6 (seção 17), as decisões do dono do produto (seção 18) e os ajustes R1 a R17 (seção 19) foram aplicados; os da v5 **não foram revalidados** pelo VALIDATOR. A tabela de validação abaixo se refere à v1 e à v2. Nos itens D sem dependência de código, EXISTE significa que o pressuposto é compatível com o código. Caminhos abreviados: OPS = operacoes-service/src/main/java/com/l/erp/operacoesservice; EMI = emissao-fiscal-service/src/main/java/com/l/erp/emissaofiscalservice; LB = liquibase-service/src/main/resources/db/changelog; CONST = common/.../util/Constants.java.
 
 ---
 
-# Plano v4: Reconhecimento de Receita (CPC 47 / IFRS 15) no SYAX
+# Plano v5: Reconhecimento de Receita (CPC 47 / IFRS 15) no SYAX
 
-Data: 24 de dezembro de 2026. Revisado a partir dos pareceres v1 e v2 do VALIDATOR e das decisões do dono do produto (seção 10); o PLANNER continua **sem ler o código**. Nada foi compilado, executado nem testado.
+Data: 26 de dezembro de 2026. Revisado a partir dos pareceres do VALIDATOR sobre a v1, a v2 e a v4 e das decisões do dono do produto (seção 10); o PLANNER continua **sem ler o código**. Nada foi compilado, executado nem testado.
 
 | Convenção | Significado |
 |---|---|
@@ -22,6 +24,7 @@ Data: 24 de dezembro de 2026. Revisado a partir dos pareceres v1 e v2 do VALIDAT
 | **Dnn** | Decisão de projeto. Lista na seção 1 |
 | **Pnn** | Decisão do dono do produto. Seção 10, com o estado de cada uma |
 | **Ann** | Achado do VALIDATOR que o plano v1 não previa |
+| **Rnn** | Achado do VALIDATOR sobre a v4. Seção 19 |
 | **NOVO** | Nome proposto por este plano: tudo no schema `receita`, no tópico `receita.*`, nas rotas `/api/v1/receita/*` e nas permissões `RECEITA_*` |
 
 ---
@@ -47,9 +50,11 @@ Data: 24 de dezembro de 2026. Revisado a partir dos pareceres v1 e v2 do VALIDAT
 | D15 | NFS-e por **REST assíncrono após o commit**: o emissor responde 202 e o desfecho chega por evento e por consulta. Cálculo de ISS por REST no fiscal-service | É o padrão que o faturamento de pedidos já usa (V15, V22). Nenhuma chamada HTTP ocorre com a trava do tenant aberta |
 | D16 | Ativo de contrato não tem conta própria no MVP: saldo devedor de Receita Diferida **por contrato** é apresentado como ativo de contrato no relatório | CPC 47, itens 105 a 107, com a menor modelagem possível |
 | D17 | O preço da transação é o valor do serviço **sem** tributos cobrados "por fora" (IBS/CBS) | CPC 47, item 47 (valores cobrados em nome de terceiros) |
-| D18 | Revisão `CANCELAMENTO`, `CREDITO_SERVICO` ou qualquer outra que gere CM (ex.: upgrade, downgrade) nasce `PENDENTE_APROVACAO` e só é aplicada por quem tem `RECEITA_REVISAO_APROVAR`; enquanto pendente, não altera nada. A regra é fixa no código: tipo na lista em `Constants` ou revisão com crédito (P06) | Status + permissão é o padrão de compras (V13). Exigir em todas, no futuro, é ampliar a lista |
+| D18 | Revisão `CANCELAMENTO`, `CREDITO_SERVICO` ou qualquer outra que gere CM (ex.: upgrade, downgrade) nasce `PENDENTE_APROVACAO` e só é aplicada por quem tem `RECEITA_REVISAO_APROVAR`; enquanto pendente, não altera contrato, cronograma nem documentos; só retém a emissão das faturas que ela pode cancelar (P11). A regra é fixa no código: tipo na lista em `Constants` ou revisão com crédito (P06) | Status + permissão é o padrão de compras (V13). Exigir em todas, no futuro, é ampliar a lista |
 | D20 | Renovação automática é mais um tipo de revisão (`RENOVACAO`), criada por rotina diária (P07) | Reusa o algoritmo, a trava e a chave de idempotência |
 | D19 | FKs internas compostas com `tenant_id` | O banco impede vínculo entre tenants, mesmo com bug na aplicação |
+| D21 | **Solicitar** e **aplicar** são operações separadas (6.2). A chave de idempotência só é checada ao solicitar; aplicar relê a revisão com a trava do tenant | Aprovar não pode cair no replay da própria solicitação (R1) |
+| D22 | No máximo **uma revisão pendente por contrato**; enquanto existir, o contrato não aceita outra revisão de nenhum tipo | Nada muda no contrato entre o pedido e a aprovação, então não é preciso reservar saldo nem fundir revisões (R4, R10) |
 
 ---
 
@@ -129,6 +134,9 @@ CREATE TABLE receita.revisao (
   idempotency_key     VARCHAR(80) NOT NULL,
   solicitacao         JSONB       NOT NULL,          -- corpo recebido, para auditoria e aplicação pós-aprovação
   motivo              VARCHAR(500),                  -- 15 a 255 obrigatório quando gera CM (N6, P05)
+  decidido_por        UUID,                          -- aprovador, autor que desistiu ou SYSTEM_ACTOR_ID (expirada)
+  decidido_em         TIMESTAMPTZ,
+  motivo_decisao      VARCHAR(500),                  -- obrigatório na rejeição
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_by          UUID,
   updated_at          TIMESTAMPTZ,
@@ -137,8 +145,13 @@ CREATE TABLE receita.revisao (
   UNIQUE (tenant_id, id),
   UNIQUE (tenant_id, contrato_id, sequencia),
   UNIQUE (tenant_id, idempotency_key),
+  CHECK (status <> 'APLICADA' OR aplicada_em IS NOT NULL),
+  CHECK (status <> 'REJEITADA' OR num_nonnulls(decidido_por, decidido_em, motivo_decisao) = 3),
   FOREIGN KEY (tenant_id, contrato_id) REFERENCES receita.contrato (tenant_id, id)
 );
+-- uma pendente por contrato (D22); também atende a fila do aprovador
+CREATE UNIQUE INDEX ux_revisao_pendente ON receita.revisao (tenant_id, contrato_id)
+  WHERE status = 'PENDENTE_APROVACAO';
 
 CREATE TABLE receita.obrigacao (
   id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -287,12 +300,13 @@ CREATE TABLE receita.fechamento (
 | Ponto | Tratamento |
 |---|---|
 | Expurgo de tenant | Não foi encontrada rotina de expurgo (V10); se for criada, terá de tratar o trigger append-only |
-| Um código fiscal por documento | Uma NFS-e não aceita `codigo_tributacao_nacional` ou `nbs` diferentes (A03, N1). O serviço agrupa os itens por esse par (`nbs` nulo é um valor próprio) e gera um documento por grupo (P09) |
+| Um código fiscal por documento | Uma NFS-e não aceita `codigo_tributacao_nacional` ou `nbs` diferentes (A03, N1). O serviço agrupa os itens por esse par (`nbs` nulo é um valor próprio) e gera um documento por grupo e vencimento (P09) |
 | Σ CM ≤ INV original | Validado no serviço, com a linha do tenant travada (D10). CHECK não alcança outras linhas |
-| Vários INV creditados | Um CM por INV original |
+| Vários INV creditados | Um CM por INV original; créditos da mesma INV em obrigações diferentes viram itens do mesmo CM |
 | Liquibase | `db/changelog/receita/receita-schema-001.yaml` com `dbms: postgresql` e `rollback`, incluído no master (V09). O 001 cria o schema. Trigger e função exigem `splitStatements: false`; serão os primeiros do projeto |
 | Filtro por tenant | Entidades estendem `BaseTenantEntity`; busca por ID sempre com `findByIdAndTenantId`, porque `findById` não é filtrado (V02). FKs compostas como segunda barreira (D19) |
 | Violação de UNIQUE | Não há handler e viraria 500: checar antes e devolver 409 com `BusinessException` (V24) |
+| Desistência e expiração | Usam `REJEITADA`, sem status próprio; `decidido_por` e `motivo_decisao` dizem qual foi o caso. **PENDENTE:** confirmar que `SYSTEM_ACTOR_ID` é um UUID válido para `decidido_por` |
 | Exportação LGPD | Acrescentar `"receita"` em `EXPORT_SCHEMAS`, com rótulo e teste, no Sprint 1 (V10). Por isso todas as tabelas têm `created_at` |
 
 ---
@@ -351,9 +365,12 @@ Contrato de `receita.documento.emitido` (chave = `documento_id`), a publicar qua
 | `POST /receita/contratos/{id}/ativar` | `RECEITA_CONTRATO_ATIVAR` | Gera revisão 0, cronograma e documentos |
 | `GET /receita/contratos/{id}/cronograma` | `RECEITA_CONTRATO_VISUALIZAR` | Inclui as linhas substituídas, por revisão |
 | `POST /receita/contratos/{id}/revisoes/simular` | `RECEITA_REVISAO_CRIAR` | Mesmo cálculo, sem gravar |
-| `POST /receita/contratos/{id}/revisoes` | `RECEITA_REVISAO_CRIAR` | `Idempotency-Key` obrigatória; mesma chave com outro corpo devolve **409** (V25). `201` aplicada ou `202` pendente. `motivo` obrigatório, de 15 a 255 caracteres, quando a revisão gerar CM, que cancela ou substitui a nota (N6, P05) |
+| `POST /receita/contratos/{id}/revisoes` | `RECEITA_REVISAO_CRIAR` | `Idempotency-Key` obrigatória; mesma chave com outro corpo devolve **409** (V25). `201` aplicada ou `202` pendente; **409** se o contrato já tem pendente. Validações na 6.2.1. `motivo` obrigatório, de 15 a 255 caracteres, quando a revisão gerar CM, que cancela ou substitui a nota (N6, P05) |
 | `PUT /receita/contratos/{id}/renovacao` | `RECEITA_RENOVACAO_EDITAR` | `renovacaoMeses`: número de meses, ou nulo para não renovar (P07) |
-| `POST /receita/revisoes/{id}/aprovar` e `/reprovar` | `RECEITA_REVISAO_APROVAR` | Só em `PENDENTE_APROVACAO` (cancelamento, crédito de serviço e revisão com CM, P06); aprovar recalcula com a competência aberta do momento (V13) |
+| `GET /receita/revisoes` | `RECEITA_REVISAO_VISUALIZAR` | Paginado. Filtros `status` e `contratoId`; com `status=PENDENTE_APROVACAO` é a fila do aprovador, da mais antiga para a mais nova, com a data em que expira |
+| `GET /receita/revisoes/{id}` | `RECEITA_REVISAO_VISUALIZAR` | Pedido original, autor, decisão. Se pendente, traz a **simulação refeita na hora** (mesmo cálculo de `simular`) ou o motivo pelo qual não pode mais ser aplicada, e as faturas retidas |
+| `POST /receita/revisoes/{id}/aprovar` e `/reprovar` | `RECEITA_REVISAO_APROVAR` | Só em `PENDENTE_APROVACAO`, senão 409. Aprovar revalida e recalcula com a competência aberta do momento (V13); se a validação falhar, 409 e continua pendente. `motivoDecisao` obrigatório ao reprovar |
+| `POST /receita/revisoes/{id}/desistir` | `RECEITA_REVISAO_CRIAR` | Só o autor, só em `PENDENTE_APROVACAO`; vira `REJEITADA` |
 | `GET /receita/documentos` e `/{id}` | `RECEITA_DOCUMENTO_VISUALIZAR` | |
 | `POST /receita/documentos/{id}/baixa` | `RECEITA_DOCUMENTO_BAIXAR` | Baixa manual; não existe AR (V16) |
 | `POST /receita/documentos/{id}/reenviar-nfse` | `RECEITA_DOCUMENTO_REENVIAR` | Só em `REJEITADA`, ou em `ERRO` sem `documento_fiscal_id`; incrementa `tentativa` (A05, N2) |
@@ -368,14 +385,23 @@ Corpo de uma revisão (exemplo b da seção 6):
 {
   "tipo": "UPGRADE", "dataEfetiva": "2027-04-01",
   "obrigacoesEncerradas": ["uuid-basico"],
-  "creditos": [{ "documentoOriginalId": "uuid-inv-1", "valor": "90.00" }],
+  "creditos": [{ "documentoOriginalId": "uuid-inv-1", "obrigacaoId": "uuid-basico", "valor": "90.00" }],
   "novasObrigacoes": [{ "produtoId": "uuid", "descricao": "Plano Pro", "dataFim": null,
                         "preco": "240.00", "precoIndividual": "240.00" }],
   "motivo": "Upgrade de plano"
 }
 ```
 
-`dataFim` é opcional: nulo **mantém o fim original** do contrato; informado, muda o prazo só naquele caso (P04) e, se for posterior, estende `contrato.data_fim`. `preco` é o valor do período da obrigação, não o preço anual de tabela.
+`dataFim` é opcional: nulo **mantém o fim original** do contrato; informado, muda o prazo só naquele caso (P04) e, se for posterior, estende `contrato.data_fim`, com a restrição da 6.2.1 (P13). `preco` é o valor do período da obrigação, não o preço anual de tabela.
+
+| Campo | Regra |
+|---|---|
+| `creditos[].obrigacaoId` | Obrigatório. É a obrigação creditada e vira o `documento_item` do CM |
+| `naturezaCredito` | Obrigatório em `CREDITO_SERVICO` e recusado nos demais tipos: `FALHA_PASSADA` (catch-up) ou `DESCONTO_FUTURO` (prospectivo) |
+| `creditos` | Obrigatório em `CREDITO_SERVICO`; opcional em `UPGRADE`, `DOWNGRADE` e `CANCELAMENTO`; recusado em `ADD_ON` e `USO` |
+| `obrigacoesEncerradas` | Obrigatório em `UPGRADE` e `DOWNGRADE`. Em `CANCELAMENTO`, ausente = todas as `LINEAR` ativas no momento de aplicar; informado = cancelamento parcial. Recusado nos demais tipos |
+| `novasObrigacoes` | Obrigatório em `UPGRADE`, `DOWNGRADE`, `ADD_ON` e `USO`; recusado nos demais |
+| `USO` | **É a fatura avulsa do módulo**: cria uma obrigação `USO` no mês de `dataEfetiva` e uma INV emitida na hora, seja qual for a periodicidade. Serve ao consumo medido e à cobrança final de serviço prestado e não faturado. `preco` é o valor cheio e `dataFim` não é aceito |
 
 ---
 
@@ -395,53 +421,152 @@ Premissa contábil: assinatura é uma **série** de serviços mensais distintos 
 | Cancelamento imediato sem reembolso | B44 a B47 (direitos não exercidos) | Não resta obrigação nem devolução: reconhece o saldo de uma vez | Acréscimo na competência aberta |
 | Cancelamento no fim do ciclo | n/a | Não é revisão: desliga a renovação automática e o contrato termina na data | Nenhum |
 | Renovação automática | 9 e 10 (novo contrato) | Só soma obrigações para o novo período | Nenhum |
-| Crédito de serviço por falha passada (SLA) | 85, 88 | **Catch-up** | Redução na competência aberta |
-| Crédito de serviço como desconto futuro | 21(a) | Prospectivo: dilui no saldo restante | Nenhum |
+| Crédito de serviço por falha passada (SLA), `FALHA_PASSADA` | 85, 88 | **Catch-up** | Redução na competência aberta |
+| Crédito de serviço como desconto futuro, `DESCONTO_FUTURO` | 21(a) | Prospectivo: dilui no saldo restante | Nenhum |
 | Uso medido | 85, B16 | Receita no mês do consumo | Nenhum |
 | Modificação de serviço **não** distinto | 21(b) | Catch-up. Fora do MVP (não ocorre em assinatura em série) | n/a |
 
 A validação do contador está **pendente** e virá depois (P02). As referências de itens foram citadas de memória.
 
-### 6.2 Passos (uma transação)
+### 6.2 Passos
+
+Solicitar e aplicar são separados (D21). Só `solicitar` olha a chave de idempotência; só quem já tem a trava do tenant chama `aplicar`. Cada operação é uma transação.
 
 ```
-aplicar(revisao):
+solicitar(contrato, corpo, chave):
   0. antes da transação: valida os produtos novos no cadastro (HTTP)
   1. trava config_tenant do tenant (FOR UPDATE)
-     se idempotency_key já existe -> mesmo corpo: devolve a revisão existente; outro corpo: 409
-  2. A = primeira competência aberta = max(fechamento)+1 mês, ou competencia_inicial
-     D = data_efetiva;  M = mês de D;  F = max(M, A)
-  3. afetadas = obrigações encerradas ou com valor alterado
-       ADD_ON a preço individual, USO, RENOVACAO e crédito por falha passada -> nenhuma afetada
-       ADD_ON com desconto             -> todas as LINEAR ativas
-  4. parte_antiga = Σ das afetadas: linha NORMAL do mês M × dias cobertos antes de D / dias cobertos em M
-                    (HALF_UP; zero quando D é dia 1)
-     cronograma PREVISTO das afetadas com competencia >= F -> SUBSTITUIDO
-  5. documentos:
-       remove dos PREVISTO, a partir de D, os itens das obrigações encerradas; documento sem itens -> CANCELADO
-       cria CM para cada crédito (valida Σ CM <= INV original)
-       cria INV novas, uma por par codigo_tributacao_nacional + nbs (EMITIDO se vencem hoje, senão PREVISTO)
-  6. residuo = Σ documentos não cancelados do contrato (INV +, CM −)
-             − Σ cronograma mantido de obrigações não afetadas
-             − Σ cronograma das afetadas com competencia < M
-             − parte_antiga
-  7. valor devido por mês = parte_antiga em M, mais o resíduo:
-       CANCELAMENTO ou crédito por falha passada: resíduo inteiro em F
-       demais: rateado entre as obrigações destino (peso = preco_individual × pesos restantes / pesos do prazo todo)
-               e, dentro de cada uma, pelos pesos por dia da 6.3, de D até data_fim
-     gravação:
-       mês >= A: 1 linha NORMAL por obrigação e mês
-       mês <  A: Σ (devido − já reconhecido das afetadas) em 1 linha AJUSTE em A
-       resíduo de cancelamento e de crédito por falha passada: linha AJUSTE em F
-  8. confere: Σ documentos não cancelados = Σ cronograma não substituído. Se diferente, rollback
-  9. grava lançamentos dos documentos emitidos e publica auditoria
+  2. se a chave já existe -> mesmo corpo: devolve a revisão existente, em qualquer status; outro corpo: 409
+  3. valida (6.2.1)
+  4. exige aprovação (D18)?
+       sim: executa o cálculo sem gravar (falhou -> 409 já no pedido);
+            grava a revisão PENDENTE_APROVACAO com o corpo em solicitacao -> 202
+       não: grava a revisão APLICADA e chama aplicar(revisao) na mesma transação -> 201
+
+aprovar(revisao):
+  0. antes da transação: valida de novo os produtos no cadastro (HTTP)
+  1. trava config_tenant (FOR UPDATE)
+  2. relê a revisão do banco; status diferente de PENDENTE_APROVACAO -> 409
+  3. valida de novo (6.2.1); falhou -> 409 e continua pendente
+  4. aplicar(revisao); status = APLICADA; preenche aplicada_em, decidido_por e decidido_em
+
+reprovar, desistir e expirar(revisao):
+  passos 1 e 2 de aprovar; status = REJEITADA; preenche decidido_por, decidido_em e motivo_decisao
 ```
 
-Para crédito por falha passada, todo o cronograma é mantido e o resíduo é o próprio crédito, negativo, lançado na obrigação creditada.
+Uma chave cuja revisão foi rejeitada continua devolvendo a rejeitada; novo pedido usa chave nova. Ativação e renovação usam `solicitar`, sem exigir aprovação. Todas as operações publicam auditoria.
+
+```
+aplicar(revisao):                       # trava do tenant já obtida
+  2. A = primeira competência aberta = max(fechamento)+1 mês, ou competencia_inicial
+     D = data_efetiva;  M = mês de D;  F = max(M, A)
+     ativa = LINEAR sem encerrada_por_id e com data_fim >= D
+  3. afetadas = obrigações encerradas ou com valor alterado
+       ADD_ON a preço individual, USO, RENOVACAO e FALHA_PASSADA -> nenhuma afetada
+       ADD_ON com desconto             -> todas as LINEAR ativas
+       DESCONTO_FUTURO                 -> as obrigações creditadas
+  4. parte_antiga = Σ das afetadas: linha NORMAL do mês M × dias cobertos antes de D / dias cobertos em M
+                    (HALF_UP; zero quando D é dia 1)
+     cronograma PREVISTO das afetadas com competencia >= F -> SUBSTITUIDO,
+     menos o AJUSTE de FALHA_PASSADA, que é sempre mantido
+  5. documentos:
+       remove dos PREVISTO, com data_prevista >= D, os itens das obrigações encerradas; documento sem itens -> CANCELADO,
+       os demais têm o valor_total recalculado
+       cria um CM por INV original creditada, EMITIDO hoje (6.2.2; valida Σ CM <= INV original)
+       cria INV novas, uma por vencimento e par codigo_tributacao_nacional + nbs (6.2.2)
+       (EMITIDO se data_prevista <= hoje, senão PREVISTO)
+  6. residuo = Σ documentos não cancelados do contrato (INV +, CM −)
+             − Σ cronograma mantido de obrigações não afetadas
+             − Σ cronograma das afetadas com competencia < M, e AJUSTE de FALHA_PASSADA em qualquer mês
+             − parte_antiga
+     se há crédito e o tipo é UPGRADE, DOWNGRADE ou DESCONTO_FUTURO:
+       residuo − Σ INV novas < 0 -> 409: crédito maior que o saldo diferido (P14)
+  7. valor devido por obrigação e mês, a partir de M = parte_antiga da obrigação em M, mais o resíduo:
+       CANCELAMENTO: rateado entre as obrigações encerradas (peso = valor_alocado; se todos zero, partes iguais),
+                     inteiro em F, como catch-up
+       FALHA_PASSADA: cada obrigação recebe o próprio crédito, negativo, em F, como catch-up
+       USO: inteiro em M
+       demais: rateado entre as obrigações destino (peso = preco_individual × pesos restantes / pesos do prazo todo)
+               e, dentro de cada uma, pelos pesos por dia da 6.3, de D até data_fim
+     gravação, por obrigação:
+       mês >= A: 1 linha NORMAL por mês, sem o catch-up
+       AJUSTE: UMA linha em F = Σ (devido − já reconhecido) dos meses de M até antes de A + catch-up; zero não grava
+               (o AJUSTE de FALHA_PASSADA mantido não entra em "já reconhecido")
+  8. confere: Σ documentos não cancelados = Σ cronograma não substituído. Se diferente, rollback
+  9. grava lançamentos dos documentos emitidos; atualiza o contrato (6.2.3); publica auditoria
+```
+
+No passo 7, quando M >= A não há mês fechado a corrigir e o AJUSTE é só o catch-up; quando M < A, F = A. Por isso basta uma linha por obrigação e revisão, e `ux_cronograma_ajuste` nunca é violado. Rateios seguem a ordem de criação da obrigação (`created_at`, `id`), para o centavo cair sempre no mesmo lugar. A divisão entre obrigações não muda o total do contrato nem o lançamento por conta.
+
+Exemplo com M < A: duas obrigações anuais à vista, de 120 e 60, canceladas a partir de 01/04 com abril e maio já fechados (A = 06/2027; já reconhecidos 50 e 25; devidos 30 e 15).
+
+| Caso | Resíduo | Rateio 120 : 60 | AJUSTE em 06/2027 (devido − reconhecido + resíduo) | Conferência |
+|---|---|---|---|---|
+| Crédito proporcional, 90 + 45 | 45 − 45 = 0 | 0 · 0 | −20,00 · −10,00 | 75 − 30 = 45 = 180 − 135 |
+| Reembolso total, 120 + 60 | 0 − 45 = −45 | −30,00 · −15,00 | −50,00 · −25,00 | 75 − 75 = 0 = 180 − 180 |
+
+Para crédito por falha passada, todo o cronograma é mantido e o resíduo é o próprio crédito, negativo, lançado em cada obrigação creditada.
 
 A **igualdade do passo 8** é o invariante central: ao fim de qualquer contrato, faturado líquido = reconhecido.
 
 Limite conhecido: duas revisões no mesmo mês sobre uma obrigação que continua ativa (add-on com desconto) repartem aquele mês por média, não por trecho. O total não muda.
+
+Outro limite: se a obrigação já nasceu de uma revisão retroativa (receita de meses fechados concentrada em um AJUSTE), uma segunda revisão retroativa sobre ela pode deslocar valor entre competências, porque o AJUSTE não guarda a divisão por mês. O total do contrato não muda.
+
+O AJUSTE de `FALHA_PASSADA` é mantido para que a saída da P14 funcione. Exemplo (b) com devolução de 120 em vez de 90: primeiro um crédito `FALHA_PASSADA` de 30, depois o upgrade com crédito de 90. Resíduo = (120 − 30 − 90 + 240) − 30 + 30 = 240 e saldo diferido antes do plano novo = 240 − 240 = 0, aceito. Um único upgrade com crédito de 120 daria saldo de −30 e seria recusado.
+
+#### 6.2.1 Validações (ao solicitar e, de novo, ao aprovar)
+
+| Regra | Resposta se falhar |
+|---|---|
+| Contrato `ATIVO`. `USO` e `CREDITO_SERVICO` também valem em `ENCERRADO` e `CANCELADO`, para a cobrança ou o crédito final. A `INICIAL` exige `RASCUNHO` | 409 |
+| Nenhuma **outra** revisão pendente no contrato (D22) | 409, com o id da pendente |
+| `contrato.data_inicio <= dataEfetiva <= contrato.data_fim`. A `RENOVACAO` é exceção: começa em `data_fim + 1` | 400 |
+| `dataEfetiva` não anterior à da última `UPGRADE`, `DOWNGRADE`, `CANCELAMENTO` ou `RENOVACAO` aplicada; não vale para `USO` e `CREDITO_SERVICO` | 409 |
+| Obrigações encerradas são do contrato, `LINEAR` e ainda ativas em `dataEfetiva`. É o que barra o segundo upgrade do mesmo plano. `DESCONTO_FUTURO` exige o mesmo das creditadas | 409 |
+| Documento creditado é INV, está `EMITIDO`, é do mesmo tenant e contrato e tem item da `obrigacaoId` | 400 (404 se não for do tenant) |
+| Σ créditos do pedido por INV e obrigação <= item da INV − itens dos CM já emitidos dela | 409 |
+| Crédito em `UPGRADE`, `DOWNGRADE` ou `DESCONTO_FUTURO` <= saldo diferido (passo 6) | 409, com o valor máximo e a orientação da P14 |
+| `dataFim` nova posterior a `contrato.data_fim` só quando a revisão encerra **todas** as outras `LINEAR` ativas. Em `ADD_ON`, nunca (P13) | 400 |
+
+Não há reserva de saldo: só existe uma pendente por contrato e os créditos só alcançam INV do próprio contrato.
+
+**Limite conhecido:** um upgrade já aplicado com data futura impede cancelar ou trocar de plano com data anterior a ele. Desfazer revisão aplicada está fora do MVP.
+
+A simulação alerta, sem impedir: INV já emitida, com vencimento a partir de D, de obrigação encerrada e sem crédito (risco de cobrar os dois planos); obrigação que termina antes do contrato e por isso não renova; serviço prestado e não faturado, com o valor a lançar como `USO`.
+
+#### 6.2.2 Documentos criados pela revisão
+
+| Tema | Regra |
+|---|---|
+| CM: status e datas | Nasce `EMITIDO` ao aplicar, com `data_prevista = data_emissao = hoje`, nunca a data do pedido nem D, mesmo com D em mês fechado ou futuro (P15) |
+| Competência do lançamento de INV e CM | `max(mês de data_emissao, A)`. O job só fecha meses anteriores ao corrente, então o mês de hoje está sempre aberto |
+| CM sobre INV `NAO_APLICAVEL` | Nasce `NAO_APLICAVEL`: não há nota do módulo a cancelar. A tela avisa que a nota emitida por fora precisa ser ajustada por fora |
+| INV nova, contrato `A_VISTA` | Uma parcela, com vencimento em D |
+| INV nova, contrato `MENSAL` | Uma parcela por mês de vigência da obrigação: vencimentos em `data_inicio + k meses`, enquanto `<= data_fim`, sempre contados do início (dia 31 cai no último dia do mês). O valor é dividido por `ratear` com pesos iguais; parcela zero não gera item |
+| Agrupamento | Parcelas com o mesmo vencimento e o mesmo par fiscal ficam na mesma INV |
+| `USO` | Uma INV `EMITIDO` hoje, pelo valor cheio, sem parcelar |
+
+Vale também para a ativação e a renovação. Um add-on no meio do ciclo mensal vence no próprio dia, em fatura separada; alinhar vencimentos fica fora do MVP.
+
+Exemplo: contrato `MENSAL` de 10 por mês; upgrade em 16/04 com crédito de 5 sobre a fatura de abril e plano novo de 240 até 31/12, pedido em 20/04 e aprovado em 05/05, com abril já fechado.
+
+| Momento | Efeito |
+|---|---|
+| Enquanto pendente | A fatura de 01/05 do plano antigo fica retida (seção 7); abril fecha com 10,00 |
+| Ao aprovar, documentos | As faturas antigas de 01/05 em diante são canceladas; CM de 5,00 e a INV de 16/04 são emitidas em 05/05. São nove parcelas novas, de 16/04 a 16/12: 26,67 · 26,66 · 26,67, três vezes |
+| Ao aprovar, receita | AJUSTE em maio: −5,00 no plano antigo e +14,12 no novo; de maio a dezembro, 225,88 |
+| Conferência | Faturado: 40 − 5 + 240 = 275,00. Reconhecido: 30 + 10 + 9,12 + 225,88 = 275,00 |
+
+#### 6.2.3 Status e fim do contrato
+
+| Transição | Quando |
+|---|---|
+| `RASCUNHO` → `ATIVO` | Ativação (revisão 0) |
+| `ATIVO` → `CANCELADO` | Ao aplicar um `CANCELAMENTO` que não deixa nenhuma `LINEAR` ativa. É imediato, mesmo com D futuro: as faturas e o cronograma anteriores a D seguem normalmente, porque emissão e fechamento não olham o status do contrato |
+| `ATIVO` → `ENCERRADO` | Rotina diária: `data_fim < hoje`, sem renovação automática e sem pendente (7.1) |
+
+Enquanto restar `LINEAR` ativa, toda revisão grava `contrato.data_fim` = maior `data_fim` entre elas. Se não restar, `data_fim` não muda.
 
 ### 6.3 Arredondamento (D08)
 
@@ -463,7 +588,7 @@ ratear(valor, pesos[]):            # trabalha com |valor| e repõe o sinal no fi
 
 Cada parcela difere no máximo 1 centavo da outra entre meses cheios, e o erro acumulado nunca passa de meio centavo.
 
-O pro rata vale só para a **receita**. O faturamento `MENSAL` é em parcelas iguais, uma por mês de vigência, no dia do início.
+O pro rata vale só para a **receita**. O faturamento `MENSAL` é em parcelas iguais, uma por mês de vigência, no dia do início da obrigação (6.2.2).
 
 ### 6.4 Premissas dos exemplos
 
@@ -474,7 +599,7 @@ O pro rata vale só para a **receita**. O faturamento `MENSAL` é em parcelas ig
 | "Mês 4" | A revisão vale a partir de 01/04/2027, com janeiro a março já fechados |
 | RD | Receita Diferida = faturado acumulado − reconhecido acumulado |
 | A reconhecer | Linhas PREVISTO restantes, **na visão daquela data** |
-| Conferência | Números gerados por script com a 6.2 e a 6.3. O invariante do passo 8 também foi conferido em 20.000 casos aleatórios, com datas no meio do mês, prazos alterados, cancelamentos e revisões retroativas |
+| Conferência | Números gerados por script com a 6.2 e a 6.3. O invariante do passo 8 também foi conferido em 20.000 casos aleatórios, com datas no meio do mês, prazos alterados, cancelamentos e revisões retroativas. **Essa bateria é da v4 e não foi repetida**: na v5 só os exemplos novos da 6.2 foram conferidos por script |
 
 ### 6.5 Exemplo (a): anual de 120 à vista
 
@@ -570,12 +695,29 @@ Se o cliente já pagou, Clientes fica credor em 120: é um **passivo de reembols
 
 | Rotina | Frequência | O que faz | Idempotência |
 |---|---|---|---|
-| Renovação (P07) | Diária, antes da emissão | Cria a revisão `RENOVACAO` dos contratos vencidos com `renovacao_meses` (seção 7.1) | `idempotency_key` = `RENOVACAO:{contratoId}:{data_fim}` |
-| Emissão | Diária | `PREVISTO` com `data_prevista <= hoje` vira `EMITIDO`, recebe número e lança D Clientes / C RD | Transição de status + UNIQUE em `lancamento.documento_id` |
+| Expiração de pendências (P12) | Diária, antes da renovação | Revisão `PENDENTE_APROVACAO` criada há mais de 15 dias vira `REJEITADA`, com `SYSTEM_ACTOR_ID` e motivo "expirada" | Transição de status, com a trava do tenant |
+| Renovação e encerramento (P07) | Diária, antes da emissão | Cria a revisão `RENOVACAO` dos contratos vencidos com `renovacao_meses`; os demais vencidos viram `ENCERRADO` (seção 7.1) | `idempotency_key` = `RENOVACAO:{contratoId}:{data_fim}` |
+| Emissão | Diária | `PREVISTO` com `data_prevista <= hoje` vira `EMITIDO`, recebe número e lança D Clientes / C RD. **Retém** as faturas que uma revisão pendente pode cancelar (abaixo) | Transição de status + UNIQUE em `lancamento.documento_id` |
 | Fechamento | Mensal, dia 1, com reexecução diária se ficou algo pendente | Fecha em ordem toda competência aberta anterior ao mês corrente | UNIQUE em `lancamento.cronograma_id` + PK de `fechamento` |
 | NFS-e (Sprint 5) | A cada minuto | Emissão: só `tipo = 'INV'` em `NAO_SOLICITADA`. Conferência: INV `SOLICITADA` parada. CM: pede e confere o cancelamento ou a substituição da nota vigente da INV original; nunca vira nota avulsa (seção 9.2, N5, P05) | `Idempotency-Key` = `documentoId` + `tentativa` |
 
 A emissão é diária, e não mensal, porque a NFS-e sai na data da fatura (requisito 6). O lançamento de faturamento acontece junto. O job mensal cuida do reconhecimento.
+
+**Retenção enquanto há pendente (P11).** A rotina de emissão pula o documento quando o contrato tem revisão pendente que possa cancelá-lo:
+
+```sql
+AND NOT EXISTS (SELECT 1 FROM receita.revisao r
+                 WHERE r.tenant_id = d.tenant_id AND r.contrato_id = d.contrato_id
+                   AND r.status = 'PENDENTE_APROVACAO' AND r.tipo <> 'CREDITO_SERVICO'
+                   AND d.data_prevista >= r.data_efetiva)
+```
+
+| Desfecho | O que acontece com as faturas retidas |
+|---|---|
+| Aprovada | O passo 5 da 6.2 cancela as do plano antigo; as novas já vencidas saem na hora |
+| Reprovada, desistida ou expirada | Saem na próxima execução diária, com `data_emissao` do dia |
+
+Faturas com vencimento anterior a D não são retidas, porque são do plano antigo de qualquer forma. O fechamento mensal não espera a pendência: se um mês fechar, a aprovação corrige por AJUSTE. Exemplo: `MENSAL`, cancelamento a partir de 01/04 pedido em 25/03 e aprovado em 05/04. A fatura de 01/04 fica retida e é cancelada na aprovação, sem cobrança indevida.
 
 ```sql
 -- por tenant, em uma transação; :c = primeira competência aberta e :c < mês corrente
@@ -614,8 +756,9 @@ SELECT :t, :c, COUNT(*), COALESCE(SUM(valor), 0) FROM r;
 |---|---|
 | Opção | Por contrato: `renovacao_meses` preenchido renova por esse prazo; nulo não renova. Padrão nulo |
 | Quando | Contrato `ATIVO` com `data_fim < hoje`. Se a rotina falhar um dia, recupera no seguinte, com a data efetiva correta |
-| Não renova | Se houver qualquer revisão `PENDENTE_APROVACAO` (senão renovaria o plano antigo); decidida, renova na próxima execução |
-| Obrigações | Copia as LINEAR ativas que terminam em `contrato.data_fim`. Início = fim anterior + 1 dia; fim = início + `renovacao_meses` − 1 dia. USO não é copiada |
+| Não renova | Se houver revisão `PENDENTE_APROVACAO` (senão renovaria o plano antigo). Decidida ou expirada, renova na próxima execução. Com o prazo de 15 dias (P12), a renovação atrasa no máximo esse tempo e só a primeira parcela pode sair vencida |
+| Encerramento | Contrato `ATIVO` com `data_fim < hoje`, `renovacao_meses` nulo e sem pendente vira `ENCERRADO`. O mesmo vale se não houver nenhuma `LINEAR` a copiar |
+| Obrigações | Copia as LINEAR não encerradas que terminam em `contrato.data_fim`. Como o add-on não passa do fim do contrato (P13), o plano principal nunca fica para trás; obrigação que termina antes é temporária e não renova. Início = fim anterior + 1 dia; fim = início + `renovacao_meses` − 1 dia. USO não é copiada |
 | Preço | Mesmo valor mensal: `preco × renovacao_meses ÷ meses do prazo anterior`. Exemplo (b): 240 × 12 ÷ 9 = 320,00 para 2028. Reajuste fora do MVP |
 | Cronograma e faturas | Nenhuma linha antiga muda; entram linhas e faturas do novo período, na mesma `periodicidade`. `contrato.data_fim` avança |
 | Aviso | Na tela: contratos que renovam nos próximos 30 dias, com data e preço previsto. E-mail: fora do MVP |
@@ -647,6 +790,7 @@ SELECT contrato_id, competencia,
 | DRE | Usa **apenas** "reconhecido". Não existe DRE real nem contabilidade no código (V14); quando houver, lê daqui, nunca da NFS-e |
 | Escopo | Só receita de contrato. Serviço faturado por pedido **não aparece**; a tela precisa dizer isso (A06, P10) |
 | Tela | Uma no portal do tenant: lista de contratos, detalhe com cronograma e relatório. Padrão `jb-*`/PrimeNG, ação indisponível escondida, sem novo `<p-toast>` (V21) |
+| Pendências de aprovação | Aba na mesma tela, com contador e dias restantes: lista, detalhe com simulação e faturas retidas, e as ações aprovar, reprovar (com motivo) e desistir, conforme a permissão. Destaca as que expiram em até 5 dias |
 
 ---
 
@@ -686,6 +830,7 @@ Mesmo caminho do faturamento de pedidos. O emissor não conhece o fiscal-service
 | CM que zera a INV | `POST /emissao/documentos/{id}/cancelamento` da nota vigente; o CM não recebe `documento_fiscal_id` e fica `SOLICITADA`. Confirmado: nota vigente e CM passam a `CANCELADA`. Envia `revisao.motivo`, de 15 a 255 caracteres (N6) |
 | Cancelamento recusado | **Não gera evento**: só o `GET` da nota vigente revela. `AUTORIZADO` com `mensagem` preenchida = recusado, CM vai para `ACAO_MANUAL`; com `mensagem` nula = ainda pendente (A05) |
 | Nota da INV ainda sem desfecho, ou CM anterior em andamento | CM espera; CMs da mesma INV são tratados em ordem de `numero` |
+| CM sobre INV `NAO_APLICAVEL` | O CM nasce `NAO_APLICAVEL` e não entra na fila (6.2.2) |
 | CM que zera a INV, com INV `NAO_SOLICITADA`, `REJEITADA` ou `ERRO` | INV e CM vão para `NAO_APLICAVEL` |
 | CM parcial, com INV `REJEITADA` ou `ERRO` | CM espera a INV ser reenviada e autorizada; depois substitui |
 | INV ou CM anterior em `ACAO_MANUAL` | CM também vai para `ACAO_MANUAL`: a situação da nota é incerta (N2) |
@@ -733,6 +878,11 @@ Mesmo caminho do faturamento de pedidos. O emissor não conhece o fiscal-service
 | P08 | Em qual plano comercial? | **DECIDIDO** | Todos os planos, como argumento de venda | Sem trava por plano; o tenant ativa em `PUT /receita/config` |
 | P09 | Serviços com códigos fiscais diferentes? | **DECIDIDO** | Uma fatura por par `codigo_tributacao_nacional` + `nbs` | O cliente final pode receber mais de uma fatura |
 | P10 | Pedidos no relatório de receita? | **DECIDIDO** | Fora do MVP | Aviso na tela (A06) |
+| P11 | O que fazer com as faturas do plano antigo enquanto a revisão espera aprovação? | **EM ABERTO** | Recomendado e adotado: reter as que vencem a partir da data efetiva | Evita cobrar os dois planos; em troca, a fatura atrasa até a decisão, ou até 15 dias |
+| P12 | A pendência tem prazo? | **EM ABERTO** | Recomendado e adotado: expira em 15 dias e vira `REJEITADA` | Não trava renovação nem faturamento para sempre; em troca, um cancelamento esquecido é rejeitado e a cobrança volta |
+| P13 | Um add-on pode terminar depois do contrato? | **EM ABERTO** | Recomendado e adotado: não; prazo maior só trocando todas as obrigações, ou em outro contrato | Renovação simples e sem perder o plano principal; em troca, menos flexibilidade na venda do add-on |
+| P14 | E se o crédito do upgrade ou downgrade passar do saldo diferido? | **EM ABERTO** | Recomendado e adotado: recusar; o excedente é lançado antes, como `CREDITO_SERVICO` com `FALHA_PASSADA` | Contabilidade clara; em troca, são duas revisões e duas aprovações |
+| P15 | Em revisão com data futura, quando sai o CM? | **EM ABERTO** | Recomendado e adotado: ao aplicar, sem esperar a data | Mais simples; em troca, a nota é substituída antes de a mudança valer. Incluir na validação do contador (P02) |
 
 **P02: o que fica caro mudar depois da primeira competência fechada.** `lancamento` é append-only e não há reabertura, então mudar uma regra exige AJUSTE na competência aberta e explicação na DRE.
 
@@ -745,6 +895,7 @@ Mesmo caminho do faturamento de pedidos. O emissor não conhece o fiscal-service
 | Rateio de pacote por preço individual | Médio | Só contratos com mais de uma obrigação |
 | Estorno em Receita × conta de deduções | Médio | Lançamentos antigos ficam na conta antiga; o CSV pode reclassificar |
 | CPC 47 × norma para PMEs | Médio | Depende de quais regras acima mudarem |
+| Data do CM em revisão com data futura (P15) | Médio | Muda o mês do faturado e da nota, não o do reconhecido |
 | Códigos de conta e apresentação do ativo de contrato (D16) | Baixo | Só exportação e relatório |
 
 Recomendação: obter a validação dos itens de custo alto antes de o **primeiro tenant real** fechar uma competência.
@@ -799,7 +950,8 @@ Evidência completa em arquivo:linha no parecer v1.
 | Heap de 320 MB compartilhado | Médio | SQL set-based, CSV em streaming, paginação |
 | Tenant entrar com contratos em andamento | Alto: receita antiga cairia toda no primeiro mês | Implantação: cadastrar só o **saldo a reconhecer** e os meses restantes, com INV `origem = IMPLANTACAO` (`NAO_APLICAVEL` para NFS-e e fora da exportação contábil) |
 | Revisão retroativa em mês fechado | Baixo | Passo 7: AJUSTE na primeira competência aberta |
-| Cancelar com serviço prestado e não faturado | Médio: a fórmula estorna a receita | A simulação alerta e pede a INV final |
+| Cancelar com serviço prestado e não faturado | Médio: a fórmula estorna a receita | A simulação alerta com o valor; o usuário lança uma revisão `USO`, antes do pedido ou depois da aprovação (seção 5). O estorno e o `USO` se compensam |
+| Cancelamento pendente expirar sem ninguém ver (P12) | Médio: a cobrança volta e o contrato pode renovar | Contador e destaque na tela; a rejeição fica registrada com motivo |
 
 ---
 
@@ -820,6 +972,7 @@ Evidência completa em arquivo:linha no parecer v1.
 | Publicação de `receita.documento.emitido` | Quando o AR existir |
 | Integração com `contabil.lancamento` do futuro `financeiro-service` | Quando ele existir (V14) |
 | Reabertura de competência, multimoeda | Quando houver demanda real |
+| Desfazer revisão aplicada, alinhar vencimentos de add-on, avisar pendência por e-mail | Pedido de cliente |
 | NFS-e de crédito para IBS/CBS (P05) | Quando a regra estiver confirmada e estável |
 
 ---
@@ -833,8 +986,8 @@ Sem estimativa de prazo. A ordem é por dependência.
 | 0 | Decisões tomadas (seção 10); P02 segue pendente, sem travar | Nenhum bloqueador aberto |
 | 1. Núcleo | Changelog `receita-schema-001`; `ratear` com pesos por dia; contrato, obrigação e ativação (revisão 0); `auth-schema-026` com concessão; rota no gateway e CORS; `"receita"` em `EXPORT_SCHEMAS`; Testcontainers/Failsafe no módulo (A04) | Exemplo (a) gera 12 linhas de 10,00; 100/12 fecha em 100,00; 15/01 a 14/01 gera 5,48 · 11 × 10,00 · 4,52; tenant A não lê dados do B; proprietário existente acessa |
 | 2. Fatura e fechamento | `@EnableScheduling`; emissão diária, lançamentos, fechamento mensal, auditoria com `SYSTEM_ACTOR_ID` | Exemplo (a) completo; job executado duas vezes, ou em paralelo, gera os mesmos lançamentos |
-| 3. Revisões | Algoritmo da seção 6, simulação, CM, aprovar e reprovar, renovação automática (7.1) | Exemplos (b), (c) e todas as variantes; revisão no meio do mês e retroativa; todos os tipos do requisito 3; invariante do passo 8 em todos; renovação executada duas vezes cria um só período |
-| 4. Relatórios e tela | Relatório, CSV, telas do tenant, aviso de renovação, implantação de contratos em andamento | Relatório bate com a soma dos lançamentos nos três exemplos; escopo "só contratos" visível |
+| 3. Revisões | Algoritmo da seção 6, simulação, CM, solicitar, aprovar, reprovar, desistir e expirar, consulta de pendências, retenção da emissão, `USO`, renovação e encerramento (7.1) | Exemplos (b), (c) e todas as variantes; revisão no meio do mês e retroativa; todos os tipos do requisito 3; invariante do passo 8 em todos; renovação executada duas vezes cria um só período; aprovar duas vezes aplica uma só; exemplos da 6.2 e da 6.2.2 conferem |
+| 4. Relatórios e tela | Relatório, CSV, telas do tenant, aba de pendências, aviso de renovação, implantação de contratos em andamento | Relatório bate com a soma dos lançamentos nos três exemplos; escopo "só contratos" visível |
 | 5. NFS-e | **No emissor:** substituição de nota (9.2), após resolver os PENDENTES. **No operacoes:** método novo no client do fiscal-service (ISS, sem retenções), chamadas ao cadastro (emitente, destinatário, produto), pedido ao emissor, consumer com DLT (A02), conferência por `GET`, cancelamento e substituição por CM | Reenvio com a mesma chave não duplica nota; rejeição pode ser corrigida; recusa de cancelamento ou de substituição aparece como pendência; exemplo (b) termina com notas de 30 e 240 |
 
 | Antes do primeiro deploy em produção | Corrigir A07 (rotas do gateway em `application-prod.properties`) |
@@ -846,6 +999,12 @@ Sem estimativa de prazo. A ordem é por dependência.
 | Três exemplos e variantes como oráculo numérico | Unitário |
 | Concorrência entre revisão e fechamento; UPDATE em `lancamento` rejeitado; índices parciais e `JSONB` | Integração com PostgreSQL (Testcontainers; o H2 atual não suporta) |
 | Renovação: preço após upgrade com fim mantido, cancelamento pendente, execução atrasada | Unitário |
+| Aprovação: aprovar pendente aplica de fato e não cai no replay (R1); duas aprovações simultâneas; segunda pendente recusada pelo índice; aprovação após fechar o mês | Integração com PostgreSQL |
+| Cancelamento com M < A e duas obrigações: um AJUSTE por obrigação, valores da 6.2 (R2) | Unitário e integração (índice único) |
+| Emissão com pendente: retém a partir de D, emite as anteriores, libera ao reprovar, desistir ou expirar (R3, R6) | Integração |
+| Cada linha da 6.2.1, ao solicitar e ao aprovar (R4, R10, R11) | Unitário |
+| Parcelas `MENSAL`: 9 a partir de 01/04 ou de 16/04, 12 de 15/01 a 14/01, início no dia 31 (R8) | Unitário |
+| Add-on com fim posterior recusado; transições de status do contrato; CM sobre INV `NAO_APLICAVEL` (R9, R13, R14) | Unitário |
 | Acesso entre tenants em todos os endpoints | Integração |
 | Cobertura mínima do módulo | 70% (V24) |
 
@@ -866,13 +1025,15 @@ Sem estimativa de prazo. A ordem é por dependência.
 
 ## 16. O que mudou na v2
 
+> Registro histórico. Linhas marcadas **Superado** não valem mais; em qualquer divergência, valem as seções 1 a 15.
+
 | ID do parecer | Ajuste aplicado |
 |---|---|
 | B1 / V02 | `tenant_id BIGINT` em todas as tabelas; `tenant_id` numérico no payload; `BaseTenantEntity`, `findByIdAndTenantId` e tenant explícito nos jobs |
 | V01 | Seção 2 fixada em "existe"; risco de o serviço não existir retirado |
 | V03 | Nota sobre mapeamento de `JSONB` na seção 11 |
-| V04 | Colunas renomeadas; `updated_at`/`last_updated_by` nas tabelas mutáveis; `created_at` em todas. Tipo de `created_by` PENDENTE |
-| V05 | 9.1: mudança no billing passa a ser obrigatória; uso pelo SYAX sai do Sprint 5 para o Sprint 6 condicional; P01 atualizado |
+| V04 | Colunas renomeadas; `updated_at`/`last_updated_by` nas tabelas mutáveis; `created_at` em todas. Tipo de `created_by` PENDENTE (**superado na v3:** é `uuid`) |
+| V05 | **Superado na v4 (P01): sem mudança no billing e sem Sprint 6.** Texto da v2: mudança no billing obrigatória; uso pelo SYAX no Sprint 6 condicional |
 | V06 | Validação de referências no cadastro ao criar contrato e revisão |
 | V07 | Nenhum ajuste: coluna já era opcional |
 | V08 | `servico_id` → `produto_id` |
@@ -898,10 +1059,10 @@ Sem estimativa de prazo. A ordem é por dependência.
 | D14 | Heap real de 320 MB |
 | A01 | `@EnableScheduling` no Sprint 2; `SYSTEM_ACTOR_ID` nas chamadas internas |
 | A02 | Consumer com DLT no Sprint 5 |
-| A03 | Um documento por código de serviço; coluna `codigo_servico` em `obrigacao`; P09 |
+| A03 | Um documento por código de serviço; coluna `codigo_servico` em `obrigacao`; P09. **Superado na v3 (N1):** par `codigo_tributacao_nacional` + `nbs` |
 | A05 | Chave `documentoId` + `tentativa`; cancelamento por REST com conferência; `ERRO` e `CANCELADA` em `nfse_status`; tabela de situações em 9.2. `nfse_referencia` removida: `documento_fiscal_id` a substitui |
 | A06 | Escopo "só contratos" nas seções 2, 8, 12 e 13; P10 |
-| A07 | Risco e checagem antes do deploy; continua PENDENTE |
+| A07 | Risco e checagem antes do deploy; continua PENDENTE (**superado na v3:** confirmado por leitura) |
 | A08 | `Idempotency-Key` no CORS, Sprint 1 |
 | A09 | Não aplicado: é do repositório, não do plano |
 | D02 a D05, D07 a D11, D13, D16, D17, D19 | Sem ajuste pedido |
@@ -910,6 +1071,8 @@ Sem estimativa de prazo. A ordem é por dependência.
 
 ## 17. O que mudou na v3
 
+> Registro histórico, com a mesma regra da seção 16.
+
 | ID do parecer v2 | Ajuste aplicado |
 |---|---|
 | N1 | `obrigacao.codigo_servico` trocado por `codigo_tributacao_nacional` + `nbs`; agrupamento pelo par nas seções 3, 6.2 (passo 5), 9.2 e P09 |
@@ -917,15 +1080,17 @@ Sem estimativa de prazo. A ordem é por dependência.
 | N3 | Seção 5: estabelecimento validado por endpoint próprio, separado de cliente e produtos |
 | N4 | 9.2 e Sprint 5: método novo no client fiscal, chamadas ao cadastro listadas, retenções marcadas como não cobertas |
 | N5 | Seção 7, índice `ix_documento_fila_nfse` e linhas de CM em 9.2: emissão só de INV; CM acompanhado por `documento_original_id` |
-| N6 | `motivo` de 15 a 255 caracteres quando o CM cancela nota (seções 3, 5 e 9.2) |
+| N6 | `motivo` de 15 a 255 caracteres quando o CM cancela nota. **Superado na v4 (P05):** vale para toda revisão com CM |
 | V04 | `created_by` e `last_updated_by` confirmados como `uuid`; PENDENTE retirado das seções 3 e 11 e do Sprint 0 |
 | A07 | Confirmado por leitura; risco e checagem de deploy passam a pedir a correção de `application-prod.properties` |
 | Rota do `GET` e status do emissor | `GET /emissao/documentos/{id}` e mapa de status em 9.2. **Diferença do parecer:** `ERRO` e `INUTILIZADO` vão para `ACAO_MANUAL`, e não `ERRO`, para cumprir N2 |
-| P05 | Explicita que o exemplo (b) é CM parcial e cai em `ACAO_MANUAL` |
+| P05 | **Superado na v4:** o CM parcial **substitui** a nota; `ACAO_MANUAL` só se a substituição for recusada. Texto da v3: o exemplo (b) cai em `ACAO_MANUAL` |
 
 ---
 
 ## 18. O que mudou na v4
+
+> Registro histórico, com a mesma regra da seção 16.
 
 | Decisão | Ajuste aplicado |
 |---|---|
@@ -934,12 +1099,37 @@ Sem estimativa de prazo. A ordem é por dependência.
 | P03 | Pesos por dia (D07, 6.3); `data_efetiva` na revisão e `data_inicio`/`data_fim` na obrigação, no lugar de competência e quantidade de meses; 6.2 reparte o mês da revisão; novos casos e testes. (a) e (c) não mudaram |
 | P04 | `dataFim` opcional; exemplo (b) refeito com fim em 31/12/2027; 12 meses vira variante |
 | P05 | CM parcial substitui a nota: `SUBSTITUIDA`, regras em 9.2, trabalho no emissor no Sprint 5. Substitui o que N5 e N6 previam só para CM total; `motivo` passa a valer para todo CM |
-| P06 | Lista fixa: cancelamento e crédito de serviço (D18) |
+| P06 | **Superado em 26/12/2026:** cancelamento, crédito de serviço **e toda revisão que gere CM** (D18). Texto da v4: só os dois primeiros |
 | P07 | D20, seção 7.1, `renovacao_meses`, `obrigacao.preco`, tipo `RENOVACAO`, rota e permissão de edição |
 | P08 | Sem restrição por plano |
 | P09 | Sem mudança |
 | P10 | Fora do MVP, sem mudança |
 
+---
+
+## 19. O que mudou na v5
+
+Achados do VALIDATOR sobre a v4. **Ajustes não revalidados.**
+
+| Achado | Gravidade | Ajuste aplicado |
+|---|---|---|
+| R1 | Bloqueador | `solicitar` e `aplicar` separados; a aprovação relê a revisão com a trava e não olha a chave (D21, 6.2) |
+| R2 | Bloqueador | Um AJUSTE por obrigação e revisão, somando correção e resíduo; resíduo do cancelamento rateado por `valor_alocado` (6.2, passo 7) |
+| R3 | Bloqueador | Emissão retida a partir de D enquanto pendente (seção 7, P11) |
+| R4 | Alta | Uma pendente por contrato (`ux_revisao_pendente`), que bloqueia as demais revisões; revalidação ao aprovar; 409 se a obrigação já foi encerrada (D22, 6.2.1) |
+| R5 | Alta | `GET /receita/revisoes` e `/{id}` com simulação; permissão `RECEITA_REVISAO_VISUALIZAR`; aba de pendências (seções 5 e 8) |
+| R6 | Alta | Expira em 15 dias, rota de desistência e destaque na tela (seções 5, 7 e 8, P12) |
+| R7 | Alta | `naturezaCredito` e `creditos[].obrigacaoId` (seção 5) |
+| R8 | Alta | INV por vencimento e par fiscal; parcelas mensais definidas (6.2.2) |
+| R9 | Alta | Add-on não passa do fim do contrato; `contrato.data_fim` recalculada a cada revisão (6.2.1, 6.2.3, 7.1, P13) |
+| R10 | Média | Tabela de validações, aplicada ao solicitar e ao aprovar (6.2.1) |
+| R11 | Média | Crédito acima do saldo diferido é recusado com 409 (6.2, passo 6, P14) |
+| R12 | Média | CM emitido no dia da aplicação; competência = `max(mês da emissão, A)` (6.2.2, P15) |
+| R13 | Média | CM sobre INV `NAO_APLICAVEL` nasce `NAO_APLICAVEL` (6.2.2, 9.2) |
+| R14 | Média | Transições para `CANCELADO` e `ENCERRADO` (6.2.3, 7.1) |
+| R15 | Média | Revisão `USO` é a fatura avulsa, sem rota nova (seções 5 e 12) |
+| R16 | Baixa | `decidido_por`, `decidido_em` e `motivo_decisao` em `revisao` (seção 3) |
+| R17 | Baixa | Trechos contraditórios das seções 16 a 18 marcados como superados |
 
 ---
 
