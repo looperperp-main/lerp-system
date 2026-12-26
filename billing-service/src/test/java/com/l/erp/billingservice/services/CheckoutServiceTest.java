@@ -85,6 +85,11 @@ class CheckoutServiceTest {
         assertThat(saved.getStatus()).isEqualTo(SubscriptionStatus.AGUARDANDO_PAGAMENTO);
         assertThat(saved.getAsaasSubscriptionId()).isEqualTo("sub_1");
         assertThat(saved.getTenantId()).isEqualTo(1L);
+        assertThat(saved.getPlanType()).isEqualTo("STARTER");
+        assertThat(saved.getBillingCycle()).isEqualTo("MONTHLY");
+        assertThat(saved.getValue()).isEqualByComparingTo("99.90");
+        assertThat(saved.getAsaasCustomerId()).isEqualTo("cus_1");
+        assertThat(saved.getCreatedAt()).isNotNull();
     }
 
     @Test

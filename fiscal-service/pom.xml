@@ -179,4 +179,50 @@
         </plugins>
     </build>
 
+    <profiles>
+        <!-- Teste de mutação (PIT), opt-in: ./mvnw test -pl fiscal-service -am -Pmutacao
+             Relatório em target/pit-reports/. Fora do verify/Jenkins/pre-push de propósito. -->
+        <profile>
+            <id>mutacao</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <version>1.31.1</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.pitest</groupId>
+                                <artifactId>pitest-junit5-plugin</artifactId>
+                                <version>1.2.3</version>
+                            </dependency>
+                        </dependencies>
+                        <executions>
+                            <execution>
+                                <phase>test</phase>
+                                <goals><goal>mutationCoverage</goal></goals>
+                            </execution>
+                        </executions>
+                        <configuration>
+                            <targetClasses>
+                                <param>com.l.erp.fiscalservice.services.*</param>
+                            </targetClasses>
+                            <targetTests>
+                                <param>com.l.erp.fiscalservice.services.*</param>
+                            </targetTests>
+                            <outputFormats>
+                                <param>HTML</param>
+                                <param>XML</param>
+                            </outputFormats>
+                            <timestampedReports>false</timestampedReports>
+                            <threads>4</threads>
+                            <!-- Baseline 100% (249/249, dez/2026); folga para mutantes equivalentes. -->
+                            <mutationThreshold>95</mutationThreshold>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
 </project>

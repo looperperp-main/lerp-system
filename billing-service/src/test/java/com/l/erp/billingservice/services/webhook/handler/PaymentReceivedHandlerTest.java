@@ -102,6 +102,47 @@ class PaymentReceivedHandlerTest {
         verify(subscriptionRepository, never()).findByAsaasSubscriptionId(any());
     }
 
+    @Test
+    void payment_clearsDunning_andRecordsPaymentMethod() {
+        Subscription sub = subscription(SubscriptionStatus.SUSPENSO, new BigDecimal("179.00"));
+        OffsetDateTime antes = OffsetDateTime.now().minusDays(1);
+        sub.setSuspendAt(antes);
+        sub.setCancelAt(antes);
+        sub.setReminderSentAt(antes);
+        sub.setGracePeriodExpiresAt(antes);
+        sub.setUpdatedAt(antes);
+        when(asaasGateway.getSubscription("sub_1"))
+                .thenReturn(new AsaasSubscriptionResponse("sub_1", "ACTIVE", LocalDate.of(2026, 7, 24)));
+        when(subscriptionRepository.findByAsaasSubscriptionId("sub_1")).thenReturn(Optional.of(sub));
+        AsaasWebhookPayload payload = payload("pay_1", "sub_1", new BigDecimal("179.00"));
+        payload.getPayment().setBillingType("PIX");
+
+        handler.handle(payload);
+
+        assertThat(sub.getSuspendAt()).isNull();
+        assertThat(sub.getCancelAt()).isNull();
+        assertThat(sub.getReminderSentAt()).isNull();
+        assertThat(sub.getGracePeriodExpiresAt()).isNull();
+        assertThat(sub.getUpdatedAt()).isAfter(antes);
+        assertThat(sub.getPaymentMethod()).isEqualTo("PIX");
+    }
+
+    @Test
+    void missingValueOnEitherSide_stillActivates() {
+        Subscription semValorNoPayload = subscription(SubscriptionStatus.AGUARDANDO_PAGAMENTO, new BigDecimal("179.00"));
+        Subscription semValorNoBanco = subscription(SubscriptionStatus.AGUARDANDO_PAGAMENTO, null);
+        when(asaasGateway.getSubscription("sub_1"))
+                .thenReturn(new AsaasSubscriptionResponse("sub_1", "ACTIVE", LocalDate.of(2026, 7, 24)));
+        when(subscriptionRepository.findByAsaasSubscriptionId("sub_1"))
+                .thenReturn(Optional.of(semValorNoPayload), Optional.of(semValorNoBanco));
+
+        handler.handle(payload("pay_1", "sub_1", null));
+        handler.handle(payload("pay_2", "sub_1", new BigDecimal("179.00")));
+
+        assertThat(semValorNoPayload.getStatus()).isEqualTo(SubscriptionStatus.ATIVA);
+        assertThat(semValorNoBanco.getStatus()).isEqualTo(SubscriptionStatus.ATIVA);
+    }
+
     private static Subscription subscription(String status, BigDecimal value) {
         Subscription s = new Subscription();
         s.setTenantId(1L);

@@ -1308,4 +1308,209 @@ class MotorFiscalServiceTest {
                 .regimeEmpresa(Constants.REGIME_LUCRO_REAL)
                 .splitPaymentAplicavel(splitAplicavel).build();
     }
+
+    // ── Lacunas apontadas pelo teste de mutação (PIT) ──────────────────────────────────────────
+
+    private static MotorFiscalService motorCom(TabelaFiscalFake tabela) {
+        return new MotorFiscalService(tabela, new SplitPaymentProperties(false, Set.of()),
+                new BaseIbsCbsProperties(false));
+    }
+
+    private static MotorFiscalRequest.MotorFiscalRequestBuilder servicoSistemas(String valor, LocalDate competencia) {
+        return MotorFiscalRequest.builder()
+                .cfop("5933").codigoServico("1.01").cClassTrib("000001").ibgeLocalPrestacao(SP)
+                .valorOperacao(new BigDecimal(valor)).dataCompetencia(competencia)
+                .regimeEmpresa(Constants.REGIME_LUCRO_REAL);
+    }
+
+    private static MotorFiscalRequest.MotorFiscalRequestBuilder vendaInterestadualNaoContribuinte() {
+        return itemDocumento().dataCompetencia(LocalDate.of(2029, 3, 15))
+                .ufOrigem("SP").ufDestino("MG").indFinal("1").indIEDest("9");
+    }
+
+    private static void assertCodigo(String codigo, MotorFiscalService alvo, MotorFiscalRequest req) {
+        assertEquals(codigo, assertThrows(FiscalException.class, () -> alvo.calcular(req, null)).getCodigo());
+    }
+
+    private static boolean temLinha(OperacaoFiscalDTO r, String prefixo) {
+        return r.getMemoriaCalculo().stream().anyMatch(l -> l.startsWith(prefixo));
+    }
+
+    private DocumentoFiscalDTO documentoDeUmItem(DocumentoFiscalRequest.DocumentoFiscalRequestBuilder doc) {
+        return motor.calcularDocumento(doc.itens(java.util.List.of(itemDocumento().build())).build(), null);
+    }
+
+    private static void assertRateio(DocumentoFiscalDTO d, String base, String frete, String seguro,
+                                     String outras, String desconto) {
+        assertValor(base, d.baseCalculo());
+        assertTrue(d.itens().get(0).getMemoriaCalculo().contains(Constants.FISCAL_MEMORIA_RATEIO_DOCUMENTO
+                .formatted(new BigDecimal(frete), new BigDecimal(seguro),
+                        new BigDecimal(outras), new BigDecimal(desconto))));
+    }
+
+    @Test
+    void documento_cadaComponenteDoCabecalhoIsolado_entraNaBaseENaMemoria() {
+        BigDecimal dez = new BigDecimal("10.00");
+        assertRateio(documentoDeUmItem(DocumentoFiscalRequest.builder().valorFrete(dez)),
+                "110", "10.00", "0", "0", "0");
+        assertRateio(documentoDeUmItem(DocumentoFiscalRequest.builder().valorSeguro(dez)),
+                "110", "0", "10.00", "0", "0");
+        assertRateio(documentoDeUmItem(DocumentoFiscalRequest.builder().valorOutrasDespesas(dez)),
+                "110", "0", "0", "10.00", "0");
+        assertRateio(documentoDeUmItem(DocumentoFiscalRequest.builder().valorDesconto(dez)),
+                "90", "0", "0", "0", "10.00");
+    }
+
+    @Test
+    void documento_semComponenteNoCabecalho_naoRegistraRateio() {
+        OperacaoFiscalDTO semRateio = motor.calcular(itemDocumento().build(), null);
+
+        assertEquals(semRateio.getMemoriaCalculo(),
+                documentoDeUmItem(DocumentoFiscalRequest.builder()).itens().get(0).getMemoriaCalculo());
+    }
+
+    @Test
+    void semCobertura_naSaidaENaEntrada_lancaFiscalException() {
+        assertCodigo(Constants.FISCAL_REGIME_SEM_ALIQUOTA_CBS, motor,
+                itemDocumento().regimeEmpresa("INEXISTENTE").build());
+        assertCodigo(Constants.FISCAL_REGIME_SEM_ALIQUOTA_CBS, motor,
+                itemDocumento().cfop("1102").regimeEmpresa("INEXISTENTE").build());
+        assertCodigo(Constants.FISCAL_VIGENCIA_SEM_COBERTURA, motor,
+                itemDocumento().cfop("1102").ibgeDestino("9999999").build());
+        assertCodigo(Constants.FISCAL_VIGENCIA_SEM_COBERTURA, motorCom(new TabelaFiscalFake() {
+            @Override
+            public java.util.Optional<com.l.erp.fiscalservice.services.fiscal.TransicaoAno> transicao(int ano) {
+                return java.util.Optional.empty();
+            }
+        }), itemDocumento().build());
+    }
+
+    @Test
+    void semCobertura_noLegado_lancaFiscalException() {
+        assertCodigo(Constants.FISCAL_ISS_SEM_COBERTURA, motorCom(new TabelaFiscalFake() {
+            @Override
+            public java.util.Optional<com.l.erp.fiscalservice.services.fiscal.AliquotaIss> aliquotaIss(
+                    String ibge, String item, LocalDate competencia) {
+                return java.util.Optional.empty();
+            }
+        }), servicoSistemas("1000", LocalDate.of(2029, 3, 15)).build());
+
+        // Falta só a alíquota interna do DESTINO (MG→MG); a interestadual segue resolvendo.
+        assertCodigo(Constants.FISCAL_ICMS_SEM_COBERTURA, motorCom(new TabelaFiscalFake() {
+            @Override
+            public java.util.Optional<com.l.erp.fiscalservice.services.fiscal.RegimeIcms> aliquotaIcms(
+                    String tenant, String ncm, String origem, String destino, LocalDate competencia) {
+                return "MG".equals(origem) ? java.util.Optional.empty()
+                        : super.aliquotaIcms(tenant, ncm, origem, destino, competencia);
+            }
+        }), vendaInterestadualNaoContribuinte().build());
+
+        assertCodigo(Constants.FISCAL_DIFAL_SEM_COBERTURA, motorCom(new TabelaFiscalFake() {
+            @Override
+            public java.util.Optional<String> metodoBaseDifal(String uf, LocalDate competencia) {
+                return java.util.Optional.empty();
+            }
+        }), vendaInterestadualNaoContribuinte().build());
+    }
+
+    @Test
+    void retencaoSemAliquota_lancaFiscalException() {
+        MotorFiscalService semRetencao = motorCom(new TabelaFiscalFake() {
+            @Override
+            public java.util.Optional<com.l.erp.fiscalservice.services.fiscal.AliquotaRetencao> retencao(
+                    String tenant, String tributo) {
+                return java.util.Optional.empty();
+            }
+        });
+
+        assertCodigo(Constants.FISCAL_TRIBUTO_SEM_ALIQUOTA_RETENCAO, semRetencao,
+                servicoSistemas("1000", COMP).reterIrrf(true).build());
+        assertCodigo(Constants.FISCAL_TRIBUTO_SEM_ALIQUOTA_RETENCAO, semRetencao,
+                servicoSistemas("1000", COMP).reterCsrf(true).build());
+        assertCodigo(Constants.FISCAL_TRIBUTO_SEM_ALIQUOTA_RETENCAO, semRetencao,
+                servicoSistemas("1000", COMP).reterInss(true).build());
+    }
+
+    @Test
+    void retencao_exatamenteNoPiso_dispensa() {
+        // IRRF: 500 * 1,50% = 7,50 + 2,50 já acumulado = 10,00 (o piso).
+        assertNull(motor.calcular(servicoSistemas("500", COMP).reterIrrf(true)
+                .valorAcumuladoMesIrrf(new BigDecimal("2.50")).build(), null).getValorIrrf());
+
+        MotorFiscalService inssComPiso = motorCom(new TabelaFiscalFake() {
+            @Override
+            public java.util.Optional<com.l.erp.fiscalservice.services.fiscal.AliquotaRetencao> retencao(
+                    String tenant, String tributo) {
+                return java.util.Optional.of(new com.l.erp.fiscalservice.services.fiscal.AliquotaRetencao(
+                        new BigDecimal("11.00"), new BigDecimal("1000.00")));
+            }
+        });
+        assertNull(inssComPiso.calcular(servicoSistemas("1000", COMP).reterInss(true).build(), null)
+                .getValorInss());
+    }
+
+    @Test
+    void memoria_issRetido_distingueComESemIssLegado() {
+        assertTrue(temLinha(motor.calcular(servicoSistemas("300", LocalDate.of(2029, 3, 15))
+                .issRetidoNaFonte(true).build(), null), "ISS retido na fonte pelo tomador: "));
+        assertTrue(temLinha(motor.calcular(servicoSistemas("300", COMP)
+                .issRetidoNaFonte(true).build(), null), "ISS retido na fonte: sem ISS legado"));
+    }
+
+    @Test
+    void memoria_avisosDeReferenciaERegimePadrao() {
+        assertTrue(motor.calcular(servicoSistemas("300", LocalDate.of(2029, 3, 15)).build(), null)
+                .getMemoriaCalculo().contains(Constants.FISCAL_AVISO_ALIQUOTA_REFERENCIA.formatted(SP)));
+        assertTrue(motor.calcular(itemDocumento().build(), null).getMemoriaCalculo()
+                .contains(Constants.FISCAL_AVISO_REGIME_PADRAO
+                        .formatted(Constants.FISCAL_TIPO_CODIGO_NCM, "84713012")));
+    }
+
+    @Test
+    void memoria_fcpSoApareceQuandoHaAliquota() {
+        LocalDate transicao = LocalDate.of(2029, 3, 15);
+
+        assertTrue(temLinha(motor.calcular(itemDocumento().dataCompetencia(transicao)
+                .ufOrigem("RJ").ufDestino("RJ").build(), null), "FCP: "));
+        assertFalse(temLinha(motor.calcular(itemDocumento().dataCompetencia(transicao)
+                .ufOrigem("SP").ufDestino("SP").build(), null), "FCP: "));
+    }
+
+    @Test
+    void memoria_creditoProporcionalSoQuandoDeclarado() {
+        assertTrue(temLinha(motor.calcular(itemDocumento().cfop("1102")
+                .percentualSaidaDesonerada(new BigDecimal("40")).build(), null), "Crédito proporcional: 40%"));
+        assertFalse(temLinha(motor.calcular(itemDocumento().cfop("1102").build(), null),
+                "Crédito proporcional"));
+    }
+
+    @Test
+    void pisCofins_percentuaisEMemoria_soNoCumulativo() {
+        LocalDate ano2026 = LocalDate.of(2026, 3, 15);
+
+        OperacaoFiscalDTO presumido = motor.calcular(itemDocumento().dataCompetencia(ano2026)
+                .ufOrigem("SP").ufDestino("SP").regimeEmpresa(Constants.REGIME_LUCRO_PRESUMIDO).build(), null);
+        assertEquals(Constants.FISCAL_PIS_CUMULATIVO_PCT, presumido.getPercentualPis());
+        assertEquals(Constants.FISCAL_COFINS_CUMULATIVO_PCT, presumido.getPercentualCofins());
+        assertTrue(presumido.getMemoriaCalculo().contains(Constants.FISCAL_MEMORIA_PIS_COFINS_CUMULATIVO
+                .formatted(presumido.getValorPis(), presumido.getValorCofins())));
+
+        OperacaoFiscalDTO real = motor.calcular(itemDocumento().dataCompetencia(ano2026)
+                .ufOrigem("SP").ufDestino("SP").build(), null);
+        assertNull(real.getPercentualPis());
+        assertNull(real.getPercentualCofins());
+    }
+
+    @Test
+    void listarCClassTribServico_repassaATabela() {
+        var opcao = new com.l.erp.fiscalservice.services.fiscal.TabelaFiscal.CClassTribOpcao("000001", "Integral");
+        MotorFiscalService alvo = motorCom(new TabelaFiscalFake() {
+            @Override
+            public java.util.List<CClassTribOpcao> cClassTribsServico() {
+                return java.util.List.of(opcao);
+            }
+        });
+
+        assertEquals(java.util.List.of(opcao), alvo.listarCClassTribServico());
+    }
 }

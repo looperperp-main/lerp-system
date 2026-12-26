@@ -65,7 +65,15 @@ class TabelaFiscalJdbcTest {
             """
             CREATE TABLE fiscal.servico_cclasstrib (
                 item_lc116 varchar(10) NOT NULL,
-                cclasstrib varchar(10) NOT NULL)
+                cclasstrib varchar(10) NOT NULL,
+                nome_cclasstrib varchar(200))
+            """,
+            """
+            CREATE TABLE fiscal.difal_uf (
+                uf char(2) NOT NULL,
+                metodo_base varchar(20) NOT NULL,
+                vigente_de date NOT NULL,
+                vigente_ate date)
             """,
             """
             CREATE TABLE fiscal.aliq_ibs_municipio (
@@ -170,9 +178,14 @@ class TabelaFiscalJdbcTest {
             """,
             // Como no Anexo VIII: item COM zero à esquerda ('04.01'), ao contrário da LC 116.
             """
-            INSERT INTO fiscal.servico_cclasstrib (item_lc116, cclasstrib) VALUES
-                ('04.01', '200029'),
-                ('04.22', '011002')
+            INSERT INTO fiscal.servico_cclasstrib (item_lc116, cclasstrib, nome_cclasstrib) VALUES
+                ('04.01', '200029', 'Saúde'),
+                ('04.22', '011002', 'Planos')
+            """,
+            """
+            INSERT INTO fiscal.difal_uf VALUES
+                ('MG', 'UNICA', DATE '2026-01-01', NULL),
+                ('BA', 'DUPLA', DATE '2020-01-01', DATE '2025-12-31')
             """,
             // 2033 = regime permanente, alíquotas de referência reais do portal do piloto CBS.
             // '0000000' é a linha-base de referência (fiscal-023); '3552502' finge ter publicado
@@ -690,5 +703,19 @@ class TabelaFiscalJdbcTest {
     void resolverCfop_remessaAmostra_soTemLinhaInterestadual() {
         assertEquals("6911", tabela.resolverCfop(Constants.NATUREZA_OPERACAO_REMESSA_AMOSTRA, "SP", "RJ").orElseThrow());
         assertTrue(tabela.resolverCfop(Constants.NATUREZA_OPERACAO_REMESSA_AMOSTRA, "SP", "SP").isEmpty());
+    }
+
+    @Test
+    void cClassTribsServico_listaCodigoENomeOrdenados() {
+        assertEquals(java.util.List.of(
+                        new TabelaFiscal.CClassTribOpcao("011002", "Planos"),
+                        new TabelaFiscal.CClassTribOpcao("200029", "Saúde")),
+                tabela.cClassTribsServico());
+    }
+
+    @Test
+    void metodoBaseDifal_respeitaVigencia() {
+        assertEquals("UNICA", tabela.metodoBaseDifal("MG", HOJE).orElseThrow());
+        assertTrue(tabela.metodoBaseDifal("BA", HOJE).isEmpty());
     }
 }

@@ -57,6 +57,7 @@ class DunningServiceTest {
         service.run();
 
         assertThat(s.getReminderSentAt()).isNotNull();
+        assertThat(s.getUpdatedAt()).isEqualTo(s.getReminderSentAt());
         verify(subscriptionRepository).save(s);
         verify(kafkaProducer, never()).sendSubscriptionSuspended(anyLong());
         verify(kafkaProducer, never()).sendSubscriptionCancelled(anyLong());
@@ -71,6 +72,8 @@ class DunningServiceTest {
         service.run();
 
         assertThat(s.getStatus()).isEqualTo(SubscriptionStatus.SUSPENSO);
+        assertThat(s.getSuspendedAt()).isNotNull();
+        assertThat(s.getUpdatedAt()).isEqualTo(s.getSuspendedAt());
         verify(kafkaProducer).sendSubscriptionSuspended(7L);
     }
 
@@ -88,6 +91,8 @@ class DunningServiceTest {
 
         assertThat(s.getStatus()).isEqualTo(SubscriptionStatus.CANCELADO);
         assertThat(c.getStatus()).isEqualTo("CANCELADO");
+        assertThat(s.getCancelledAt()).isNotNull();
+        assertThat(s.getUpdatedAt()).isEqualTo(s.getCancelledAt());
         ArgumentCaptor<List<Commission>> captor = ArgumentCaptor.forClass(List.class);
         verify(commissionRepository).saveAll(captor.capture());
         assertThat(captor.getValue()).containsExactly(c);

@@ -25,7 +25,9 @@ class RecurrentCommissionStrategyTest {
     void build_monthlyCycle_baseValueEqualsSubscriptionValue() {
         Subscription sub = subscription("MONTHLY", new BigDecimal("179.00"));
 
-        Commission c = strategy.build(command(new BigDecimal("17.90")), sub);
+        CommissionGenerationCommand command = command(new BigDecimal("17.90"));
+        Commission c = strategy.build(command, sub);
+        assertThat(c.getPartnerId()).isEqualTo(command.partnerId());
 
         // base_value é a mensalidade da própria subscription; amount vem PRONTO do partner (não recalcula a taxa)
         assertThat(c.getBaseValue()).isEqualByComparingTo("179.00");

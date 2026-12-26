@@ -92,6 +92,17 @@ class CommissionPayoutServiceTest {
         verify(commissionRepository, never()).saveAll(anyList());
     }
 
+    @Test
+    void zeroTotal_doesNotCreateTransfer() {
+        when(commissionRepository.findByStatusAndPeriod(CommissionStatus.PENDENTE, "2026-06"))
+                .thenReturn(List.of(commission(BigDecimal.ZERO)));
+        when(partnerPayoutReader.find(partnerId)).thenReturn(Optional.of(new PartnerPayoutInfo("chave", "EVP")));
+
+        service.processPayouts(period);
+
+        verify(asaasGateway, never()).createPixTransfer(any(), any(), any(), any(), any());
+    }
+
     private Commission commission(BigDecimal amount) {
         Commission c = new Commission();
         c.setPartnerId(partnerId);

@@ -56,6 +56,10 @@ class WebhookLogServiceTest {
         assertThat(result.getStatus()).isEqualTo(Constants.WEBHOOK_RECEBIDO);
         assertThat(result.getAsaasEventId()).isEqualTo("evt_2");
         assertThat(result.getReceivedAt()).isNotNull();
+        assertThat(result.getEventType()).isEqualTo("PAYMENT_RECEIVED");
+        assertThat(result.getAsaasPaymentId()).isEqualTo("pay_1");
+        assertThat(result.getAsaasSubscriptionId()).isEqualTo("sub_1");
+        assertThat(result.getPayload()).isEqualTo("{}");
     }
 
     @Test
