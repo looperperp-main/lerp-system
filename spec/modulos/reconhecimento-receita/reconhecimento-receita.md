@@ -2,7 +2,7 @@
 
 **Última atualização:** 26 de dezembro de 2026
 
-> **Estado:** proposta. Nada implementado, compilado ou testado. Plano na **v9**: a v5 resolveu os 17 achados (R1 a R17) do VALIDATOR, a v6 aplicou as decisões P11 a P15, a v7, os complementos do dono (seção 21), a v8, a nova regra de aprovação e a da fatura `A_VISTA` (seção 22), e a v9, os achados N1 a N9 do VALIDATOR sobre a v8 (seção 23). **A v9 não foi revalidada:** conferir as mudanças dela ao implementar, a começar pelo DDL no Sprint 1.
+> **Estado:** proposta. Nada implementado, compilado ou testado. Plano na **v9**: a v5 resolveu os 17 achados (R1 a R17) do VALIDATOR, a v6 aplicou as decisões P11 a P15, a v7, os complementos do dono (seção 21), a v8, a nova regra de aprovação e a da fatura `A_VISTA` (seção 22), e a v9, os achados N1 a N9 do VALIDATOR sobre a v8 (seção 23). O VALIDATOR conferiu a v9 (N1 a N9 resolvidos, Sprint 1 liberado) e achou um ponto, já corrigido em `valor_a_reembolsar`. DDL e SQL nunca foram executados.
 >
 > **Confirmado em 26/12/2026:** os 240 do upgrade (seção 6.6) são o preço dos 9 meses restantes; passa por aprovação toda revisão em que o cliente passe a pagar menos, com ou sem CM, e toda revisão com crédito ou desconto informado (P06).
 >
@@ -10,7 +10,7 @@
 
 26 de dezembro de 2026. Nada foi compilado, executado nem testado.
 
-Os ajustes N1 a N6 (seção 17), as decisões do dono do produto (seção 18) os ajustes R1 a R17 (seção 19) as decisões P11 a P15 (seção 20) os complementos das seções 21 e 22 e os achados da seção 23 foram aplicados. O VALIDATOR revisou até a v8; os ajustes da v9 **não foram revalidados**. A tabela de validação abaixo se refere à v1 e à v2. Nos itens D sem dependência de código, EXISTE significa que o pressuposto é compatível com o código. Caminhos abreviados: OPS = operacoes-service/src/main/java/com/l/erp/operacoesservice; EMI = emissao-fiscal-service/src/main/java/com/l/erp/emissaofiscalservice; LB = liquibase-service/src/main/resources/db/changelog; CONST = common/.../util/Constants.java.
+Os ajustes N1 a N6 (seção 17), as decisões do dono do produto (seção 18) os ajustes R1 a R17 (seção 19) as decisões P11 a P15 (seção 20) os complementos das seções 21 e 22 e os achados da seção 23 foram aplicados. O VALIDATOR revisou até a v9; os ajustes da v9 **não foram revalidados**. A tabela de validação abaixo se refere à v1 e à v2. Nos itens D sem dependência de código, EXISTE significa que o pressuposto é compatível com o código. Caminhos abreviados: OPS = operacoes-service/src/main/java/com/l/erp/operacoesservice; EMI = emissao-fiscal-service/src/main/java/com/l/erp/emissaofiscalservice; LB = liquibase-service/src/main/resources/db/changelog; CONST = common/.../util/Constants.java.
 
 ---
 
@@ -350,7 +350,7 @@ Contrato de `receita.documento.emitido` (chave = `documento_id`), a publicar qua
 | Consumidor | O operacoes hoje só produz. O Sprint 5 inclui a configuração de consumer com DLT, no padrão do cadastro (A02) |
 | Evento sem documento correspondente | Ignorar: o tópico também carrega notas de pedidos |
 | Evento repetido ou fora de ordem | Atualizar pelo estado do emissor; a consulta periódica (seção 9.2) corrige o que se perdeu |
-| `valor_a_reembolsar` | Saldo credor do cliente: `max(0, Σ valor_pago − (Σ INV − Σ CM))` do contrato, com INV `EMITIDO` ou de vencimento até a data efetiva e todo CM não cancelado. Vale para **toda revisão com crédito** (P14). No MVP sai na simulação e na resposta da API |
+| `valor_a_reembolsar` | Saldo credor do cliente: `max(0, Σ valor_pago − (Σ INV − Σ CM))` do contrato, com INV não `CANCELADO`, `EMITIDO` ou de vencimento até a data efetiva, e todo CM não cancelado. Vale para **toda revisão com crédito** (P14). No MVP sai na simulação e na resposta da API. **Teste:** `MENSAL` de 10, três meses pagos, cancelamento em 01/04 com crédito de 10 em março ⇒ 10,00 (a fatura de 01/04, cancelada, não entra na soma) |
 | Dados pessoais | Só IDs |
 | Lançamentos contábeis | Sem evento no MVP: não há consumidor (V14) |
 
@@ -1161,7 +1161,7 @@ Sem estimativa de prazo. A ordem é por dependência.
 | Sprint | Entrega | Pronto quando |
 |---|---|---|
 | 0 | Decisões tomadas (seção 10); P02 segue pendente, sem travar | Nenhum bloqueador aberto |
-| 1. Núcleo | Conferência das mudanças da v9 (seção 23), não revalidadas; changelog `receita-schema-001`; rascunho e ativação; `ratear` com pesos por dia; contrato, obrigação e ativação (revisão 0); `auth-schema-026` com concessão; rota no gateway e CORS; `"receita"` em `EXPORT_SCHEMAS`; Testcontainers/Failsafe no módulo (A04) | Exemplo (a) gera 12 linhas de 10,00; 100/12 fecha em 100,00; 15/01 a 14/01 gera 5,48 · 11 × 10,00 · 4,52; tenant A não lê dados do B; proprietário existente acessa |
+| 1. Núcleo | Changelog `receita-schema-001`; rascunho e ativação; `ratear` com pesos por dia; contrato, obrigação e ativação (revisão 0); `auth-schema-026` com concessão; rota no gateway e CORS; `"receita"` em `EXPORT_SCHEMAS`; Testcontainers/Failsafe no módulo (A04) | Exemplo (a) gera 12 linhas de 10,00; 100/12 fecha em 100,00; 15/01 a 14/01 gera 5,48 · 11 × 10,00 · 4,52; tenant A não lê dados do B; proprietário existente acessa |
 | 2. Fatura e fechamento | `@EnableScheduling`; emissão diária, lançamentos, fechamento mensal, auditoria com `SYSTEM_ACTOR_ID` | Exemplo (a) completo; job executado duas vezes, ou em paralelo, gera os mesmos lançamentos |
 | 3. Revisões | Algoritmo da seção 6, simulação, CM, solicitar, aprovar, reprovar, desistir e expirar, consulta de pendências, retenção da emissão, CM agendado, excedente da P14, extensão do contrato (6.2.4), redução de fatura `MENSAL` e desconto em fatura não emitida, regra de aprovação (6.2.5), `USO` com pendência, renovação e encerramento (7.1) | Exemplos (b), (c) e todas as variantes; revisão no meio do mês e retroativa; todos os tipos do requisito 3; invariante do passo 8 em todos; renovação executada duas vezes cria um só período; aprovar duas vezes aplica uma só; exemplos da 6.2 e da 6.2.2 conferem |
 | 4. Relatórios e tela | Relatório, CSV, telas do tenant, aba de pendências e alerta de cancelamento parado, aviso de renovação, implantação de contratos em andamento | Relatório bate com a soma dos lançamentos nos três exemplos; escopo "só contratos" visível |
