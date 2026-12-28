@@ -311,7 +311,7 @@ public class EmissaoFaturamentoService {
         exigir(cClassTrib, produto.nome(), "classificação tributária (cClassTrib)");
         BigDecimal base = item.getValorTotal();
         // PIS/COFINS vêm do snapshot (cálculo do fiscal-service, spec/fiscal/pis-cofins-difal-calculo.md §4). Sem eles
-        // (regime especial, Lucro Real, competência após 2026 ou snapshot antigo) a nota não sai com tributo inventado.
+        // (regime especial, Lucro Real, competência a partir de 01/03/2027 ou snapshot antigo) a nota não sai com tributo inventado.
         if (s.getCstPisCofins() == null) {
             throw new BusinessException(
                     String.format(Constants.EMISSAO_ERRO_SNAPSHOT_SEM_PIS_COFINS, produto.nome()),

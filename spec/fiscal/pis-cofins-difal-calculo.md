@@ -1,6 +1,10 @@
 # Cálculo real de PIS/COFINS (Lucro Presumido) e DIFAL/FCP no `fiscal-service`
 
-> Última atualização: 6 de dezembro de 2026
+> Última atualização: 28 de dezembro de 2026
+>
+> **28/12/2026:** a cobrança da reforma passou para 01/03/2027. PIS/COFINS valem até 28/02/2027
+> (`Constants.FISCAL_INICIO_COBRANCA_REFORMA` + `fiscal-schema-021`, **não testado**). Onde este
+> documento diz "só 2026" ou "competência ≤ 2026", leia "até 28/02/2027".
 
 Status: **Fase A (PIS/COFINS) implementada em código em 6/12/2026, NÃO
 testada** — motor (`fiscal-service`) calcula cumulativo/Lucro Presumido; o
@@ -101,7 +105,7 @@ As duas são independentes; A pode ir sozinha.
 Só quando **todas** valem; fora disso os campos saem `null` (e a guarda da
 emissão faz o resto):
 
-- `transicao(ano).pisCofinsVigente()` (competência ≤ 2026);
+- `transicao(ano).pisCofinsVigente()` (competência até 28/02/2027);
 - saída (`!entrada` — Lucro Presumido não tem crédito);
 - produto (`ncm` preenchido; serviço fica fora desta fase, §7);
 - `regimeEmpresa == Constants.REGIME_LUCRO_PRESUMIDO`;
@@ -158,7 +162,7 @@ de `cClassTrib`/retenção:
 | `zerado()` (alíquota zero / monofásico de IBS/CBS) | a desoneração de IBS/CBS não implica a de PIS/COFINS; calcular 3,65% ali seria chute. `null` + aviso ⇒ bloqueio na emissão |
 | Entrada | LP não credita |
 | Serviço | fora desta fase (§7) |
-| competência ≥ 2027 | tributo extinto — **não** é aviso, é ausência normal |
+| competência ≥ 01/03/2027 | tributo extinto — **não** é aviso, é ausência normal |
 
 O aviso `FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA` deixa de sair quando o
 PIS/COFINS foi calculado (Lucro Presumido produto); continua saindo nos demais

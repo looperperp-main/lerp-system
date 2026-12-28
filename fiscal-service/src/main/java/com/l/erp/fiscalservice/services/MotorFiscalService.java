@@ -354,18 +354,20 @@ public class MotorFiscalService {
         // competência do IBS/CBS. Mesmo princípio de vigência sem cobertura de FISCAL_VIGENCIA_SEM_COBERTURA.
         TransicaoAno transicao = tabela.transicao(ano)
                 .orElseThrow(() -> new FiscalException(Constants.FISCAL_VIGENCIA_SEM_COBERTURA));
-        Legado legado = calcularLegado(req, servico, valorTributavel, transicao, tenantId, memoria);
+        boolean pisCofinsVigente = transicao.pisCofinsVigente()
+                && req.getDataCompetencia().isBefore(Constants.FISCAL_INICIO_COBRANCA_REFORMA);
+        Legado legado = calcularLegado(req, servico, valorTributavel, transicao, pisCofinsVigente, tenantId, memoria);
 
         // PASSO 4 — IS antes do IBS/CBS (incide sobre o valor bruto, sem redução)
         BigDecimal aliqIs = servico ? BigDecimal.ZERO
                 : tabela.aliquotaIs(req.getNcm(), req.getDataCompetencia()).orElse(BigDecimal.ZERO);
         BigDecimal valorIs = pct(valorTributavel, aliqIs);
 
-        // PIS/COFINS cumulativo (spec/fiscal/pis-cofins-difal-calculo.md §4): só em 2026 e Lucro
+        // PIS/COFINS cumulativo (spec/fiscal/pis-cofins-difal-calculo.md §4): só até 28/02/2027 e Lucro
         // Presumido (produto ou serviço). Base = valor tributável − ICMS próprio destacado (STF Tema
         // 69); IBS/CBS/IS não entram. Calculado ANTES da base de IBS/CBS porque, com a flag
         // fiscal.base-ibs-cbs.excluir-tributos-legado, PIS/COFINS saem dessa base.
-        boolean pisCofins = transicao.pisCofinsVigente() && calculaPisCofins(req);
+        boolean pisCofins = pisCofinsVigente && calculaPisCofins(req);
         BigDecimal basePisCofins = pisCofins ? valorTributavel.subtract(ouZero(legado.icms())) : null;
         BigDecimal valorPis = pisCofins ? pct(basePisCofins, Constants.FISCAL_PIS_CUMULATIVO_PCT) : null;
         BigDecimal valorCofins = pisCofins ? pct(basePisCofins, Constants.FISCAL_COFINS_CUMULATIVO_PCT) : null;
@@ -663,17 +665,18 @@ public class MotorFiscalService {
      * ICMS (produto) ou ISS (serviço) proporcional ao remanescente da transição (fatia 3c) — o
      * motor MULTIPLICA o tributo cheio pelo {@code pctRemanescente} da competência; nunca os
      * dois juntos, já que produto x serviço são mutuamente exclusivos desde o PASSO 0.
-     * PIS/COFINS (vigente só em 2026) fica de fora por decisão de escopo (item 7.9): o art. 348 da
+     * PIS/COFINS (vigente até 28/02/2027) fica de fora por decisão de escopo (item 7.9): o art. 348 da
      * LC 214/2025 dispensa o recolhimento de IBS/CBS no ano de teste para quem cumpre as obrigações
      * acessórias, e exige PIS/COFINS integral do mesmo jeito — não há compensação para calcular numa
      * nota isolada, só na apuração multi-competência de quem descumprir, que fica fora do fiscal-service.
      */
     private Legado calcularLegado(MotorFiscalRequest req, boolean servico, BigDecimal valorTributavel,
-                                   TransicaoAno transicao, String tenantId, List<String> memoria) {
+                                   TransicaoAno transicao, boolean pisCofinsVigente,
+                                   String tenantId, List<String> memoria) {
         if (transicao.pctRemanescente().signum() == 0) {
             return Legado.NENHUM;
         }
-        if (transicao.pisCofinsVigente()) {
+        if (pisCofinsVigente) {
             if (Boolean.TRUE.equals(req.getPisCofinsRegimeEspecial())) {
                 memoria.add(Constants.FISCAL_AVISO_PIS_COFINS_REGIME_ESPECIAL);
             } else if (!calculaPisCofins(req)) {

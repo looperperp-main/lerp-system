@@ -10,6 +10,6 @@ import java.math.BigDecimal;
  * o degrau do ano é o motor, e por isso a matriz não precisa ser recarregada todo ano.
  *
  * <p>{@code pisCofinsVigente} é boolean e não percentual: PIS/COFINS não têm curva, são extintos de
- * uma vez em 2027 — só a competência de 2026 (e retroativo) os tem.
+ * uma vez em 01/03/2027. A flag é por ano (true em 2026 e 2027); o motor corta dentro de 2027.
  */
 public record TransicaoAno(BigDecimal pctRemanescente, boolean pisCofinsVigente) {}

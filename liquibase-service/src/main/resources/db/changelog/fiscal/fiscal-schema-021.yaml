@@ -1,0 +1,42 @@
+databaseChangeLog:
+
+  # Transição de janeiro a março de 2027: a cobrança da reforma passou de 01/01 para 01/03/2027.
+  # Roteiro: spec/fiscal/roteiro-teste-transicao-marco-2027.md
+  - changeSet:
+      id: fiscal-058-cbs-2027-10-4
+      author: vitor-fernandes
+      comment: CBS 2027 = 10,4% (referência 10,5% da Res. SF 61/2026 menos 0,1 p.p.). Só 2027.
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: UPDATE fiscal.aliq_cbs_regime SET aliquota_pct = 10.4000 WHERE ano_vigencia = 2027 AND aliquota_pct = 8.4000;
+      rollback:
+        - sql:
+            dbms: postgresql
+            sql: UPDATE fiscal.aliq_cbs_regime SET aliquota_pct = 8.4000 WHERE ano_vigencia = 2027 AND aliquota_pct = 10.4000;
+
+  - changeSet:
+      id: fiscal-059-is-vigente-marco-2027
+      author: vitor-fernandes
+      comment: Imposto Seletivo só é cobrado a partir de 01/03/2027
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: UPDATE fiscal.aliq_is_ncm SET vigente_de = DATE '2027-03-01' WHERE vigente_de = DATE '2027-01-01';
+      rollback:
+        - sql:
+            dbms: postgresql
+            sql: UPDATE fiscal.aliq_is_ncm SET vigente_de = DATE '2027-01-01' WHERE vigente_de = DATE '2027-03-01';
+
+  - changeSet:
+      id: fiscal-060-pis-cofins-vigente-2027
+      author: vitor-fernandes
+      comment: PIS/COFINS devidos até 28/02/2027; o corte dentro do ano é do motor (FISCAL_INICIO_COBRANCA_REFORMA)
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: UPDATE fiscal.transicao_ano SET pis_cofins_vigente = true WHERE ano = 2027;
+      rollback:
+        - sql:
+            dbms: postgresql
+            sql: UPDATE fiscal.transicao_ano SET pis_cofins_vigente = false WHERE ano = 2027;

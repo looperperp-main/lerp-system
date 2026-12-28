@@ -196,14 +196,14 @@ class TabelaFiscalJdbcTest {
             "INSERT INTO fiscal.aliq_cbs_regime VALUES ('LUCRO_REAL', 2033, 8.5000)",
             """
             INSERT INTO fiscal.aliq_is_ncm (ncm, aliquota_pct, vigente_de, vigente_ate) VALUES
-                ('2402.20', 150.00, DATE '2027-01-01', NULL),
+                ('2402.20', 150.00, DATE '2027-03-01', NULL),
                 ('8703',    NULL,   DATE '2027-01-01', NULL)
             """,
             // Curva completa do fiscal-025 — a tabela toda cabe no seed, então nada de recorte.
             """
             INSERT INTO fiscal.transicao_ano (ano, pct_remanescente, pis_cofins_vigente) VALUES
                 (2026, 100.00, true),
-                (2027, 100.00, false),
+                (2027, 100.00, true),
                 (2028, 100.00, false),
                 (2029,  90.00, false),
                 (2030,  80.00, false),
@@ -448,16 +448,16 @@ class TabelaFiscalJdbcTest {
     }
 
     @Test
-    void transicao_antesDe2029_icmsIssIntegral_ePisCofinsSoEm2026() {
+    void transicao_antesDe2029_icmsIssIntegral_ePisCofinsAte2027() {
         TransicaoAno t2026 = tabela.transicao(2026).orElseThrow();
         assertEquals(0, new BigDecimal("100").compareTo(t2026.pctRemanescente()));
         assertTrue(t2026.pisCofinsVigente());
 
-        // 2027 extingue PIS/COFINS mas NÃO começa a reduzir ICMS/ISS — os dois eventos são
+        // 2027 ainda tem PIS/COFINS (até 28/02) e NÃO começa a reduzir ICMS/ISS — são eventos
         // independentes, e é justamente o par que um percentual único não conseguiria expressar.
         TransicaoAno t2027 = tabela.transicao(2027).orElseThrow();
         assertEquals(0, new BigDecimal("100").compareTo(t2027.pctRemanescente()));
-        assertFalse(t2027.pisCofinsVigente());
+        assertTrue(t2027.pisCofinsVigente());
         assertFalse(tabela.transicao(2028).orElseThrow().pisCofinsVigente());
     }
 

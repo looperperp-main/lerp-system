@@ -1,6 +1,8 @@
 # Reconhecimento de Receita (CPC 47) no SYAX: plano e parecer
 
-**Última atualização:** 26 de dezembro de 2026
+**Última atualização:** 28 de dezembro de 2026
+
+> **v10 (28/12/2026):** revisão do Sprint 1 contra o código. Ajustes nas seções 3, 5, 6.2.1 e 14: códigos fiscais na validação de referências, `nbs` com 9 posições, `precoIndividual` maior que zero, CORS também em produção, escopo de documentos e endpoints do Sprint 1 e roteiro de teste antes do código. **Sem revalidação pelo VALIDATOR.**
 
 > **Estado:** proposta. Nada implementado, compilado ou testado. Plano na **v9**: a v5 resolveu os 17 achados (R1 a R17) do VALIDATOR, a v6 aplicou as decisões P11 a P15, a v7, os complementos do dono (seção 21), a v8, a nova regra de aprovação e a da fatura `A_VISTA` (seção 22), e a v9, os achados N1 a N9 do VALIDATOR sobre a v8 (seção 23). O VALIDATOR conferiu a v9 (N1 a N9 resolvidos, Sprint 1 liberado) e achou um ponto, já corrigido em `valor_a_reembolsar`. DDL e SQL nunca foram executados.
 >
@@ -164,13 +166,13 @@ CREATE TABLE receita.obrigacao (
   continua_de_id      UUID,                          -- extensão do contrato: linha que esta prolonga (P13)
   produto_id          UUID          NOT NULL,        -- cadastro: produto com tipo SERVICO (V08)
   codigo_tributacao_nacional VARCHAR(6) NOT NULL,    -- cópia do cadastro; com nbs, separa documentos (N1)
-  nbs                 VARCHAR(20),                   -- cópia do cadastro; conferir tamanho no changelog do cadastro
+  nbs                 VARCHAR(9),                    -- cópia do cadastro (mesmo tamanho de Produto.nbs)
   descricao           VARCHAR(200)  NOT NULL,
   tipo                VARCHAR(10)   NOT NULL CHECK (tipo IN ('LINEAR','USO')),
   data_inicio         DATE          NOT NULL,
   data_fim            DATE          NOT NULL CHECK (data_fim >= data_inicio),
   preco               NUMERIC(15,2) NOT NULL CHECK (preco >= 0), -- contratado para o prazo; base da renovação
-  preco_individual    NUMERIC(15,2) NOT NULL CHECK (preco_individual >= 0), -- preço de venda isolado, prazo todo
+  preco_individual    NUMERIC(15,2) NOT NULL CHECK (preco_individual > 0), -- preço de venda isolado, prazo todo; é peso de rateio
   valor_alocado       NUMERIC(15,2) NOT NULL,        -- parte do preço da transação na criação
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_by          UUID,
@@ -363,7 +365,7 @@ Contrato de `receita.documento.emitido` (chave = `documento_id`), a publicar qua
 | Rota (V18) | Prefixo `/api/v1/receita/**`, acrescentado ao predicado `Path=` do `operacoes-service` no gateway, antes do cadastro |
 | Permissão (V19) | `DOMINIO_ACAO`, com `_VISUALIZAR` para leitura; `@PreAuthorize("hasAuthority('...')")` |
 | Seed (V19) | `auth-schema-026`, `scope='TENANT'`, **com concessão ao `PROPRIETARIO`**: tenants existentes não ganham permissão nova sozinhos. Sem restrição por plano comercial (P08) |
-| CORS (A08) | Acrescentar `Idempotency-Key` aos headers permitidos; afeta só o desenvolvimento local |
+| CORS (A08) | Acrescentar `Idempotency-Key` em dois lugares: no default de `CorsConfig` e em `cors.allowed-headers` de `application-prod.properties`, que substitui o default |
 
 | Método e rota (NOVOS, sob `/api/v1`) | Permissão (NOVA) | Observação |
 |---|---|---|
@@ -584,6 +586,11 @@ O sistema não reembolsa nem abate sozinho: informa o saldo credor, e o tenant r
 | Σ créditos do pedido por INV e obrigação <= item da INV − itens de todos os CM não cancelados dela, **inclusive os ainda `PREVISTO`**. É o único teto do crédito (P14) | 409, com o valor máximo |
 | `FALHA_PASSADA` e `USO` com `dataEfetiva` até hoje: a falha ou o consumo já aconteceu | 400 |
 | `dataFim` de toda linha nova <= fim do contrato, já considerando `novaDataFimContrato` (P13). Vale na criação do contrato. A `RENOVACAO` é exceção: o fim dela é calculado e passa a ser o do contrato (7.1) | 400, com a orientação de estender o contrato |
+| Produto de toda linha nova é do tenant, ativo, do tipo `SERVICO` e tem `codigoTributacaoNacional` (a coluna é `NOT NULL`) | 400, dizendo qual produto e o que falta no cadastro |
+| `precoIndividual` > 0 em toda linha (é peso de rateio; zero em todas dividiria por zero). `preco` pode ser zero | 400 |
+| `config_tenant` existe e está ativo (a FK de `contrato` depende dele). Vale já na criação | 409, orientando a configurar em `PUT /receita/config` |
+| `dataInicio` do contrato >= `competencia_inicial`: contrato em andamento entra pela implantação (seção 12), senão a receita antiga cairia toda no primeiro mês | 400 |
+| `competencia_inicial` não muda depois do primeiro contrato ativado | 409 em `PUT /receita/config` |
 
 Não há reserva de saldo para pedidos pendentes: só existe uma pendente por contrato e os créditos só alcançam INV do próprio contrato.
 
@@ -605,6 +612,7 @@ A simulação alerta, sem impedir: INV já emitida, com vencimento a partir de D
 | INV nova, contrato `A_VISTA` | Uma parcela, com vencimento em D |
 | INV nova, contrato `MENSAL` | Uma parcela por mês de vigência da obrigação: vencimentos em `data_inicio + k meses`, enquanto `<= data_fim`, sempre contados do início (dia 31 cai no último dia do mês). O valor é dividido por `ratear` com pesos iguais; parcela zero não gera item |
 | Agrupamento | Parcelas com o mesmo vencimento e o mesmo par fiscal ficam na mesma INV |
+| Valor zero | Obrigação com `preco` zero (ou parcela zero) não gera item, em qualquer periodicidade; documento sem item não é criado. Ela ainda recebe receita pelo rateio |
 | `coberto_ate` do item | `MENSAL`: véspera do vencimento seguinte da mesma obrigação; na última parcela, `data_fim`. `A_VISTA`: `data_fim` da obrigação. `USO`: `dataEfetiva`. CM: data efetiva da revisão |
 | INV `PREVISTO` que cobre D | `MENSAL`: reduzida sozinha à parte usada, sem CM. `A_VISTA`: **mantém o valor cheio**, salvo desconto informado (abaixo) |
 | `USO` | Uma INV `EMITIDO` hoje, pelo valor cheio, sem parcelar |
@@ -1157,6 +1165,15 @@ Evidência completa em arquivo:linha no parecer v1.
 ## 14. Sprints
 
 Sem estimativa de prazo. A ordem é por dependência.
+
+**Roteiro de teste antes do código.** Em todo sprint, o roteiro de teste é escrito **antes** da implementação, por um **agente independente** (não o que vai codar), a partir desta spec, sem receber o desenho nem a lista de arquivos do implementador. Não precisa rodar em paralelo.
+
+| Escopo do Sprint 1 | Detalhe |
+|---|---|
+| Endpoints | `PUT /receita/config`, `GET /receita/contratos` e `/{id}`, `POST` e `PUT /receita/contratos`, `POST /receita/contratos/{id}/ativar`, `GET /receita/contratos/{id}/cronograma` |
+| Cadastro | `ReferenciasDTO.ProdutoRef` passa a devolver `codigoTributacaoNacional` e `nbs` (hoje só `codigoServico`); o client do operacoes acompanha, e os testes dos dois lados são revisados |
+| Permissões | `auth-schema-026` semeia de uma vez todas as permissões `RECEITA_*` da seção 5, para não criar um changelog por sprint |
+| Documentos | A ativação grava as INV **todas `PREVISTO`**, mesmo vencidas, sem número nem lançamento. O job do Sprint 2 emite as vencidas. Os passos 5 e 9 da 6.2 (`EMITIDO` e lançamentos) passam a valer no Sprint 2 |
 
 | Sprint | Entrega | Pronto quando |
 |---|---|---|

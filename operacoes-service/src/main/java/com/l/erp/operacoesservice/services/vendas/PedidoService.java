@@ -493,7 +493,7 @@ public class PedidoService {
      * recente não tem PIS/COFINS é recalculado com a competência de hoje e grava uma <b>nova versão</b> do snapshot
      * (append-only; a anterior continua no banco) com o motivo em {@code motivo_correcao} e auditoria. A emissão
      * passa a usar a versão mais recente. Se o motor também não calcular PIS/COFINS (Lucro Real, regime especial,
-     * competência após 2026), nada é gravado e a guarda 422 do {@code EmissaoFaturamentoService} segue valendo.
+     * competência a partir de 01/03/2027), nada é gravado e a guarda 422 do {@code EmissaoFaturamentoService} segue valendo.
      * Simples/MEI ficam de fora: PIS/COFINS deles não vem do motor. Os totais do pedido não são alterados.
      */
     @Transactional

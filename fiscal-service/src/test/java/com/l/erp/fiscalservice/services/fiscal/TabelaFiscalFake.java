@@ -74,7 +74,7 @@ public class TabelaFiscalFake implements TabelaFiscal {
 
         // 2033 = regime permanente, com as alíquotas REAIS do portal do piloto CBS (16,0 + 2,5 de
         // IBS e 8,5 de CBS; ver fiscal-022). Não é 2027 de propósito: na transição a referência é
-        // simbólica (0,05% + 0,05% / 8,4%) e não exercita arredondamento nem redução.
+        // simbólica (0,05% + 0,05% / 10,4%) e não exercita arredondamento nem redução.
         // referenciaNacional = false: aqui é linha própria do município. A precedência
         // própria x referência é do SQL, testada no TabelaFiscalJdbcTest.
         ibsMap.put(chave("3550308", 2033),
@@ -93,7 +93,7 @@ public class TabelaFiscalFake implements TabelaFiscal {
         // tabela toda — quem for exercitar 3c precisa do degrau de cada competência. Ano fora
         // disso (2025, 2035) fica sem linha de propósito: o motor não pode assumir 100% nem 0%.
         transicaoMap.put(2026, new TransicaoAno(new BigDecimal("100.00"), true));
-        transicaoMap.put(2027, new TransicaoAno(new BigDecimal("100.00"), false));
+        transicaoMap.put(2027, new TransicaoAno(new BigDecimal("100.00"), true));
         transicaoMap.put(2028, new TransicaoAno(new BigDecimal("100.00"), false));
         transicaoMap.put(2029, new TransicaoAno(new BigDecimal("90.00"), false));
         transicaoMap.put(2030, new TransicaoAno(new BigDecimal("80.00"), false));
@@ -144,10 +144,11 @@ public class TabelaFiscalFake implements TabelaFiscal {
         // PIS/COFINS cumulativo (Lucro Presumido) precisa da mesma curva de CBS que o Lucro Real.
         cbsMap.put(chave(Constants.REGIME_LUCRO_PRESUMIDO, 2026), new BigDecimal("0.90"));
 
-        // 2027: PIS/COFINS extintos — o motor ainda calcula IBS/CBS, só não calcula PIS/COFINS.
+        // 2027: CBS 10,4; PIS/COFINS até 28/02 (o corte é do motor) e IS a partir de 01/03.
         ibsMap.put(chave("3550308", 2027),
                 new AliquotaIbs(new BigDecimal("0.05"), new BigDecimal("0.05"), true));
-        cbsMap.put(chave(Constants.REGIME_LUCRO_PRESUMIDO, 2027), new BigDecimal("8.40"));
+        cbsMap.put(chave(Constants.REGIME_LUCRO_PRESUMIDO, 2027), new BigDecimal("10.40"));
+        cbsMap.put(chave(Constants.REGIME_LUCRO_REAL, 2027), new BigDecimal("10.40"));
 
         // Retenção (fatia 3e): só a linha-base nacional (tenant_id NULL) de cada tributo — igual
         // ao recorte do ISS/ICMS acima, sem override de tenant nesta carga.
@@ -230,7 +231,9 @@ public class TabelaFiscalFake implements TabelaFiscal {
 
     @Override
     public Optional<BigDecimal> aliquotaIs(String ncm, LocalDate competencia) {
-        return Optional.ofNullable(isMap.get(ncm));
+        // Mesma vigência do seed (fiscal-059): IS só a partir de 01/03/2027.
+        return competencia.isBefore(Constants.FISCAL_INICIO_COBRANCA_REFORMA)
+                ? Optional.empty() : Optional.ofNullable(isMap.get(ncm));
     }
 
     @Override

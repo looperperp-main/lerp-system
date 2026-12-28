@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -829,6 +830,53 @@ class MotorFiscalServiceTest {
 
         assertNull(r.getValorPis());
         assertTrue(r.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+    }
+
+    // Transição jan–mar/2027 (roteiro-teste-transicao-marco-2027.md, casos 2-4, 6, 7, 24 e 25).
+    @Test
+    void transicao2027_lucroPresumido_pisCofinsAteOUltimoDiaDeFevereiro() {
+        for (LocalDate data : List.of(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 2, 28))) {
+            OperacaoFiscalDTO r = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO)
+                    .dataCompetencia(data).build(), null);
+
+            assertValor("1040.00", r.getValorCbs());
+            assertValor("10.00", r.getValorIbs());
+            assertValor("53.30", r.getValorPis());
+            assertValor("246.00", r.getValorCofins());
+        }
+
+        OperacaoFiscalDTO marco = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_PRESUMIDO)
+                .dataCompetencia(LocalDate.of(2027, 3, 1)).build(), null);
+
+        assertValor("1040.00", marco.getValorCbs());
+        assertNull(marco.getValorPis());
+        assertNull(marco.getValorCofins());
+        assertNull(marco.getCstPisCofins());
+    }
+
+    @Test
+    void transicao2027_lucroReal_avisoDeApuracaoExternaSoAteFevereiro() {
+        OperacaoFiscalDTO fevereiro = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_REAL)
+                .dataCompetencia(LocalDate.of(2027, 2, 15)).build(), null);
+        OperacaoFiscalDTO marco = motor.calcular(vendaProduto2026(Constants.REGIME_LUCRO_REAL)
+                .dataCompetencia(LocalDate.of(2027, 3, 1)).build(), null);
+
+        assertTrue(fevereiro.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+        assertFalse(marco.getMemoriaCalculo().contains(Constants.FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA));
+    }
+
+    @Test
+    void transicao2027_impostoSeletivoSoAPartirDeMarco() {
+        MotorFiscalRequest.MotorFiscalRequestBuilder cigarro = vendaProduto2026(Constants.REGIME_LUCRO_REAL)
+                .ncm("24022000");
+
+        OperacaoFiscalDTO fevereiro = motor.calcular(cigarro.dataCompetencia(LocalDate.of(2027, 2, 15)).build(), null);
+        assertValor("0", fevereiro.getValorIs());
+        assertValor("10000", fevereiro.getBaseCalculo());
+
+        OperacaoFiscalDTO marco = motor.calcular(cigarro.dataCompetencia(LocalDate.of(2027, 3, 1)).build(), null);
+        assertValor("15000.00", marco.getValorIs());
+        assertValor("25000", marco.getBaseCalculo());
     }
 
     @Test

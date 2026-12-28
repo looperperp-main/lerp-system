@@ -41,7 +41,7 @@ public class OperacaoFiscalDTO {
     private BigDecimal valorIrrf;
     private BigDecimal valorCsrf;
     private BigDecimal valorInss;
-    // PIS/COFINS cumulativo (Lucro Presumido, produto, competência ≤ 2026) — null nos demais casos.
+    // PIS/COFINS cumulativo (Lucro Presumido, produto, competência até 28/02/2027) — null nos demais casos.
     private String cstPisCofins;
     private BigDecimal baseCalculoPisCofins;
     private BigDecimal percentualPis;

@@ -211,9 +211,9 @@ public class Constants {
     public static final String EMISSAO_PRODUTO_DADO_FISCAL_FALTANDO =
             "Produto %s sem %s no cadastro. Complete o cadastro do produto antes de emitir a nota.";
     // PIS/COFINS de regime normal vêm do snapshot (cálculo cumulativo do fiscal-service, item 7.9). Snapshot sem eles
-    // (regime especial, Lucro Real, competência após 2026 ou snapshot anterior ao cálculo) bloqueia a emissão.
+    // (regime especial, Lucro Real, competência a partir de 01/03/2027 ou snapshot anterior ao cálculo) bloqueia a emissão.
     public static final String EMISSAO_ERRO_SNAPSHOT_SEM_PIS_COFINS =
-            "Item %s: o cálculo fiscal não trouxe PIS/COFINS (regime especial, Lucro Real ou competência após 2026). "
+            "Item %s: o cálculo fiscal não trouxe PIS/COFINS (regime especial, Lucro Real ou competência a partir de 01/03/2027). "
                     + "Revise o cadastro fiscal do produto antes de emitir a nota.";
     // CST 49 = outras operações de saída; no Simples Nacional PIS/COFINS vão com esse CST e valor zero (PISOutr/COFINSOutr).
     public static final String EMISSAO_CST_PIS_COFINS_SIMPLES = "49";
@@ -777,13 +777,16 @@ public class Constants {
     // Partilha 100% para a UF de destino desde 2019 (ADCT art. 99) — constante, não tabela;
     // valorIcmsUfRemetente sai sempre 0.
     public static final BigDecimal FISCAL_DIFAL_PARTILHA_DESTINO_INTEGRAL = new BigDecimal("100");
-    // PIS/COFINS ainda vigentes (só 2026): por decisão de escopo (item 7.9), o motor nunca calcula
+    // A cobrança de CBS, IBS novo e IS começa em 01/03/2027; até a véspera PIS/COFINS seguem devidos.
+    // fiscal.transicao_ano é por ano, então o corte dentro de 2027 é aplicado pelo motor.
+    public static final java.time.LocalDate FISCAL_INICIO_COBRANCA_REFORMA = java.time.LocalDate.of(2027, 3, 1);
+    // PIS/COFINS ainda vigentes (até 28/02/2027): por decisão de escopo (item 7.9), o motor nunca calcula
     // o tributo — não é dado faltando. O art. 348 da LC 214/2025 dispensa o recolhimento de
     // IBS/CBS no ano de teste para quem cumprir as obrigações acessórias (§1º) e exige PIS/COFINS
     // integral do mesmo jeito (§2º); só o contribuinte que descumprir recolhe IBS/CBS e compensa
     // contra PIS/COFINS — cálculo de apuração multi-competência, fora do escopo de uma nota isolada.
     // Atualização (6/12/2026): o motor passa a calcular o valor da NOTA para Lucro Presumido em produto
-    // (spec/fiscal/pis-cofins-difal-calculo.md §4); o aviso abaixo só sai nos demais casos de 2026.
+    // (spec/fiscal/pis-cofins-difal-calculo.md §4); o aviso abaixo só sai nos demais casos até 28/02/2027.
     public static final String FISCAL_AVISO_PIS_COFINS_APURACAO_EXTERNA =
             "AVISO: PIS/COFINS ainda vigentes nesta competência (art. 348 da LC 214/2025) e não calculados "
                     + "pelo motor para este caso — recolhimento e eventual compensação com IBS/CBS são apurados fora do motor fiscal";
