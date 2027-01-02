@@ -57,6 +57,7 @@ Sem Docker, acrescentar `"-DskipITs"`. Nos fronts: `npm test` em `Angular/erp-fr
 | 3.20 | Prometheus (`:9090/targets`) com o gateway no ar | Target do gateway `UP` (antes: 401) |
 | 3.21 | Em produção, reiniciar o nginx (`docker compose -f compose.prod.yaml restart nginx`) **antes** de subir o gateway novo; depois `GET https://DOMINIO/gw/actuator/prometheus`, sem token e logado | 404 do nginx nos dois casos |
 | 3.22 | `GET :8090/actuator/metrics` sem token | 401 |
+| 3.24 | Subir o gateway com `SPRING_PROFILES_ACTIVE=prod` e chamar rotas de `billing`, `partner` e `operacoes` | Chegam ao serviço (antes: o profile `prod` deixava só `auth` e `cadastro`, em `localhost`) |
 | 3.23 | Portal de parceiros: trocar o valor de `partner_token` no `localStorage` e abrir Clientes (`npm test` em `Angular/erp-front-end-partner`) | Volta ao login |
 
 ## 4. Minha Conta (portal web, `/web/minha-conta`)

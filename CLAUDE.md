@@ -186,6 +186,8 @@ Ao decidir entre a solução rápida e a solução correta, puxar pra correta �
 
 **Specs com Fable (SUSPENSO por ora — 2026-07-22):** o Fable **não está no plano atual**, então trabalho em specs (`spec/*.md`) segue no modelo disponível (Opus 4.8) sem trocar de modelo. Não sugerir `/model Fable`. Reavaliar/reativar esta diretiva se o Fable voltar ao plano.
 
+**Delegar a modelos mais baratos (regra):** se a tarefa puder ser dividida e delegada, delegar via subagente (parâmetro `model`). Sessão em Fable → delegar pra Opus, Sonnet e Haiku; em Opus → Sonnet e Haiku; em Sonnet → Haiku o que der. Se uma tarefa estiver dando muita volta, mandar o Opus revisar. Passar brief fechado, com os valores já decididos; conferir e repassar o resultado ao usuário. Subagente também não roda build.
+
 **Data no header dos docs:** todo doc em `spec/*.md` que tenha um header de "Última atualização" deve trazer a **data completa** (dia + mês + ano, ex. `20 de julho de 2026`), nunca só mês/ano. Ao editar qualquer doc desse tipo, atualizar esse header pra data corrente da edição.
 
 **Constantes:** todo valor constante (strings de ação/auditoria, tipos de evento, mensagens reutilizáveis, códigos) deve ser declarado em `common/src/main/java/com/l/erp/common/util/Constants.java` e referenciado de lá — não usar literais "soltos" no código dos serviços.
