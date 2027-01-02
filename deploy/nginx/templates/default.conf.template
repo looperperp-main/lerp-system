@@ -28,6 +28,9 @@ server {
 
     root /srv/web;
 
+    # Actuator é só da rede interna (o Prometheus fala direto com gateway:8090).
+    location /gw/actuator { return 404; }
+
     # Gateway sob /gw/ (mesma origem do portal: sem CORS).
     location /gw/ {
         proxy_pass http://gateway:8090/;

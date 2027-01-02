@@ -30,7 +30,9 @@ export class PartnerSessionService {
           referralCode: res.referralCode ?? '',
         });
       },
-      error: () => {
+      error: (err) => {
+        // No 401 o interceptor já encerrou a sessão: não recriar o info em cache.
+        if (err.status === 401) return;
         this.info.set({
           name: localStorage.getItem('username') ?? '',
           email: email,

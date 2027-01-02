@@ -1,10 +1,9 @@
-package com.l.erp.authservice.api.controllers;
+package com.l.erp.authservice.services.audit;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 
-import com.l.erp.authservice.services.audit.AuditService;
 import com.l.erp.common.api.dto.AuditEventDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

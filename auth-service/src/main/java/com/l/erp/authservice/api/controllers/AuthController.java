@@ -1,7 +1,7 @@
 package com.l.erp.authservice.api.controllers;
 
 import com.l.erp.authservice.api.dto.*;
-import com.l.erp.authservice.infra.AuthService;
+import com.l.erp.authservice.services.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

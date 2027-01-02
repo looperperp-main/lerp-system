@@ -1,4 +1,4 @@
-package com.l.erp.authservice.infra;
+package com.l.erp.authservice.services;
 
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.l.erp.authservice.api.dto.AtivarContaRequest;
@@ -11,6 +11,8 @@ import com.l.erp.authservice.api.mappers.AuthMapper;
 import com.l.erp.authservice.dominio.RefreshToken;
 import com.l.erp.authservice.dominio.Tenant;
 import com.l.erp.authservice.dominio.UserAccount;
+import com.l.erp.authservice.infra.RefreshTokenService;
+import com.l.erp.authservice.infra.TokenService;
 import com.l.erp.authservice.infra.client.CadastroServiceClient;
 import com.l.erp.authservice.infra.config.Roles;
 import com.l.erp.authservice.repositorios.OwnerMarkerRepository;

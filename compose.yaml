@@ -136,7 +136,7 @@ services:
       - "3000:3000"
     environment:
       - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin123}
       - GF_USERS_ALLOW_SIGN_UP=false
       # Reaproveita o SMTP que o auth-service já usa (Gmail) — sem credencial nova.
       - GF_SMTP_ENABLED=true

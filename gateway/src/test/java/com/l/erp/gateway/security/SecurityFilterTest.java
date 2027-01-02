@@ -72,6 +72,26 @@ class SecurityFilterTest {
     }
 
     @Test
+    void actuatorPrometheus_passaSemToken() throws Exception {
+        var chain = new CapturingChain();
+
+        filter.doFilter(new MockHttpServletRequest("GET", "/actuator/prometheus"), new MockHttpServletResponse(), chain);
+
+        assertThat(chain.called).isTrue();
+    }
+
+    @Test
+    void actuatorMetrics_semToken_retorna401() throws Exception {
+        var res = new MockHttpServletResponse();
+        var chain = new CapturingChain();
+
+        filter.doFilter(new MockHttpServletRequest("GET", "/actuator/metrics"), res, chain);
+
+        assertThat(res.getStatus()).isEqualTo(401);
+        assertThat(chain.called).isFalse();
+    }
+
+    @Test
     void publicPath_passaSemToken() throws Exception {
         var req = new MockHttpServletRequest("POST", "/auth/login");
         var res = new MockHttpServletResponse();

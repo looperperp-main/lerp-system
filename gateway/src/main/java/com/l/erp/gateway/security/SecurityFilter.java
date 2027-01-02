@@ -91,7 +91,8 @@ public class SecurityFilter extends OncePerRequestFilter {
         // encerra a request sem chegar aqui. Nenhum atalho é necessário nesse ponto (4.7).
         String path = request.getRequestURI();
 
-        if ("/actuator/health".equals(path) || "/actuator/info".equals(path)) {
+        // prometheus: scrape interno sem token; da internet o nginx responde 404 em /gw/actuator.
+        if ("/actuator/health".equals(path) || "/actuator/info".equals(path) || "/actuator/prometheus".equals(path)) {
             filterChain.doFilter(request, response);
             return;
         }

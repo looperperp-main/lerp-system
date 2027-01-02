@@ -1,6 +1,6 @@
 # Reconhecimento de Receita (CPC 47) no SYAX: plano e parecer
 
-**Última atualização:** 28 de dezembro de 2026
+**Última atualização:** 2 de janeiro de 2027
 
 > **v10 (28/12/2026):** revisão do Sprint 1 contra o código. Ajustes nas seções 3, 5, 6.2.1 e 14: códigos fiscais na validação de referências, `nbs` com 9 posições, `precoIndividual` maior que zero, CORS também em produção, escopo de documentos e endpoints do Sprint 1 e roteiro de teste antes do código. **Sem revalidação pelo VALIDATOR.**
 
@@ -1423,7 +1423,7 @@ Achados do VALIDATOR sobre a v8 e decisões do dono do produto. **Ajustes não r
 | V14 | NÃO EXISTE | Busca `plano_contas\|conta_contabil\|lancamento_contabil` e schema `financeiro`/`contabil` em `src/main` e changelogs: nada; `LB/init/000-initial-schemas.yaml:15-17` cria `financeiro` vazio. DRE: home com dados mockados (`Angular/erp-front-end-web/src/app/pages/home/home.html:178`) | Integração futura com `contabil.lancamento` na seção 13 | — |
 | V15 | EXISTE DIFERENTE | `EMI/api/controllers/DocumentoFiscalController.java:42-72`; `EMI/api/dto/NfseRequestDTO.java:22-31,56-76`; `EMI/services/documento/DocumentoFiscalEventoPayload.java:13-23`; `CONST:484`; `OPS/infra/client/EmissaoFiscalClient.java:63-77` | REST após commit, `documento_fiscal_id`, consumo de `emissao.documento.evento`. `receita.documento.emitido` fica só como contrato, sem publicação no MVP, por não ter consumidor | — |
 | V16 | NÃO EXISTE | Busca `contas_receber\|titulo_receber` em `src/main` e changelogs: nada. `venda.pedido.faturado` carrega parcelas (`PedidoEventProducer.java:179-193`) sem consumidor | Justificativa de "AR local" retirada da seção 2; baixa manual mantida | — |
-| V17 | EXISTE | `common/.../api/dto/AuditEventDTO.java`; `CONST:132` (`audit.events`); `PedidoEventProducer.java:99-108`; `auth-service/.../api/controllers/AuditConsumer.java:28-39` | `audit.events`, ações em `Constants`, `SYSTEM_ACTOR_ID` | — |
+| V17 | EXISTE | `common/.../api/dto/AuditEventDTO.java`; `CONST:132` (`audit.events`); `PedidoEventProducer.java:99-108`; `auth-service/.../services/audit/AuditConsumer.java:28-39` | `audit.events`, ações em `Constants`, `SYSTEM_ACTOR_ID` | — |
 | V18 | EXISTE DIFERENTE | `gateway/src/main/resources/application.yml:25-32`; `gateway/.../security/SecurityFilter.java:53-73`; `OPS/api/controllers/PedidoController.java:46` (`/api/v1/...`) | Prefixo `/api/v1/receita/**` e predicado no gateway | — |
 | V19 | EXISTE DIFERENTE | `LB/auth/auth-schema-018.yaml:17-31`; `auth-schema-025.yaml` (colunas `code, domain, description, scope`; `ON CONFLICT`; grant ao `PROPRIETARIO`); `auth-service/.../TenantOwnerBootstrapService.java:67` | `_LER` → `_VISUALIZAR`; `auth-schema-026` com concessão ao `PROPRIETARIO` | — |
 | V20 | EXISTE DIFERENTE | `billing-service/.../infra/redis/DistributedLockService.java` | Lock distribuído dispensado | — |

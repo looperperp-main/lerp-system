@@ -1,6 +1,6 @@
 # Roteiro de teste da branch `fix-revisao-auditoria-billing`
 
-> Última atualização: 24 de dezembro de 2026
+> Última atualização: 2 de janeiro de 2027
 
 Cobre tudo o que a branch tem além da `main`. Nada foi rodado por quem escreveu. Marque cada item ao conferir.
 
@@ -54,6 +54,10 @@ Sem Docker, acrescentar `"-DskipITs"`. Nos fronts: `npm test` em `Angular/erp-fr
 | 3.17 | Aceitar um convite pelo link | Segue funcionando |
 | 3.18 | Subir o gateway com `JWT_SECRET` curto | Não sobe |
 | 3.19 | Follow-up de parceiro com mensagem `<a href="x">teste</a>` e nome com `<b>` | E-mail mostra o texto literal, sem link nem negrito |
+| 3.20 | Prometheus (`:9090/targets`) com o gateway no ar | Target do gateway `UP` (antes: 401) |
+| 3.21 | Em produção, reiniciar o nginx (`docker compose -f compose.prod.yaml restart nginx`) **antes** de subir o gateway novo; depois `GET https://DOMINIO/gw/actuator/prometheus`, sem token e logado | 404 do nginx nos dois casos |
+| 3.22 | `GET :8090/actuator/metrics` sem token | 401 |
+| 3.23 | Portal de parceiros: trocar o valor de `partner_token` no `localStorage` e abrir Clientes (`npm test` em `Angular/erp-front-end-partner`) | Volta ao login |
 
 ## 4. Minha Conta (portal web, `/web/minha-conta`)
 

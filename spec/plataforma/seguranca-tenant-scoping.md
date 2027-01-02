@@ -1,6 +1,6 @@
 # Tenant-scoping / IDOR cross-tenant — Plano de correção
 
-**Status:** PLANEJADO (não iniciado) · **Data:** 2026-06-25 · **Última atualização:** 31 de julho de 2026 · **Serviços:** `cadastro-service` (M8, foco) · `auth-service` (M7) · `gateway` (defense-in-depth) · **todos** (exposição do Actuator)
+**Status:** PLANEJADO (não iniciado) · **Data:** 2026-06-25 · **Última atualização:** 2 de janeiro de 2027 · **Serviços:** `cadastro-service` (M8, foco) · `auth-service` (M7) · `gateway` (defense-in-depth) · **todos** (exposição do Actuator)
 
 > **Status atualizado (2026-07-03, verificado via grep no código):**
 > - **M8: ✅ IMPLEMENTADO** — os 4 services usam `findByIdAndTenantId`; delete do Produto via `deleteByIdAndTenantId`; referências filhas escopadas. Pendente confirmar só o passo 5 (testes cross-tenant → 404 por entidade).
@@ -102,13 +102,18 @@ jamais permitiu a leitura.
 > adicionado aos `InternalRequestFilterTest` de cadastro e partner (billing não tem teste
 > desse filtro).
 
+> ✅ **Correção no gateway (2 de janeiro de 2027, não testada):** o `permitAll()` de 31/07 não
+> bastava. O `SecurityFilter` só liberava `health`/`info` e respondia 401 ao scrape, enquanto
+> qualquer usuário logado lia as métricas por `/gw/actuator/prometheus`. Agora o filtro libera
+> `/actuator/prometheus` e o nginx responde 404 em `/gw/actuator`.
+
 **Impacto aceito.** `/actuator/prometheus` é somente leitura e entrega: inventário de
 endpoints (`http_server_requests_seconds_count{uri=...}`), volume de negócio (contagem de
 webhooks/pagamentos), taxa de erro, e versão da JVM (`jvm_info`, útil pra mirar CVE).
 **Não** vaza `tenantId`, payload, credencial nem id de pagamento — a mesma disciplina de
 cardinalidade de label aplicada no Loki vale aqui. O risco real depende de uma condição
-externa: **se em produção só o gateway for publicamente alcançável e as portas 8085-8089
-ficarem na rede privada, o impacto é nulo.**
+externa: **se em produção só o nginx for publicamente alcançável e as portas dos serviços,
+inclusive a 8090 do gateway, ficarem na rede privada, o impacto é nulo.**
 
 ### ⚠️ Pendente e mais grave: `/actuator/loggers` aberto e **writable**
 
